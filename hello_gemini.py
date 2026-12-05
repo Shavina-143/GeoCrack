@@ -1,0 +1,11 @@
+from dotenv import load_dotenv
+from google import genai
+
+load_dotenv()              # reads GEMINI_API_KEY from .env
+client = genai.Client()    # picks up the key automatically
+
+response = client.models.generate_content(
+    model="gemini-3.6-flash",
+    contents="Say 'BimSanna works' in Sinhala, Tamil and English.",
+)
+print(response.text)
