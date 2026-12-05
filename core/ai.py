@@ -147,6 +147,38 @@ def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str
     return _ask(parts, CRACK_PROMPT, CRACK_SCHEMA)
 
 
+LANGUAGE_NAMES = {"si": "Sinhala", "ta": "Tamil", "en": "English"}
+
+
+def summarise(report: dict, language: str = "si") -> str:
+    """Two plain sentences for the Grama Niladhari, in Sinhala, Tamil or English."""
+    facts = {
+        "place": report.get("place"),
+        "level": report.get("level"),
+        "reasons": report.get("reasons"),
+        "signs": [
+            {k: s.get(k) for k in ("type", "severity")}
+            for s in (report.get("signs") or {}).get("signs", [])
+        ],
+        "crack_change": (report.get("crack") or {}).get("change"),
+        "rain_24h_mm": (report.get("rain") or {}).get("rain_24h"),
+    }
+    prompt = (
+        f"Using only these facts, write two plain sentences in "
+        f"{LANGUAGE_NAMES.get(language, 'Sinhala')} for a Grama Niladhari: the alert level, "
+        f"the warning signs seen, any change since the last photo, and the rainfall. "
+        f"Do not add facts. Facts: {json.dumps(facts, ensure_ascii=False)}"
+    )
+    for attempt in range(4):
+        try:
+            response = client.models.generate_content(model=MODEL, contents=prompt)
+            return response.text.strip()
+        except errors.APIError as e:
+            if getattr(e, "code", None) not in (429, 503) or attempt == 3:
+                raise
+            time.sleep(5 * 2 ** attempt)
+
+
 def _mime(path: str) -> str:
     return "image/png" if path.lower().endswith(".png") else "image/jpeg"
 
