@@ -5,9 +5,10 @@ compare_crack(before, after, d1, d2) -> dict (has the crack changed between two 
 
 Needs a .env file in the project folder with:
     GEMINI_API_KEY=your-key
-    GEMINI_MODEL=gemini-3.6-flash
+    GEMINI_MODEL=gemini-3.8-flash
 """
 
+import io
 import json
 import os
 import sys
@@ -18,8 +19,47 @@ from google import genai
 from google.genai import errors, types
 
 load_dotenv()
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-client = genai.Client()  # reads GEMINI_API_KEY from the environment
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+_default_fallbacks = "gemini-3.6-flash,gemini-2.5-flash"
+FALLBACK_MODELS = [
+    m.strip()
+    for m in os.getenv("GEMINI_FALLBACK_MODELS", _default_fallbacks).split(",")
+    if m.strip() and m.strip() != MODEL
+]
+# Reads GEMINI_API_KEY from the environment. If Gemini doesn't answer within
+# 90 seconds, the call stops and is retried instead of hanging forever.
+TIMEOUT_MS = 90_000
+
+
+def _new_client() -> genai.Client:
+    return genai.Client(http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+
+
+client = _new_client()
+
+
+_NETWORK_ERROR_NAMES = {
+    "ReadError", "WriteError", "ConnectError", "ReadTimeout", "WriteTimeout",
+    "ConnectTimeout", "PoolTimeout", "RemoteProtocolError", "NetworkError",
+}
+
+
+def _retryable(e: Exception) -> bool:
+    """Busy (503), rate-limited (429), timeout (504), server blip (500/502) or dropped connection.
+
+    Network errors are recognised by what they are, not by library name, because
+    different installs use different versions of the HTTP library (httpx, httpx2...).
+    """
+    if isinstance(e, errors.APIError):
+        return getattr(e, "code", None) in (429, 500, 502, 503, 504)
+    seen = e
+    while seen is not None:                      # look through the whole error chain
+        if isinstance(seen, (ConnectionError, TimeoutError)):
+            return True                          # e.g. WinError 10053
+        if type(seen).__name__ in _NETWORK_ERROR_NAMES:
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
 
 
 # ---------- Prompts (same as the ones tested in AI Studio) ----------
@@ -98,35 +138,99 @@ CRACK_SCHEMA = {
 }
 
 
-def _ask(parts, system_prompt, schema, tries=4):
-    """Send images + text to Gemini and return the JSON answer as a Python dict.
+_active_model = MODEL
 
-    If Gemini is busy (503) or we hit the free-tier rate limit (429),
-    wait and try again: 5s, 10s, 20s.
+
+def _call_gemini(contents, config=None, tries=2):
+    """Call Gemini with retries on 429/5xx or dropped connections (e.g. WinError 10053).
+
+    If the current model stays overloaded (503/504/429), automatically falls back to
+    the remaining models in [MODEL, *FALLBACK_MODELS] and sticks with the working
+    one for the rest of the run so later pipeline steps don't stall again.
+    On a dropped connection, recreate the HTTP client so the retry opens a fresh
+    socket instead of reusing an aborted pooled connection.
     """
-    for attempt in range(tries):
-        try:
-            response = client.models.generate_content(
-                model=MODEL,
-                contents=parts,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                ),
+    global client, _active_model
+    all_models = [MODEL, *FALLBACK_MODELS]
+    models_to_try = [_active_model] + [m for m in all_models if m != _active_model]
+    last_error = None
+
+    for idx, model_name in enumerate(models_to_try):
+        model_tries = tries if idx == 0 else 2
+        for attempt in range(model_tries):
+            try:
+                kwargs = {"model": model_name, "contents": contents}
+                if config is not None:
+                    kwargs["config"] = config
+                response = client.models.generate_content(**kwargs)
+                _active_model = model_name
+                return response
+            except Exception as e:
+                last_error = e
+                code = getattr(e, "code", None) if isinstance(e, errors.APIError) else None
+                # If a fallback model name doesn't exist (404), skip straight to the next one.
+                if idx > 0 and code == 404:
+                    break
+                if not _retryable(e):
+                    raise
+                if not isinstance(e, errors.APIError):
+                    client = _new_client()
+                if attempt < model_tries - 1:
+                    wait = 3 * 2 ** attempt
+                    print(
+                        f"Gemini ({model_name}) busy or connection dropped ({type(e).__name__}), "
+                        f"retrying in {wait}s...",
+                        flush=True,
+                    )
+                    time.sleep(wait)
+        if idx < len(models_to_try) - 1:
+            print(
+                f"Gemini ({model_name}) unavailable, switching to fallback {models_to_try[idx + 1]}...",
+                flush=True,
             )
-            return json.loads(response.text)
-        except errors.APIError as e:
-            busy = getattr(e, "code", None) in (429, 503)
-            if not busy or attempt == tries - 1:
-                raise
-            wait = 5 * 2 ** attempt
-            print(f"Gemini busy ({e.code}), retrying in {wait}s...")
-            time.sleep(wait)
+
+    raise last_error
+
+
+def _ask(parts, system_prompt, schema, tries=2):
+    """Send images + text to Gemini and return the JSON answer as a Python dict."""
+    response = _call_gemini(
+        parts,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            response_mime_type="application/json",
+            response_schema=schema,
+        ),
+        tries=tries,
+    )
+    return json.loads(response.text)
+
+
+MAX_SIDE = 1600  # pixels; plenty of detail for cracks, much faster to upload
+
+
+def _shrink(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
+    """Resize big phone photos to at most MAX_SIDE pixels, as JPEG.
+
+    Phone photos are often 4-8 MB; large uploads are slow and more likely to be
+    cut off. If anything goes wrong, the original photo is used unchanged.
+    """
+    try:
+        from PIL import Image, ImageOps
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes)))
+        if max(img.size) <= MAX_SIDE and len(image_bytes) < 1_500_000:
+            return image_bytes, mime_type
+        img.thumbnail((MAX_SIDE, MAX_SIDE))
+        out = io.BytesIO()
+        img.convert("RGB").save(out, format="JPEG", quality=88)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return image_bytes, mime_type
 
 
 def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
     """Look for NBRO landslide warning signs in one photo."""
+    image_bytes, mime_type = _shrink(image_bytes, mime_type)
     parts = [
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
         "Check this photo.",
@@ -137,11 +241,13 @@ def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
 def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str,
                   mime_type: str = "image/jpeg") -> dict:
     """Compare an earlier and a later photo of the same crack."""
+    before, before_mime = _shrink(before, mime_type)
+    after, after_mime = _shrink(after, mime_type)
     parts = [
         f"Image 1, taken {before_date}:",
-        types.Part.from_bytes(data=before, mime_type=mime_type),
+        types.Part.from_bytes(data=before, mime_type=before_mime),
         f"Image 2, taken {after_date}:",
-        types.Part.from_bytes(data=after, mime_type=mime_type),
+        types.Part.from_bytes(data=after, mime_type=after_mime),
         "Compare these two photos.",
     ]
     return _ask(parts, CRACK_PROMPT, CRACK_SCHEMA)
@@ -169,14 +275,24 @@ def summarise(report: dict, language: str = "si") -> str:
         f"the warning signs seen, any change since the last photo, and the rainfall. "
         f"Do not add facts. Facts: {json.dumps(facts, ensure_ascii=False)}"
     )
-    for attempt in range(4):
-        try:
-            response = client.models.generate_content(model=MODEL, contents=prompt)
-            return response.text.strip()
-        except errors.APIError as e:
-            if getattr(e, "code", None) not in (429, 503) or attempt == 3:
-                raise
-            time.sleep(5 * 2 ** attempt)
+    return _call_gemini(prompt).text.strip()
+
+
+def translate(text: str, to_lang: str, from_lang: str | None = None) -> str:
+    """Translate a resident's note (or any short text) into Sinhala, Tamil or English.
+
+    Used only for free text people type. Buttons and warning messages come from
+    fixed, checked translations (i18n.py, messages.py), never from this.
+    """
+    target = LANGUAGE_NAMES.get(to_lang, "English")
+    source = f" from {LANGUAGE_NAMES[from_lang]}" if from_lang in LANGUAGE_NAMES else ""
+    prompt = (
+        f"Translate this message{source} into natural, plain {target} as used in Sri Lanka. "
+        f"It may be code-mixed (Singlish or Tanglish). Keep place names, numbers and units "
+        f"exactly as they are. Do not add or remove information. Reply with the translation only."
+        f"\n\nMessage: {text}"
+    )
+    return _call_gemini(prompt).text.strip()
 
 
 def _mime(path: str) -> str:

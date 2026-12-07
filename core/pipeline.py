@@ -8,6 +8,9 @@ analyze_report(...) takes one photo and returns one full report:
     4. rules.decide_level        green / amber / red, with reasons
     5. messages.resident_message what the resident is told, in their language
     6. ai.summarise              2 sentences for the GN officer
+    7. followups.next_check_due  when a new photo of this spot is due (Amber/Red)
+       alerts.raise_gn_alert     RED -> urgent alert for the GN officer
+                                 (residents are alerted only after the GN confirms)
 
 Teammates' files that aren't written yet are replaced by STAND-INS below,
 so the whole chain runs today. When the real file exists, it is used
@@ -24,8 +27,16 @@ import uuid
 from datetime import datetime
 
 from core import ai
+from core.alerts import raise_gn_alert
+from core.followups import next_check_due
+from core.spots import get_spot
 
 STAND_INS = []  # names of stand-ins in use, shown in the report
+
+
+def step(message: str) -> None:
+    """Show progress in the terminal, so you can see it is still working."""
+    print(f"  ... {message}", flush=True)
 
 # ---------- Heashalla: rainfall.py ----------
 try:
@@ -47,11 +58,12 @@ except ImportError:
 
     def decide_level(signs, crack_change, rain_24h, image_usable):
         # Very simple stand-in. Heashalla's real rules.py replaces this.
-        if not image_usable:
-            return {"level": "amber", "reasons": ["STAND-IN: photo unusable, please retake"]}
+        # Red is always checked first, then amber, then green.
         strong = [s for s in signs if s["severity"] in ("medium", "high")]
         if crack_change == "wider" and rain_24h >= 100:
             return {"level": "red", "reasons": ["STAND-IN: crack wider and heavy rain"]}
+        if not image_usable:
+            return {"level": "amber", "reasons": ["STAND-IN: photo unusable, please retake"]}
         if strong or crack_change == "wider":
             return {"level": "amber", "reasons": ["STAND-IN: warning sign or widening crack"]}
         return {"level": "green", "reasons": ["STAND-IN: no warning sign found"]}
@@ -78,16 +90,23 @@ except ImportError:
 def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    language: str, demo_mode: bool, place: str | None = None,
                    officer_language: str = "si", mime_type: str = "image/jpeg",
-                   before: tuple[bytes, str] | None = None) -> dict:
+                   before: tuple[bytes, str] | None = None,
+                   create_alerts: bool = True, note: str | None = None) -> dict:
     """Run the full BimSanna check on one photo and return the report dict.
 
     before: optional (earlier_photo_bytes, earlier_date). If not given,
             the earlier photo is looked up with storage.last_photo_for_spot.
+    create_alerts: set False when running the evaluation, so test photos
+            don't create GN alerts.
+    language: the resident's chosen language ("si", "ta" or "en").
+    note: optional text the resident typed, in their own language. It is stored
+            as written; views.officer_view() shows it translated for the GN.
     """
     now = datetime.now().isoformat(timespec="seconds")
-    place = place or spot_id
+    place = place or get_spot(spot_id)["place"]
 
     # 1. What does Gemini see?
+    step("1/5 Gemini is checking the photo for warning signs")
     signs = ai.check_signs(image_bytes, mime_type)
 
     # 2. Has the crack changed since the last photo of this spot?
@@ -95,14 +114,23 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     earlier = before or last_photo_for_spot(spot_id)
     if earlier:
         earlier_bytes, earlier_date = earlier
+        step("2/5 Gemini is comparing with the earlier photo (can take up to a minute)")
         crack = ai.compare_crack(earlier_bytes, image_bytes, earlier_date, now, mime_type)
 
     # 3. Rainfall
+    step("3/5 Getting rainfall")
     rain = get_ditwah_rainfall(lat, lng) if demo_mode else get_rainfall(lat, lng)
 
     # 4. Green / amber / red
+    step("4/5 Deciding the alert level")
     crack_change = crack["change"] if crack and crack.get("same_spot") != "no" else None
-    decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], signs["image_usable"])
+    # A close-up of a crack can look "not relevant" on its own, but if Gemini is
+    # confident it matches the earlier photo, it is usable for tracking change.
+    tracked = bool(crack and crack.get("same_spot") == "yes"
+                   and crack.get("change") != "cannot_tell"
+                   and crack.get("confidence", 0) >= 0.7)
+    image_usable = signs["image_usable"] or tracked
+    decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
 
     report = {
         "id": "r-" + uuid.uuid4().hex[:6],
@@ -112,6 +140,7 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
         "lng": lng,
         "taken_at": now,
         "language": language,
+        "note": {"text": note.strip(), "language": language} if note and note.strip() else None,
         "signs": signs,
         "crack": crack,
         "rain": rain,
@@ -126,11 +155,21 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     report["resident_message"] = resident_message(decision["level"], language, place)
 
     # 6. Summary for the officer (if Gemini is unavailable, fall back to plain reasons)
+    step("5/5 Gemini is writing the officer summary")
+    # Written in officer_language now; views.officer_view() makes other languages on demand.
     try:
         report["officer_summary"] = ai.summarise(report, officer_language)
+        report["officer_summary_by_lang"] = {officer_language: report["officer_summary"]}
     except Exception as e:  # keep the report even if the summary fails
         report["officer_summary"] = "; ".join(decision["reasons"])
+        report["officer_summary_by_lang"] = {}
         report["summary_error"] = str(e)
+
+    # 7. Follow-up and GN alert
+    report["follow_up_due_at"] = next_check_due(report)
+    if create_alerts:
+        alert = raise_gn_alert(report)
+        report["gn_alert_id"] = alert["id"] if alert else None
 
     return report
 
@@ -142,8 +181,12 @@ if __name__ == "__main__":
     p.add_argument("--before", help="an earlier photo of the same spot (optional)")
     p.add_argument("--demo", action="store_true", help="use Ditwah rainfall instead of live")
     p.add_argument("--lang", default="ta", choices=["si", "ta"], help="resident's language")
+    p.add_argument("--officer-lang", default="si", choices=["si", "ta", "en"],
+                   help="language of the officer summary")
     p.add_argument("--spot", default="badulla-01")
-    p.add_argument("--place", default="Badulla (demo spot)")
+    p.add_argument("--place", default=None)
+    p.add_argument("--no-alerts", action="store_true", help="don't create a GN alert")
+    p.add_argument("--note", default=None, help="the resident's note, in their language")
     args = p.parse_args()
 
     mime = ai._mime(args.photo)
@@ -154,10 +197,22 @@ if __name__ == "__main__":
         with open(args.before, "rb") as f:
             before = (f.read(), "earlier photo")
 
-    result = analyze_report(photo, args.spot, 6.98, 81.05, args.lang, args.demo,
-                            place=args.place, mime_type=mime, before=before)
+    spot = get_spot(args.spot)
+    result = analyze_report(photo, args.spot, spot["lat"], spot["lng"], args.lang, args.demo,
+                            place=args.place or spot["place"], officer_language=args.officer_lang,
+                            mime_type=mime, before=before, create_alerts=not args.no_alerts,
+                            note=args.note)
 
     if STAND_INS:
         print("Using stand-ins for:", ", ".join(STAND_INS), "\n")
     print(json.dumps(result, indent=2, ensure_ascii=False))
     print(f"\n>>> LEVEL: {result['level'].upper()}  |  " + " / ".join(result["reasons"]))
+    if result.get("gn_alert_id"):
+        print(f">>> URGENT GN ALERT created: {result['gn_alert_id']} (residents alerted only after GN confirms)")
+    if result.get("note"):
+        from core.views import note_for
+        n = note_for(result, args.officer_lang)
+        print(f">>> Resident's note ({result['language']}): {n['original']}")
+        print(f">>> Shown to the GN ({args.officer_lang}): {n['text']}")
+    if result.get("follow_up_due_at"):
+        print(f">>> Next photo of this spot due by: {result['follow_up_due_at']}")

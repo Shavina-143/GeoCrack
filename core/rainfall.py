@@ -1,1 +1,97 @@
+"""BimSanna - how much rain has fallen (owner: Heashalla).
+
+We ask Open-Meteo, a free weather service (no key needed), how much rain fell
+at a spot. Two versions:
+
+    get_rainfall(lat, lng)         - LIVE: rain in the last 24 and 72 hours
+    get_ditwah_rainfall(lat, lng)  - DEMO: the rain during Cyclone Ditwah
+                                     (25-29 Nov 2025), for the demo video
+
+Both return the same shape:
+    {"rain_24h": 42.5, "rain_72h": 118.0, "source": "Open-Meteo ..."}
+
+Numbers come from weather models, not rain gauges, so they can differ a little
+from what fell at one exact spot. Data: Open-Meteo.com (CC BY 4.0).
+
+Try it in the terminal:   python -m core.rainfall
+"""
+
+from datetime import datetime, timezone
+
+import requests
+
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+
+# If Open-Meteo can't be reached during the demo, these Ditwah-level numbers are used
+# and clearly labelled, so the demo still works.
+DITWAH_FALLBACK = {"rain_24h": 160.0, "rain_72h": 310.0,
+                   "source": "Saved Ditwah demo numbers (Open-Meteo not reachable)"}
+
+
+def get_rainfall(lat, lng):
+    """LIVE rain at this spot: total for the last 24 hours and the last 72 hours."""
+    try:
+        reply = requests.get(FORECAST_URL, params={
+            "latitude": lat, "longitude": lng,
+            "hourly": "precipitation",   # rain per hour, in mm
+            "past_days": 3,              # include the last 3 days
+            "forecast_days": 1,
+            "timezone": "GMT",           # times in GMT so we can compare with "now"
+        }, timeout=15)
+        reply.raise_for_status()
+        hourly = reply.json()["hourly"]
+    except Exception as e:
+        # No internet or Open-Meteo is down: say so instead of guessing.
+        return {"rain_24h": 0.0, "rain_72h": 0.0,
+                "source": "Rainfall unavailable (not counted)", "error": str(e)}
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    # Keep only hours that have already happened (not the forecast for later today)
+    past = [(datetime.fromisoformat(t), mm or 0.0)
+            for t, mm in zip(hourly["time"], hourly["precipitation"])
+            if datetime.fromisoformat(t) <= now]
+
+    last_24 = past[-24:]   # the 24 most recent hours
+    last_72 = past[-72:]   # the 72 most recent hours
+    return {
+        "rain_24h": round(sum(mm for _, mm in last_24), 1),
+        "rain_72h": round(sum(mm for _, mm in last_72), 1),
+        "source": "Open-Meteo (live, weather model)",
+    }
+
+
+def get_ditwah_rainfall(lat, lng):
+    """DEMO: the heaviest rain at this spot during Cyclone Ditwah (25-29 Nov 2025).
+
+    rain_24h = the wettest single day; rain_72h = the wettest 3 days in a row.
+    """
+    try:
+        reply = requests.get(ARCHIVE_URL, params={
+            "latitude": lat, "longitude": lng,
+            "start_date": "2025-11-25", "end_date": "2025-11-29",
+            "daily": "precipitation_sum",   # total rain per day, in mm
+            "timezone": "Asia/Colombo",
+        }, timeout=15)
+        reply.raise_for_status()
+        days = [mm or 0.0 for mm in reply.json()["daily"]["precipitation_sum"]]
+    except Exception:
+        return dict(DITWAH_FALLBACK)
+
+    if not days:
+        return dict(DITWAH_FALLBACK)
+    wettest_day = max(days)
+    wettest_3_days = max(sum(days[i:i + 3]) for i in range(max(1, len(days) - 2)))
+    return {
+        "rain_24h": round(wettest_day, 1),
+        "rain_72h": round(wettest_3_days, 1),
+        "source": "Open-Meteo archive, Cyclone Ditwah 25-29 Nov 2025",
+    }
+
+
+# ---------- Quick check from the terminal ----------
+if __name__ == "__main__":
+    for name, lat, lng in [("Badulla", 6.98, 81.05), ("Nuwara Eliya", 6.97, 80.78)]:
+        print(name, "live:  ", get_rainfall(lat, lng))
+        print(name, "Ditwah:", get_ditwah_rainfall(lat, lng))
 

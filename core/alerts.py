@@ -1,0 +1,144 @@
+"""BimSanna - urgent alerts to the Grama Niladhari and the area (owner: Haritha).
+
+Feature 4, with a human in the loop:
+    1. A RED report automatically creates an urgent alert for the GN officer.
+    2. Residents in the area are alerted ONLY after the GN officer confirms.
+       The officer can also dismiss it as a false alarm, with a reason.
+One AI-checked photo never warns a whole village by itself.
+
+In the prototype, messages to residents are simulated (shown on screen, not
+sent). Real SMS is listed under "What's next".
+
+For Imara (Officer page):
+    from core.alerts import list_alerts, confirm_alert, dismiss_alert
+    for a in list_alerts(status="awaiting_gn"): ... show it in red at the top
+    confirm_alert(alert_id, officer_name)  -> returns the resident notifications
+    dismiss_alert(alert_id, officer_name, reason)
+"""
+
+import json
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from core.spots import get_spot
+
+DATA_DIR = Path("data")
+ALERTS_FILE = DATA_DIR / "alerts.json"
+
+# Demo residents (no real people or phone numbers). Each one is linked to a spot's
+# GN division and has a preferred language. Edit freely for the demo.
+DEMO_RESIDENTS = [
+    {"id": "res-01", "label": "Household 1", "gn_division": "Badulla GN (demo)", "language": "ta"},
+    {"id": "res-02", "label": "Household 2", "gn_division": "Badulla GN (demo)", "language": "si"},
+    {"id": "res-03", "label": "Household 3", "gn_division": "Badulla GN (demo)", "language": "ta"},
+    {"id": "res-04", "label": "Household 4", "gn_division": "Badulla GN (demo)", "language": "en"},
+    {"id": "res-05", "label": "Household 5", "gn_division": "Nuwara Eliya GN (demo)", "language": "ta"},
+    {"id": "res-06", "label": "Household 6", "gn_division": "Nuwara Eliya GN (demo)", "language": "si"},
+    {"id": "res-07", "label": "Household 7", "gn_division": "Kandy GN (demo)", "language": "si"},
+    {"id": "res-08", "label": "Household 8", "gn_division": "Kandy GN (demo)", "language": "ta"},
+]
+
+# Heashalla's messages.py writes the checked Sinhala/Tamil text. Until it exists,
+# an English stand-in is used and clearly marked.
+try:
+    from core.messages import area_alert_message
+except ImportError:
+    def area_alert_message(language: str, place: str) -> str:
+        return (f"[STAND-IN, {language}] Landslide warning confirmed by your Grama Niladhari "
+                f"near {place}. Be ready to move to the safe centre and follow your GN's instructions.")
+
+
+def _load() -> list[dict]:
+    if ALERTS_FILE.exists():
+        return json.loads(ALERTS_FILE.read_text(encoding="utf-8"))
+    return []
+
+
+def _save(alerts: list[dict]) -> None:
+    DATA_DIR.mkdir(exist_ok=True)
+    ALERTS_FILE.write_text(json.dumps(alerts, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def raise_gn_alert(report: dict) -> dict | None:
+    """Create an urgent GN alert if the report is RED. Returns the alert, or None."""
+    if report.get("level") != "red":
+        return None
+    alerts = _load()
+    # One open alert per spot is enough: add later red reports to it.
+    for a in alerts:
+        if a["spot_id"] == report["spot_id"] and a["status"] == "awaiting_gn":
+            a["report_ids"].append(report["id"])
+            a["updated_at"] = _now()
+            _save(alerts)
+            return a
+    spot = get_spot(report["spot_id"])
+    alert = {
+        "id": "a-" + uuid.uuid4().hex[:6],
+        "spot_id": report["spot_id"],
+        "place": report.get("place") or spot["place"],
+        "gn_division": spot["gn_division"],
+        "level": "red",
+        "reasons": report.get("reasons", []),
+        "officer_summary": report.get("officer_summary", ""),
+        "report_ids": [report["id"]],
+        "status": "awaiting_gn",          # -> "confirmed" or "dismissed"
+        "created_at": _now(),
+        "updated_at": _now(),
+        "notifications": [],
+    }
+    alerts.append(alert)
+    _save(alerts)
+    return alert
+
+
+def list_alerts(status: str | None = None) -> list[dict]:
+    """All alerts, newest first. status: "awaiting_gn", "confirmed" or "dismissed"."""
+    alerts = [a for a in _load() if status is None or a["status"] == status]
+    return sorted(alerts, key=lambda a: a["created_at"], reverse=True)
+
+
+def residents_in(gn_division: str) -> list[dict]:
+    return [r for r in DEMO_RESIDENTS if r["gn_division"] == gn_division]
+
+
+def confirm_alert(alert_id: str, officer_name: str) -> list[dict]:
+    """GN confirms: build (simulated) messages to every resident in that GN division."""
+    alerts = _load()
+    for a in alerts:
+        if a["id"] == alert_id:
+            if a["status"] != "awaiting_gn":
+                return a["notifications"]
+            a["notifications"] = [
+                {
+                    "resident": r["label"],
+                    "language": r["language"],
+                    "channel": "SMS (simulated in prototype)",
+                    "message": area_alert_message(r["language"], a["place"]),
+                }
+                for r in residents_in(a["gn_division"])
+            ]
+            a["status"] = "confirmed"
+            a["decided_by"] = officer_name
+            a["updated_at"] = _now()
+            _save(alerts)
+            return a["notifications"]
+    raise KeyError(f"No alert with id {alert_id}")
+
+
+def dismiss_alert(alert_id: str, officer_name: str, reason: str) -> dict:
+    """GN decides it's a false alarm. Nobody in the area is alerted; the reason is kept."""
+    alerts = _load()
+    for a in alerts:
+        if a["id"] == alert_id:
+            a["status"] = "dismissed"
+            a["decided_by"] = officer_name
+            a["dismiss_reason"] = reason
+            a["updated_at"] = _now()
+            _save(alerts)
+            return a
+    raise KeyError(f"No alert with id {alert_id}")
