@@ -1,0 +1,11 @@
+# BimSanna look (owner: Imara) — Sri Lankan palette: maroon, temple gold, flag green, ola-leaf cream
+[theme]
+base = "light"
+primaryColor = "#00534E"
+backgroundColor = "#FBF3E2"
+secondaryBackgroundColor = "#F3E6CB"
+textColor = "#2B2620"
+font = "sans-serif"
+
+[client]
+toolbarMode = "minimal"
