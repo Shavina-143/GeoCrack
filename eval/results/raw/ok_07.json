@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "new_spring_or_seepage",
+      "severity": "low",
+      "confidence": 0.8,
+      "evidence": "A large area of water seepage and dampness with moss growth is visible on the exterior plaster wall."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 25.6
+}

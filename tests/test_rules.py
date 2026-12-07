@@ -30,8 +30,8 @@ def test_no_signs_light_rain_is_green():
     assert decide_level([], None, 20, True)["level"] == "green"
 
 
-def test_low_sign_light_rain_is_green():
-    assert decide_level([sign(severity="low")], None, 20, True)["level"] == "green"
+def test_low_sign_light_rain_is_yellow():
+    assert decide_level([sign(severity="low")], None, 20, True)["level"] == "yellow"
 
 
 # ---------- AMBER ----------
@@ -97,3 +97,48 @@ def test_every_result_has_reasons_except_green_may_be_short():
         decide_level([], None, 0, False),
     ]:
         assert result["reasons"], "amber and red must explain why"
+
+
+# ---------- YELLOW (NBRO Level 1 - Watch), added Tue 8 Dec ----------
+
+def test_75mm_rain_no_sign_is_yellow():
+    assert decide_level([], None, 80, True)["level"] == "yellow"
+
+
+def test_74mm_rain_no_sign_is_green():
+    assert decide_level([], None, 74, True)["level"] == "green"
+
+
+def test_crack_longer_light_rain_is_yellow():
+    assert decide_level([], "longer", 10, True)["level"] == "yellow"
+
+
+def test_new_cracks_light_rain_is_yellow():
+    assert decide_level([], "new_cracks", 10, True)["level"] == "yellow"
+
+
+def test_no_visible_change_no_rain_is_green():
+    assert decide_level([], "no_visible_change", 10, True)["level"] == "green"
+
+
+def test_every_level_has_reasons():
+    for args in ([], None, 0, True), ([sign(severity="low")], None, 0, True), ([sign()], None, 0, True), ([sign()], "wider", 160, True):
+        assert decide_level(*args)["reasons"]
+
+
+# ---------- NBRI official level, added Tue 8 Dec ----------
+
+def test_strong_sign_in_nbri_level3_area_is_red():
+    assert decide_level([sign()], None, 20, True, nbro_level=3)["level"] == "red"
+
+
+def test_low_sign_in_nbri_level2_area_is_amber():
+    assert decide_level([sign(severity="low")], None, 20, True, nbro_level=2)["level"] == "amber"
+
+
+def test_no_sign_in_nbri_level1_area_is_yellow():
+    assert decide_level([], None, 0, True, nbro_level=1)["level"] == "yellow"
+
+
+def test_no_sign_in_nbri_level3_area_is_not_green():
+    assert decide_level([], None, 0, True, nbro_level=3)["level"] != "green"

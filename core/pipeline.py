@@ -91,7 +91,8 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    language: str, demo_mode: bool, place: str | None = None,
                    officer_language: str = "si", mime_type: str = "image/jpeg",
                    before: tuple[bytes, str] | None = None,
-                   create_alerts: bool = True, note: str | None = None) -> dict:
+                   create_alerts: bool = True, note: str | None = None,
+                   user: dict | None = None, gn: dict | None = None) -> dict:
     """Run the full BimSanna check on one photo and return the report dict.
 
     before: optional (earlier_photo_bytes, earlier_date). If not given,
@@ -101,6 +102,9 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     language: the resident's chosen language ("si", "ta" or "en").
     note: optional text the resident typed, in their own language. It is stored
             as written; views.officer_view() shows it translated for the GN.
+    user: the signed-in resident (users.py), if any - stored as reported_by.
+    gn: geo.find_gn(lat, lng) result; looked up here if not given. The report goes
+            to the GN of the place where the sign IS, not the reporter's home GN.
     """
     now = datetime.now().isoformat(timespec="seconds")
     place = place or get_spot(spot_id)["place"]
@@ -121,7 +125,22 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     step("3/5 Getting rainfall")
     rain = get_ditwah_rainfall(lat, lng) if demo_mode else get_rainfall(lat, lng)
 
-    # 4. Green / amber / red
+    # 3b. Where is it, and has NBRI issued a warning for that DS division?
+    if gn is None:
+        try:
+            from core.geo import find_gn
+            gn = find_gn(lat, lng)
+        except Exception:
+            gn = {}
+    try:
+        from core.nbro_feed import load_bulletin, nbro_level
+        bulletin = load_bulletin()
+        nbro = {"level": nbro_level(gn.get("district", ""), gn.get("ds", ""), bulletin),
+                "message_id": (bulletin or {}).get("message_id")}
+    except Exception:
+        nbro = {"level": 0, "message_id": None}
+
+    # 4. Level 3 / 2 / 1 / no warning signs
     step("4/5 Deciding the alert level")
     crack_change = crack["change"] if crack and crack.get("same_spot") != "no" else None
     # A close-up of a crack can look "not relevant" on its own, but if Gemini is
@@ -130,7 +149,11 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    and crack.get("change") != "cannot_tell"
                    and crack.get("confidence", 0) >= 0.7)
     image_usable = signs["image_usable"] or tracked
-    decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
+    try:
+        decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable,
+                                nbro_level=nbro["level"])
+    except TypeError:   # stand-in rules without nbro_level
+        decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
 
     report = {
         "id": "r-" + uuid.uuid4().hex[:6],
@@ -147,6 +170,11 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
         "level": decision["level"],
         "reasons": decision["reasons"],
         "status": "new",
+        "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
+        "gn_source": gn.get("source"),
+        "nbro": nbro,
+        "reported_by": (user or {}).get("id"),
+        "reporter_home_gn": (user or {}).get("home_gn"),
         "demo_mode": demo_mode,
         "stand_ins": list(STAND_INS),
     }

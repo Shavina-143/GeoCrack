@@ -231,3 +231,5 @@ __marimo__/
 
 data/
 eval/photos/
+# Big downloads (GN boundary zip is 127 MB)
+*.zip

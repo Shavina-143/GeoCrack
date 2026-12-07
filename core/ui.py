@@ -30,9 +30,10 @@ ENGLISH = {
     "upload_photo": "Or upload a photo",
     "check_button": "Check this photo",
     "checking": "Checking the photo…",
-    "level_red": "RED — danger",
-    "level_amber": "AMBER — be ready",
-    "level_green": "GREEN — no sign found",
+    "level_red": "Level 3 — Evacuate now",
+    "level_amber": "Level 2 — Be ready",
+    "level_yellow": "Level 1 — Watch",
+    "level_green": "No warning signs",
     "reasons": "Why",
     "followup_needed": "Please take a new photo of this spot",
     "officer_title": "GN Officer",
@@ -199,10 +200,10 @@ TAMIL = {
 
 DRAFTS = {"si": SINHALA, "ta": TAMIL}
 
-LEVEL_COLOURS = {"red": "#D32F2F", "amber": "#E68A00", "green": "#2E7D32"}
-LEVEL_SOFT = {"red": "#FDECEA", "amber": "#FFF3DC", "green": "#E8F5E9"}
-LEVEL_ICONS = {"red": "⚠️", "amber": "⏳", "green": "✅"}
-LEVEL_ORDER = {"red": 0, "amber": 1, "green": 2}
+LEVEL_COLOURS = {"red": "#D32F2F", "amber": "#E68A00", "yellow": "#C9A200", "green": "#2E7D32"}
+LEVEL_SOFT = {"red": "#FDECEA", "amber": "#FFF3DC", "yellow": "#FFF9D6", "green": "#E8F5E9"}
+LEVEL_ICONS = {"red": "⚠️", "amber": "⏳", "yellow": "👀", "green": "✅"}
+LEVEL_ORDER = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
 STATUSES = ["new", "visited", "closed"]
 
 # Sri Lankan palette: deep maroon, temple gold, saffron, flag green, ola-leaf cream
@@ -273,6 +274,7 @@ section[data-testid="stSidebar"] button p {color: #5A0E24 !important; font-weigh
 .bs-center-petals {height:14px; width:280px; margin:0 auto 1.6rem; background:url("PETALS") repeat-x; background-size:28px 14px;}
 
 /* cards and steps */
+div[data-testid="stElementContainer"]:has(iframe[title*="streamlit_js_eval"]) {height:0; overflow:hidden; margin:0;}
 .bs-step {display:flex; align-items:center; gap:.6rem; font-weight:700; color:#5A0E24; font-size:1.05rem; margin:.9rem 0 .3rem;}
 .bs-step .num {background:#E8A317; color:#5A0E24; width:1.8rem; height:1.8rem; border-radius:50%;
                display:inline-flex; align-items:center; justify-content:center; font-size:.95rem;}
@@ -392,6 +394,9 @@ def role_screen() -> None:
         with mid.form("officer_login"):
             st.markdown(f"### 🛡️ {tr('role_officer', lang)}")
             name = st.text_input(tr("officer_name", lang))
+            from core.ui_extra import officer_gn_options, ALL
+            gn = st.selectbox(tr("officer_gn", lang), officer_gn_options(),
+                              format_func=lambda g: tr("all_divisions", lang) if g == ALL else g)
             pin = st.text_input(tr("officer_pin", lang), type="password") if _officer_pin() else ""
             ok = st.form_submit_button(tr("continue", lang), type="primary", width="stretch")
         mid.button(f"← {tr('back', lang)}", on_click=_set, kwargs={"_officer_form": False})
@@ -401,7 +406,7 @@ def role_screen() -> None:
             elif not name.strip():
                 mid.error(tr("officer_name", lang) + " ?")
             else:
-                _set(role="officer", officer_name=name.strip(), _officer_form=False)
+                _set(role="officer", officer_name=name.strip(), officer_gn=gn, _officer_form=False)
                 st.rerun()
         return
 
@@ -418,7 +423,14 @@ def role_screen() -> None:
 # ---------- sidebar ----------
 
 def _change_role() -> None:
-    for k in ("role", "officer_name", "result", "_officer_form"):
+    for k in ("role", "officer_name", "officer_gn", "result", "_officer_form", "loc", "_want_loc"):
+        st.session_state.pop(k, None)
+
+
+def _sign_out() -> None:
+    from core.ui_extra import forget_login
+    st.session_state["_forget_login"] = True
+    for k in ("user", "role", "result", "loc", "_want_loc"):
         st.session_state.pop(k, None)
 
 
@@ -428,17 +440,22 @@ def sidebar_account() -> None:
         st.markdown(f"<div style='display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem'>{logo(40)}"
                     f"<span style='font-family:Noto Serif,serif;font-size:1.4rem;font-weight:700;color:#FBF3E2'>"
                     f"BimSanna</span></div>", unsafe_allow_html=True)
-        # The widget has its own key, so switching pages never wipes the saved choice.
-        codes = list(LANGS.keys())
-        st.session_state["_lang_widget"] = lang
-        st.selectbox(f"🌐 {tr('choose_language', lang)}", codes, format_func=lambda c: LANGS.get(c, c), key="_lang_widget",
-                     on_change=lambda: _set(lang=st.session_state["_lang_widget"]))
+        user = st.session_state.get("user")
         if st.session_state.get("role") == "officer":
-            who = f"🛡️ {st.session_state.get('officer_name', '')}"
+            gn = st.session_state.get("officer_gn")
+            gn_txt = "" if not gn or gn == "__all__" else f" · {gn}"
+            who = f"🛡️ {st.session_state.get('officer_name', '')}{gn_txt}"
+        elif user:
+            who = f"🏠 {user['name']} · {user.get('home_gn', '')}"
         else:
             who = f"🏠 {tr('resident', lang)}"
         st.caption(f"{tr('signed_in_as', lang)}: {who}")
+        if user and st.session_state.get("role") == "resident":
+            st.caption(f"🪪 {user.get('nic_masked', '')} · 📱 {user.get('phone', '')}")
+        st.toggle(tr("demo_mode", lang), key="demo_mode")
         st.button(tr("change_role", lang), on_click=_change_role, width="stretch")
+        if user:
+            st.button(tr("sign_out", lang), on_click=_sign_out, width="stretch")
 
 
 # ---------- small display helpers ----------
@@ -477,7 +494,7 @@ def step(text: str) -> None:
 
 
 def level_dot(level: str) -> str:
-    return {"red": "🔴", "amber": "🟠", "green": "🟢"}.get((level or "").lower(), "⚪")
+    return {"red": "🔴", "amber": "🟠", "yellow": "🟡", "green": "🟢"}.get((level or "").lower(), "⚪")
 
 
 def nice_time(iso: str | None) -> str:

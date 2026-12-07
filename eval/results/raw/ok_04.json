@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "low",
+      "confidence": 0.9,
+      "evidence": "A continuous crack extends longitudinally along the concrete walkway adjacent to the building."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 38.4
+}

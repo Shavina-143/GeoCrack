@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide ground crack with vertical offset edges and exposed soil is visible along the slope."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 165.7
+}

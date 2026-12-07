@@ -1,0 +1,26 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide crack with significant offset and edge separation is visible along the road surface."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.92,
+      "evidence": "A section of the paved road surface has slumped downward along the hillside slope."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "medium",
+      "confidence": 0.88,
+      "evidence": "Fallen rocks and loose soil debris are scattered across the fractured road surface."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 71.5
+}

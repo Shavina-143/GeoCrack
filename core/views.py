@@ -84,11 +84,29 @@ def note_for(report: dict, lang: str) -> dict | None:
                 "original_language": original_lang, "error": str(e)}
 
 
+def reasons_for(report: dict, lang: str) -> list[str]:
+    """The rule reasons (written in English by rules.py) in `lang`.
+
+    Translated once by Gemini and saved; falls back to English if Gemini fails.
+    """
+    reasons = report.get("reasons", [])
+    if lang == "en" or not reasons:
+        return reasons
+    try:
+        joined = "\n".join(reasons)
+        text = _cached(f"reasons|{report['id']}|{lang}",
+                       lambda: ai.translate(joined, lang, "en"))
+        lines = [line.strip("-• ").strip() for line in text.splitlines() if line.strip()]
+        return lines or reasons
+    except Exception:
+        return reasons
+
+
 def officer_view(report: dict, lang: str) -> dict:
     """Everything the GN officer needs to read, in the officer's language."""
     return {
         "level": report.get("level"),
-        "reasons": report.get("reasons", []),
+        "reasons": reasons_for(report, lang),
         "summary": summary_for(report, lang),
         "note": note_for(report, lang),
         "reported_in": LANG_NAMES.get(report.get("language"), report.get("language")),
@@ -100,4 +118,5 @@ def resident_view(report: dict, lang: str) -> dict:
     return {
         "level": report.get("level"),
         "message": resident_message(report.get("level"), lang, report.get("place")),
+        "reasons": reasons_for(report, lang),
     }

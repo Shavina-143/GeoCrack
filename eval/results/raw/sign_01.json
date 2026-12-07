@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide, deep crack with exposed soil runs across the grassy slope."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 149.2
+}

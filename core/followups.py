@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from core.spots import get_spot
 
 # How long until we ask for a new photo, by level. Green: no follow-up needed.
-FOLLOW_UP_HOURS = {"red": 12, "amber": 24}
+FOLLOW_UP_HOURS = {"red": 12, "amber": 24, "yellow": 48}
 
 # Shortened for the demo video, so you can show the banner without waiting a day.
 # Set DEMO_FAST = True to use minutes instead of hours.
@@ -70,7 +70,8 @@ def spots_needing_update(reports: list[dict], now: datetime | None = None) -> li
                 "due_at": due_at,
                 "hours_overdue": round((now - _parse(due_at)).total_seconds() / 3600, 1),
             })
-    due.sort(key=lambda d: (d["last_level"] != "red", -d["hours_overdue"]))
+    order = {"red": 0, "amber": 1, "yellow": 2}
+    due.sort(key=lambda d: (order.get(d["last_level"], 3), -d["hours_overdue"]))
     return due
 
 

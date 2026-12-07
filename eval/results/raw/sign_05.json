@@ -1,0 +1,26 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A large ground crack with a major vertical offset splits the paved road surface."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "A significant section of the roadway embankment has slumped downward due to slope failure."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "Fallen soil and earth debris are deposited along the road edge from the unstable cut slope."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 18.6
+}

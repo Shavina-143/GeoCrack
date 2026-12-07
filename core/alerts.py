@@ -81,7 +81,7 @@ def raise_gn_alert(report: dict) -> dict | None:
         "id": "a-" + uuid.uuid4().hex[:6],
         "spot_id": report["spot_id"],
         "place": report.get("place") or spot["place"],
-        "gn_division": spot["gn_division"],
+        "gn_division": report.get("gn") or spot["gn_division"],
         "level": "red",
         "reasons": report.get("reasons", []),
         "officer_summary": report.get("officer_summary", ""),
@@ -103,10 +103,25 @@ def list_alerts(status: str | None = None) -> list[dict]:
 
 
 def residents_in(gn_division: str) -> list[dict]:
-    return [r for r in DEMO_RESIDENTS if r["gn_division"] == gn_division]
+    """Demo households + residents who signed up with this home GN division."""
+    people = [r for r in DEMO_RESIDENTS if r["gn_division"] == gn_division]
+    try:
+        from core.users import users_in_gn
+        people += [{"id": u["id"], "label": u["name"], "gn_division": gn_division,
+                    "language": u.get("language", "si"), "phone": u.get("phone")}
+                   for u in users_in_gn(gn_division)]
+    except Exception:
+        pass
+    if not any(not str(p.get("id", "")).startswith("u-") for p in people):
+        # A real GN division (from the boundary file) has no demo households yet:
+        # use the demo households, clearly labelled, so the demo still shows the
+        # messages each household would get in its own language.
+        people = [{**r, "label": r["label"] + " (demo)", "gn_division": gn_division}
+                  for r in DEMO_RESIDENTS[:4]] + people
+    return people
 
 
-def confirm_alert(alert_id: str, officer_name: str) -> list[dict]:
+def confirm_alert(alert_id: str, officer_name: str, safe_place: str = "") -> list[dict]:
     """GN confirms: build (simulated) messages to every resident in that GN division."""
     alerts = _load()
     for a in alerts:
@@ -118,11 +133,13 @@ def confirm_alert(alert_id: str, officer_name: str) -> list[dict]:
                     "resident": r["label"],
                     "language": r["language"],
                     "channel": "SMS (simulated in prototype)",
-                    "message": area_alert_message(r["language"], a["place"]),
+                    "message": area_alert_message(r["language"], a["place"])
+                               + (f" ({safe_place})" if safe_place else ""),
                 }
                 for r in residents_in(a["gn_division"])
             ]
             a["status"] = "confirmed"
+            a["safe_place"] = safe_place
             a["decided_by"] = officer_name
             a["updated_at"] = _now()
             _save(alerts)

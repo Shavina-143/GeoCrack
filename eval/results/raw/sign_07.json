@@ -1,0 +1,26 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A massive deep slump has collapsed the hillside, leaving behind steep, freshly exposed soil headscarps and exposed utility lines."
+    },
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A massive ground scarp and wide fissure sever the paved surface with large vertical offset."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "Large amounts of soil and displaced debris have fallen down the slope into the gulley."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 52.1
+}

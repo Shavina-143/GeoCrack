@@ -4,3 +4,4 @@ requests
 python-dotenv
 pytest
 pillow
+streamlit-js-eval

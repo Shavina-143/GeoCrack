@@ -89,6 +89,39 @@ def get_ditwah_rainfall(lat, lng):
     }
 
 
+# ---------- Rain watch: heavy rain FORECAST for the next 24 hours (added Tue 8 Dec) ----------
+
+def get_forecast_24h(lat, lng):
+    """Forecast rain for the next 24 hours, in mm. None if Open-Meteo can't be reached."""
+    try:
+        reply = requests.get(FORECAST_URL, params={
+            "latitude": lat, "longitude": lng, "hourly": "precipitation",
+            "forecast_days": 2, "timezone": "GMT"}, timeout=15)
+        reply.raise_for_status()
+        hourly = reply.json()["hourly"]
+    except Exception:
+        return None
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    future = [mm or 0.0 for t, mm in zip(hourly["time"], hourly["precipitation"])
+              if datetime.fromisoformat(t) > now][:24]
+    return round(sum(future), 1)
+
+
+def rain_watch(places, threshold_mm=75):
+    """Which open spots expect heavy rain in the next 24 hours?
+
+    places: [{"spot_id", "place", "lat", "lng", ...}]  (e.g. the latest report of each open spot)
+    Returns the ones at or above threshold_mm (NBRO Level 1 = 75 mm), wettest first,
+    each with "forecast_24h" added. For the GN dashboard "Rain watch" panel.
+    """
+    out = []
+    for p in places:
+        mm = get_forecast_24h(p["lat"], p["lng"])
+        if mm is not None and mm >= threshold_mm:
+            out.append({**p, "forecast_24h": mm})
+    return sorted(out, key=lambda p: -p["forecast_24h"])
+
+
 # ---------- Quick check from the terminal ----------
 if __name__ == "__main__":
     for name, lat, lng in [("Badulla", 6.98, 81.05), ("Nuwara Eliya", 6.97, 80.78)]:

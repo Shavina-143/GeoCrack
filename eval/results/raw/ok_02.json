@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "medium",
+      "confidence": 0.95,
+      "evidence": "A wide fracture in the asphalt driveway exceeds 5 mm in width and shows vertical displacement along the split."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 61.8
+}

@@ -38,6 +38,16 @@ TEMPLATES = {
               "வெளியேறத் தயாராக இருங்கள். வெடிப்பு அல்லது நிலம் மாறினால் புதிய புகைப்படம் "
               "அனுப்புங்கள், உங்கள் கிராம உத்தியோகத்தருக்குத் தெரிவியுங்கள்.",
     },
+    "yellow": {
+        "en": "Watch: a small landslide warning sign or heavy rain at {place}. Keep watching the "
+              "spot, send a new photo if it changes, and follow NBRO warnings.",
+        "si": "විමසිලිමත් වන්න: {place} හි කුඩා නායයෑම් අනතුරු ලකුණක් හෝ අධික වර්ෂාවක් ඇත. "
+              "එම ස්ථානය දිගටම නිරීක්ෂණය කරන්න, වෙනස් වුවහොත් නව ඡායාරූපයක් එවන්න, NBRO "
+              "අනතුරු ඇඟවීම් පිළිපදින්න.",
+        "ta": "அவதானமாக இருங்கள்: {place} இல் சிறிய மண்சரிவு எச்சரிக்கை அறிகுறி அல்லது கனமழை "
+              "உள்ளது. அந்த இடத்தைத் தொடர்ந்து கவனியுங்கள், மாற்றம் ஏற்பட்டால் புதிய புகைப்படம் "
+              "அனுப்புங்கள், NBRO எச்சரிக்கைகளைப் பின்பற்றுங்கள்.",
+    },
     "green": {
         "en": "No warning sign was found in this photo at {place}. Keep watching, and "
               "report again if anything changes.",

@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "medium",
+      "confidence": 0.95,
+      "evidence": "A prominent vertical structural crack wider than 5 mm extends down the painted brick wall."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 70.0
+}

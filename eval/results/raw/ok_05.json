@@ -1,0 +1,14 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "low",
+      "confidence": 0.9,
+      "evidence": "A thin vertical crack is visible along the front face of the concrete step near the building entrance."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 53.5
+}

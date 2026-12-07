@@ -20,7 +20,7 @@ from google.genai import errors, types
 
 load_dotenv()
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-_default_fallbacks = "gemini-3.6-flash,gemini-2.5-flash"
+_default_fallbacks = "gemini-3.6-flash,gemini-3.5-flash-lite"
 FALLBACK_MODELS = [
     m.strip()
     for m in os.getenv("GEMINI_FALLBACK_MODELS", _default_fallbacks).split(",")
@@ -293,6 +293,60 @@ def translate(text: str, to_lang: str, from_lang: str | None = None) -> str:
         f"\n\nMessage: {text}"
     )
     return _call_gemini(prompt).text.strip()
+
+
+# ---------- Road hazards (added Tue 8 Dec) ----------
+
+HAZARD_PROMPT = (
+    "You help Grama Niladhari officers in Sri Lanka clear roads after heavy rain. Look at this "
+    "photo of a road. Say what is blocking or damaging the road, if anything: a fallen tree, "
+    "rocks or a rockfall, mud or soil from a landslide, the road surface collapsed or cracked, "
+    "or flood water. Then say how much of the road is blocked: completely blocked, one lane "
+    "blocked, passable with caution, or not blocked. Give a confidence from 0 to 1 and one "
+    "sentence of visible evidence. If the photo is blurry, dark or does not show a road, set "
+    "image_usable to false. Never say a road is safe."
+)
+
+HAZARD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "image_usable": {"type": "boolean"},
+        "hazard_type": {"type": "string", "enum": [
+            "fallen_tree", "rocks_or_rockfall", "mud_or_landslide_debris",
+            "road_collapse_or_crack", "flood_water", "other", "none"]},
+        "blockage": {"type": "string", "enum": [
+            "completely_blocked", "one_lane_blocked", "passable_with_caution", "not_blocked"]},
+        "confidence": {"type": "number"},
+        "evidence": {"type": "string"},
+    },
+    "required": ["image_usable", "hazard_type", "blockage", "confidence", "evidence"],
+}
+
+
+def check_road_hazard(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
+    """What is on the road, and how blocked is it?"""
+    image_bytes, mime_type = _shrink(image_bytes, mime_type)
+    parts = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), "Check this road."]
+    return _ask(parts, HAZARD_PROMPT, HAZARD_SCHEMA)
+
+
+# ---------- Voice notes (added Tue 8 Dec) ----------
+
+def transcribe_note(audio_bytes: bytes, mime_type: str = "audio/wav") -> dict:
+    """A resident's voice note -> {"text": what they said, in their language, "language": si/ta/en}."""
+    response = _call_gemini(
+        [types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+         "Write down exactly what this person says, in the language they speak "
+         "(Sinhala, Tamil or English; code-mixing is fine). Do not translate or add anything."],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema={"type": "object", "properties": {
+                "text": {"type": "string"},
+                "language": {"type": "string", "enum": ["si", "ta", "en"]}},
+                "required": ["text", "language"]},
+        ),
+    )
+    return json.loads(response.text)
 
 
 def _mime(path: str) -> str:

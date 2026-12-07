@@ -1,0 +1,13 @@
+id,task,expected,gemini,gemini_strong,seconds,sign_expected,sign_found,types_missed,usable_expected,usable_gemini
+sign_01,signs,any,ground_crack,yes,149.2,True,True,,yes,yes
+sign_02,signs,any,ground_crack;slope_bulge_or_slump,yes,49.7,True,True,,yes,yes
+sign_03,signs,any,ground_crack,yes,165.7,True,True,,yes,yes
+sign_04,signs,any,fallen_rocks_or_soil;ground_crack;slope_bulge_or_slump,yes,71.5,True,True,,yes,yes
+sign_05,signs,any,fallen_rocks_or_soil;ground_crack;slope_bulge_or_slump,yes,18.6,True,True,,yes,yes
+sign_06,signs,any,leaning_tree_post_or_fence;slope_bulge_or_slump,yes,67.2,True,True,,yes,yes
+sign_07,signs,any,fallen_rocks_or_soil;ground_crack;slope_bulge_or_slump,yes,52.1,True,True,,yes,yes
+ok_01,signs,none,wall_or_floor_crack,yes,70.0,False,True,,yes,yes
+ok_02,signs,none,ground_crack,yes,61.8,False,True,,yes,yes
+ok_04,signs,none,ground_crack,no,38.4,False,True,,yes,yes
+ok_05,signs,none,wall_or_floor_crack,no,53.5,False,True,,yes,yes
+ok_07,signs,none,new_spring_or_seepage,no,25.6,False,True,,yes,yes

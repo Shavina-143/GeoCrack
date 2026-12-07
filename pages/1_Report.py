@@ -1,6 +1,11 @@
-"""pages/1_Report.py — resident reports a crack (owner: Imara). Opened through app.py."""
+"""pages/1_Report.py — a resident reports a warning sign or a blocked road. Opened through app.py.
 
-import inspect
+Where: the phone's location (GN division found from Survey Department boundaries), or a demo place.
+Two kinds of report:
+    ⛰️ warning sign near a home -> analyze_report -> level, message, rain bar, NBRI level, emergency card
+    🚧 road blocked/damaged     -> hazards.report_hazard -> GN queue (public only after the GN checks it)
+"""
+
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -8,37 +13,34 @@ from pathlib import Path
 import streamlit as st
 
 from core.ui import tr, tr_or, level_box, message_box, brand_header, step, nice_time
+from core.ui_extra import emergency_card, get_location, hazard_card, rain_bar
 from core.spots import SPOTS
 from core.pipeline import analyze_report
 from core.storage import save_photo, save_report, load_reports, last_photo_for_spot, update_report
+from core.views import resident_view
+from core.followups import follow_up_prompt
 
-try:
-    from core.views import resident_view
-except ImportError:
-    resident_view = None
-try:
-    from core.followups import follow_up_prompt
-except ImportError:
-    follow_up_prompt = None
 try:
     from core.news import get_landslide_news
 except ImportError:
     get_landslide_news = None
 
-lang = st.session_state["lang"]
+ss = st.session_state
+lang = ss["lang"]
+user = ss.get("user") or {}
+demo_mode = ss.get("demo_mode", False)
 
 
 def place_label(spot_id: str) -> str:
-    """Spot name in the reader's language if i18n.py has place_<spot_id>, else the name in spots.py."""
     return tr_or(f"place_{spot_id}", lang, SPOTS.get(spot_id, {}).get("place", spot_id))
 
 
-# ---------- news banner (only if Haritha's news.py exists) ----------
+# ---------- news (Gemini + Google Search, cached 3 h in news.py) ----------
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _news(district: str):
+def _news(district: str, language: str):
     try:
-        return get_landslide_news(district) or []
+        return get_landslide_news(district, language) or []
     except Exception:
         return []
 
@@ -46,136 +48,259 @@ def _news(district: str):
 def news_banner(district: str) -> None:
     if not get_landslide_news:
         return
-    items = _news(district)
+    items = _news(district, lang)
     if not items:
         return
     item = items[int(datetime.now().timestamp() // 20) % len(items)]
     link = f" — [source]({item['source_url']})" if item.get("source_url") else ""
-    st.info(f"📰 **{item.get('title', '')}** · {item.get('date', '')}\n\n{item.get('summary', '')}{link}")
+    ai_note = " · _AI summary of web news_" if item.get("ai_written") else ""
+    st.info(f"📰 **{item.get('title', '')}** · {item.get('date', '')}\n\n{item.get('summary', '')}{link}{ai_note}")
 
 
-# ---------- pipeline + saving ----------
+# ---------- where ----------
 
-def run_pipeline(image_bytes, spot_id, spot, note, demo_mode) -> dict:
-    kwargs = dict(language=lang, demo_mode=demo_mode, note=note or None, place=spot.get("place"))
-    params = inspect.signature(analyze_report).parameters
-    if not any(p.kind == p.VAR_KEYWORD for p in params.values()):
-        kwargs = {k: v for k, v in kwargs.items() if k in params}  # only pass what it accepts
-    return analyze_report(image_bytes, spot_id, spot["lat"], spot["lng"], **kwargs)
+def where_is_it() -> dict:
+    """Returns {"lat", "lng", "spot_id", "place", "gn": find_gn(...)}."""
+    from core.geo import find_gn, spot_id_for
+
+    c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+    if c1.button(f"📍 {tr('use_location', lang)}", width="stretch"):
+        ss["_want_loc"] = True
+        ss.pop("loc", None)
+        ss.pop("_loc_failed", None)
+    loc = get_location()
+    if ss.get("_want_loc") and not loc:
+        c2.caption(f"⏳ {tr('location_wait', lang)}")
+    if ss.get("_loc_failed"):
+        c2.caption(f"⚠️ {tr('location_failed', lang)}")
+
+    options = (["__my_location__"] if loc else []) + list(SPOTS.keys())
+    choice = st.selectbox(tr("or_pick_place", lang), options,
+                          format_func=lambda k: f"📍 {tr('my_location', lang)}" if k == "__my_location__"
+                          else place_label(k))
+    if choice == "__my_location__":
+        lat, lng = loc
+        gn = find_gn(lat, lng)
+        spot_id = spot_id_for(lat, lng, load_reports(), gn.get("gn_code", ""))
+        place = f"{gn.get('gn', '')}, {gn.get('ds', '')}".strip(", ")
+    else:
+        spot = SPOTS[choice]
+        lat, lng, spot_id, place = spot["lat"], spot["lng"], choice, place_label(choice)
+        gn = find_gn(lat, lng)
+    gn_line = " · ".join(x for x in [gn.get("gn"), gn.get("ds"), gn.get("district")] if x)
+    st.caption(f"🏛️ {tr('sent_to_gn', lang)}: **{gn_line}**")
+    nbro_badge(gn)
+    return {"lat": lat, "lng": lng, "spot_id": spot_id, "place": place, "gn": gn}
 
 
-def store(report: dict, image_bytes: bytes, spot_id: str, spot: dict, note: str) -> dict:
-    """Save the photo and report unless the pipeline already did.
-    The photo is saved AFTER analyze_report so compare_crack sees the older photo."""
-    for k, v in {"spot_id": spot_id, "place": spot.get("place"), "lat": spot["lat"], "lng": spot["lng"],
-                 "language": lang, "taken_at": datetime.now().isoformat(timespec="seconds"),
-                 "status": "new"}.items():
-        report.setdefault(k, v)
-    if note:  # views.py expects {"text", "language"}
-        report.setdefault("note", {"text": note, "language": lang})
+def nbro_badge(gn: dict) -> None:
+    try:
+        from core.nbro_feed import load_bulletin, nbro_level
+        b = load_bulletin()
+        level = nbro_level(gn.get("district", ""), gn.get("ds", ""), b)
+    except Exception:
+        return
+    if not b:
+        return
+    if level:
+        key = {3: "level_red", 2: "level_amber", 1: "level_yellow"}[level]
+        st.warning(f"🏛️ {tr('nbro_level_here', lang)}: **{tr(key, lang)}** · {b.get('message_id', '')}")
+    else:
+        st.caption(f"🏛️ {tr('nbro_none', lang)}")
 
-    saved_ids = {r.get("id") for r in load_reports()}
-    added_photo = False
+
+# ---------- photo + note ----------
+
+def photo_input(key: str):
+    cam_tab, up_tab = st.tabs([f"📷 {tr('take_photo', lang)}", f"🖼️ {tr('upload_photo', lang)}"])
+    with cam_tab:
+        camera = st.camera_input(tr("take_photo", lang), label_visibility="collapsed", key=f"cam_{key}")
+    with up_tab:
+        upload = st.file_uploader(tr("upload_photo", lang), type=["jpg", "jpeg", "png", "webp"],
+                                  label_visibility="collapsed", key=f"up_{key}")
+        if upload:
+            st.image(upload, width=320)
+    photo = camera or upload
+    if not photo:
+        return None, None
+    mime = getattr(photo, "type", None) or "image/jpeg"
+    return photo.getvalue(), mime
+
+
+def note_input(key: str) -> tuple[str, bytes | None]:
+    note = st.text_area(tr("describe_note", lang), height=80, key=f"note_{key}").strip()
+    audio = None
+    if hasattr(st, "audio_input"):
+        rec = st.audio_input(f"🎙️ {tr('voice_note', lang)}", key=f"voice_{key}")
+        audio = rec.getvalue() if rec else None
+    return note, audio
+
+
+def voice_to_text(audio: bytes | None) -> str:
+    if not audio:
+        return ""
+    try:
+        from core.ai import transcribe_note
+        heard = transcribe_note(audio, "audio/wav")
+        text = (heard.get("text") or "").strip()
+        if text:
+            st.caption(f"🎙️ {tr('voice_heard', lang)}: “{text}”")
+        return text
+    except Exception:
+        return ""
+
+
+# ---------- saving ----------
+
+def store(report: dict, image_bytes: bytes, where: dict) -> dict:
+    """Photo saved AFTER analyze_report, so compare_crack saw the older photo, not this one."""
+    report.setdefault("taken_at", datetime.now().isoformat(timespec="seconds"))
     if not report.get("photo_path") or not Path(report["photo_path"]).exists():
-        report["photo_path"] = save_photo(image_bytes, spot_id)
-        added_photo = True
-    if report.get("id") in saved_ids:
-        if added_photo:
-            update_report(report["id"], photo_path=report["photo_path"])
+        report["photo_path"] = save_photo(image_bytes, where["spot_id"])
+    if report.get("id") in {r.get("id") for r in load_reports()}:
+        update_report(report["id"], photo_path=report["photo_path"])
     else:
         save_report(report)
     return report
+
+
+# ---------- result ----------
+
+def show_result(report: dict) -> None:
+    st.divider()
+    level = (report.get("level") or "amber").lower()
+    level_box(level, lang, report.get("place", ""))
+    rv = {}
+    try:
+        rv = resident_view(report, lang) or {}
+    except Exception:
+        pass
+    message = rv.get("message") or report.get("resident_message")
+    if message:
+        st.markdown(f"#### {tr('your_message', lang)}")
+        message_box(message, level)
+
+    left, right = st.columns([3, 2])
+    with left:
+        reasons = rv.get("reasons") or report.get("reasons") or []
+        if reasons:
+            st.markdown(f"#### {tr('reasons', lang)}")
+            for reason in reasons:
+                st.markdown(f"- {reason}")
+        signs = (report.get("signs") or {}).get("signs") or []
+        if signs:
+            st.caption(f"🤖 {tr('ai_saw', lang)}: " + ", ".join(
+                f"{s['type'].replace('_', ' ')} ({s['severity']})" for s in signs))
+    with right:
+        rain = report.get("rain") or {}
+        rain_bar(rain.get("rain_24h", 0), lang)
+        st.caption(f"72 h: {rain.get('rain_72h', 0):.0f} mm · {rain.get('source', '')}")
+        nb = (report.get("nbro") or {}).get("level") or 0
+        if nb:
+            key = {3: "level_red", 2: "level_amber", 1: "level_yellow"}[nb]
+            st.caption(f"🏛️ {tr('nbro_level_here', lang)}: {tr(key, lang)}")
+
+    if report.get("gn_alert_id"):
+        st.error(f"🚨 {tr('gn_alerted', lang)}")
+    if report.get("follow_up_due_at"):
+        st.info(f"⏰ {tr('next_photo_due', lang)}: **{nice_time(report['follow_up_due_at'])}**")
+    if level in ("red", "amber"):
+        emergency_card(report.get("lat"), report.get("lng"), lang)
 
 
 # ---------- page ----------
 
 _, page, _ = st.columns([1, 6, 1])
 with page:
-    brand_header(tr("app_subtitle", lang))
+    greeting = f"{tr('hello', lang)}, {user['name']}" if user.get("name") else tr("app_subtitle", lang)
+    brand_header(greeting)
 
-    step(tr("step_place", lang))
-    spot_id = st.selectbox(tr("choose_spot", lang), list(SPOTS.keys()),
-                           format_func=place_label, label_visibility="collapsed")
-    spot = SPOTS[spot_id]
-    news_banner(spot.get("place", "").split("–")[0].strip() or "Badulla")
+    step(tr("step_where", lang))
+    where = where_is_it()
+    news_banner(where["gn"].get("district") or "Badulla")
 
-    # Feature 1: ask for an updated photo
-    if follow_up_prompt:
+    sign_tab, road_tab = st.tabs([f"⛰️ {tr('mode_sign', lang)}", f"🚧 {tr('mode_road', lang)}"])
+
+    # ===== warning sign near a home =====
+    with sign_tab:
+        fp = None
         try:
-            fp = follow_up_prompt(spot_id, load_reports())
+            fp = follow_up_prompt(where["spot_id"], load_reports())
         except Exception:
-            fp = None
+            pass
         if fp:
-            key = fp.get("message_key", "followup_needed")
-            msg = tr(key, lang)
-            st.warning(f"⏰ {fp.get('text_en') if msg == key else msg}")
+            st.warning(f"⏰ {tr('followup_needed', lang)}")
 
-    step(tr("step_photo", lang))
-    prev = last_photo_for_spot(spot_id)
-    if prev:
-        c1, c2 = st.columns([1, 2])
-        c1.image(prev[0], caption=f"{tr('previous_photo', lang)} · {nice_time(prev[1])}")
-        c2.info(f"📐 {tr('same_angle_hint', lang)}")
+        step(tr("step_photo2", lang))
+        prev = last_photo_for_spot(where["spot_id"])
+        if prev:
+            c1, c2 = st.columns([1, 2])
+            c1.image(prev[0], caption=f"{tr('previous_photo', lang)} · {nice_time(prev[1])}")
+            c2.info(f"📐 {tr('same_angle_hint', lang)}")
+        image_bytes, mime = photo_input("sign")
 
-    cam_tab, up_tab = st.tabs([f"📷 {tr('take_photo', lang)}", f"🖼️ {tr('upload_photo', lang)}"])
-    with cam_tab:
-        camera = st.camera_input(tr("take_photo", lang), label_visibility="collapsed")
-    with up_tab:
-        upload = st.file_uploader(tr("upload_photo", lang), type=["jpg", "jpeg", "png", "webp"],
-                                  label_visibility="collapsed")
-        if upload:
-            st.image(upload, width=320)
+        step(tr("step_note", lang))
+        note, audio = note_input("sign")
 
-    step(tr("step_note", lang))
-    note = st.text_area(tr("describe_note", lang), height=90).strip()
+        if st.button(f"🔍 {tr('check_button', lang)}", type="primary", width="stretch", key="check_sign"):
+            if not image_bytes:
+                st.error(tr("need_photo", lang))
+            else:
+                with st.spinner(tr("checking", lang)):
+                    try:
+                        spoken = voice_to_text(audio)
+                        full_note = " ".join(x for x in [note, spoken] if x)
+                        report = analyze_report(
+                            image_bytes, where["spot_id"], where["lat"], where["lng"], lang, demo_mode,
+                            place=where["place"], mime_type=mime, note=full_note or None,
+                            user=user or None, gn=where["gn"])
+                        ss["result"] = store(report, image_bytes, where)
+                    except Exception:
+                        ss.pop("result", None)
+                        st.error(tr("error_check", lang))
+                        with st.expander(tr("details", lang)):
+                            st.code(traceback.format_exc())
 
-    demo_mode = st.sidebar.toggle(tr("demo_mode", lang), key="demo_mode")
+        result = ss.get("result")
+        if result and result.get("spot_id") == where["spot_id"]:
+            show_result(result)
 
-    if st.button(f"🔍 {tr('check_button', lang)}", type="primary", width="stretch"):
-        photo = camera or upload
-        if not photo:
-            st.error(tr("need_photo", lang))
-        else:
-            image_bytes = photo.getvalue()
-            with st.spinner(tr("checking", lang)):
-                try:
-                    report = run_pipeline(image_bytes, spot_id, spot, note, demo_mode)
-                    st.session_state["result"] = store(report, image_bytes, spot_id, spot, note)
-                except Exception:
-                    st.session_state.pop("result", None)
-                    st.error(tr("error_check", lang))
-                    with st.expander(tr("details", lang)):
-                        st.code(traceback.format_exc())
+    # ===== road blocked or damaged =====
+    with road_tab:
+        road_photo, road_mime = photo_input("road")
+        road_name = st.text_input(tr("road_name", lang), key="road_name")
+        road_note, road_audio = note_input("road")
+        if st.button(f"📨 {tr('send_road', lang)}", type="primary", width="stretch", key="send_road"):
+            if not road_photo:
+                st.error(tr("need_photo", lang))
+            else:
+                with st.spinner(tr("checking", lang)):
+                    try:
+                        from core.hazards import report_hazard
+                        spoken = voice_to_text(road_audio)
+                        path = save_photo(road_photo, "road")
+                        h = report_hazard(road_photo, where["lat"], where["lng"], user=user or None,
+                                          note=" ".join(x for x in [road_note, spoken] if x) or None,
+                                          mime_type=road_mime, photo_path=path, road=road_name.strip())
+                        ss["road_result"] = h
+                    except Exception:
+                        st.error(tr("error_check", lang))
+                        with st.expander(tr("details", lang)):
+                            st.code(traceback.format_exc())
+        h = ss.get("road_result")
+        if h:
+            st.success(f"✅ {tr('road_sent', lang)}")
+            st.caption(f"🤖 {tr('ai_saw', lang)}: {(h.get('hazard_type') or '').replace('_', ' ')} · "
+                       f"{tr('blk_' + str(h.get('blockage')), lang)} · 🏛️ {h.get('gn', '')}")
 
-    # ---------- result ----------
-    report = st.session_state.get("result")
-    if report and report.get("spot_id") == spot_id:
-        st.divider()
-        level = (report.get("level") or "amber").lower()
-        level_box(level, lang, place_label(spot_id))
-
-        rv = {}
-        if resident_view:  # Haritha's views.py: fixed message + reasons in the resident's language
-            try:
-                rv = resident_view(report, lang) or {}
-            except Exception:
-                rv = {}
-        message = rv.get("message") or report.get("resident_message")
-        reasons = rv.get("reasons") or report.get("reasons") or []
-        if message:
-            st.markdown(f"#### {tr('your_message', lang)}")
-            message_box(message, level)
-
-        left, right = st.columns([3, 2])
-        with left:
-            if reasons:
-                st.markdown(f"#### {tr('reasons', lang)}")
-                for reason in reasons:
-                    st.markdown(f"- {reason}")
-        with right:
-            rain = report.get("rain") or {}
-            if rain:
-                st.metric(f"🌧️ {tr('rain_24h', lang)}", f"{rain.get('rain_24h', 0):.0f} mm")
-                st.metric(f"🌧️ {tr('rain_72h', lang)}", f"{rain.get('rain_72h', 0):.0f} mm")
-                if rain.get("source"):
-                    st.caption(rain["source"])
+    # ===== checked road alerts near this place =====
+    st.markdown(f"### 🚧 {tr('traffic_ahead', lang)}")
+    try:
+        from core.hazards import hazards_near
+        near = hazards_near(where["lat"], where["lng"], km=30)
+    except Exception:
+        near = []
+    if not near:
+        st.caption(tr("no_road_alerts", lang))
+    for item in near[:5]:
+        hazard_card(item, lang)

@@ -1,1 +1,33 @@
-
+id,task,photo,before_photo,expect_usable,expect_signs,expect_change,source,notes
+sign_01,signs,sign_01.jpg,,yes,ground_crack,,web,CHECK long open crack in grass slope
+sign_02,signs,sign_02.jpg,,yes,ground_crack;slope_bulge_or_slump,,web,CHECK curved scarp crack in forest slope
+sign_03,signs,sign_03.jpg,,yes,ground_crack,,web,CHECK open crack in grassy slope
+sign_04,signs,sign_04.jpg,,yes,ground_crack,,web,CHECK road surface torn by slope movement
+sign_05,signs,sign_05.jpg,,yes,ground_crack;fallen_rocks_or_soil,,web,CHECK road dropped at scarp + slope failure behind
+sign_06,signs,sign_06.jpg,,yes,leaning_tree_post_or_fence;fallen_rocks_or_soil,,web,CHECK tree toppling off failed slope
+sign_07,signs,sign_07.jpg,,yes,ground_crack;slope_bulge_or_slump,,web,CHECK large slide with broken pipes
+ok_01,signs,ok_01.jpg,,yes,wall_or_floor_crack,,real,CHECK was 'none' but clear crack through brick wall
+ok_02,signs,ok_02.jpg,,yes,ground_crack,,web,CHECK was 'none' but wide asphalt crack with ruler
+ok_03,signs,ok_03.jpeg,,yes,minor,,web,CHECK small cracks around a drain (very small photo)
+ok_04,signs,ok_04.jpg,,yes,minor,,real,CHECK hairline cracks in concrete path
+ok_05,signs,ok_05.jpg,,yes,minor,,real,CHECK concrete step - old small cracks only?
+ok_06,signs,ok_06.jpg,,yes,none,,real,CHECK healthy trees on grassy slope
+ok_07,signs,ok_07.jpg,,yes,none,,real,CHECK damp stain from a tap - not ground seepage
+ok_08,signs,ok_08.jpg,,yes,minor,,real,CHECK hairline crack in plaster wall
+p001,signs,001.jpeg,,yes,ground_crack,,synthetic,CHECK open crack on slope above house
+p002,signs,002.jpeg,,yes,ground_crack,,synthetic,CHECK open crack through tea slope
+p003,signs,003.jpeg,,yes,ground_crack;slope_bulge_or_slump,,synthetic,CHECK stepped crack in yard
+p004,signs,004.jpeg,,yes,wall_or_floor_crack,,synthetic,CHECK large crack in house wall
+p005,signs,005.jpeg,,yes,wall_or_floor_crack,,synthetic,CHECK crack across floor
+p006,signs,006.jpeg,,yes,none,,synthetic,CHECK house wall and wet path - no clear sign?
+p007,signs,007.jpeg,,yes,leaning_tree_post_or_fence;slope_bulge_or_slump,,synthetic,CHECK leaning trees on slipped slope
+p008,signs,008.jpeg,,yes,leaning_tree_post_or_fence;fallen_rocks_or_soil,,synthetic,CHECK leaning power pole + slope failure by road
+p009,signs,009.jpeg,,yes,leaning_tree_post_or_fence,,synthetic,CHECK leaning fence posts
+p010,signs,010.jpeg,,yes,fallen_rocks_or_soil;muddy_water,,synthetic,CHECK cut slope failing + muddy water onto road
+p011,signs,011.jpeg,,yes,new_spring_or_seepage,,synthetic,CHECK water coming out of ground on slope
+p012,signs,012.jpeg,,yes,muddy_water,,synthetic,CHECK muddy water in well
+p013,signs,013.jpeg,,yes,muddy_water,,synthetic,CHECK muddy fast stream
+p014,signs,014.jpeg,,yes,slope_bulge_or_slump,,synthetic,CHECK slumped slope with scarp
+p015,signs,015.jpeg,,yes,fallen_rocks_or_soil,,synthetic,CHECK collapsed retaining wall
+p016,signs,016.jpeg,,yes,wall_or_floor_crack,,synthetic,CHECK crack in retaining wall
+crack_pair_01,compare,crack_day2.jpg,crack_day1.jpg,,,wider,real,CHECK tile gap - is day2 really wider than day1?

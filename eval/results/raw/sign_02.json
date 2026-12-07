@@ -1,0 +1,20 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A prominent curved scarp with vertical drop and exposed soil and roots indicates active slope slumping."
+    },
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "A large ground crack with visible vertical offset separates the displaced earth from the upper slope."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 49.7
+}
