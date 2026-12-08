@@ -34,9 +34,17 @@ from core.spots import get_spot
 STAND_INS = []  # names of stand-ins in use, shown in the report
 
 
+_progress = None  # set by analyze_report(progress=...) so the app can show each step
+
+
 def step(message: str) -> None:
-    """Show progress in the terminal, so you can see it is still working."""
+    """Show progress in the terminal (and in the app's step box), so you can see it is working."""
     print(f"  ... {message}", flush=True)
+    if _progress:
+        try:
+            _progress(message)
+        except Exception:
+            pass
 
 # ---------- Heashalla: rainfall.py ----------
 try:
@@ -92,7 +100,7 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    officer_language: str = "si", mime_type: str = "image/jpeg",
                    before: tuple[bytes, str] | None = None,
                    create_alerts: bool = True, note: str | None = None,
-                   user: dict | None = None, gn: dict | None = None) -> dict:
+                   user: dict | None = None, gn: dict | None = None, progress=None) -> dict:
     """Run the full BimSanna check on one photo and return the report dict.
 
     before: optional (earlier_photo_bytes, earlier_date). If not given,
@@ -105,7 +113,20 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     user: the signed-in resident (users.py), if any - stored as reported_by.
     gn: geo.find_gn(lat, lng) result; looked up here if not given. The report goes
             to the GN of the place where the sign IS, not the reporter's home GN.
+    progress: optional function called with each step's message ("1/5 ...") - the app
+            uses it to tick off steps in its "Checking your report" box.
     """
+    global _progress
+    _progress = progress
+    try:
+        return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
+                        officer_language, mime_type, before, create_alerts, note, user, gn)
+    finally:
+        _progress = None
+
+
+def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer_language,
+             mime_type, before, create_alerts, note, user, gn) -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     place = place or get_spot(spot_id)["place"]
 

@@ -17,9 +17,9 @@ EMERGENCY_NUMBERS = [
 ]
 
 SAFE_PLACES_DEMO = {
-    "Badulla GN (demo)": ["School hall (demo)", "Temple premises (demo)"],
-    "Nuwara Eliya GN (demo)": ["Community centre (demo)", "School hall (demo)"],
-    "Kandy GN (demo)": ["Temple premises (demo)", "Community centre (demo)"],
+    "Mahawattagama": ["School hall (demo)", "Temple premises (demo)"],
+    "Nuwara Eliya Central": ["Community centre (demo)", "School hall (demo)"],
+    "Katukele": ["Temple premises (demo)", "Community centre (demo)"],
 }
 
 

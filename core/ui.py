@@ -52,7 +52,7 @@ ENGLISH = {
     "describe_note": "Describe what you see (optional)",
     "demo_mode": "Demo mode (Cyclone Ditwah rainfall)",
     "previous_photo": "Previous photo of this spot",
-    "same_angle_hint": "Take the new photo from the same place and angle. Put the coin in the same spot.",
+    "same_angle_hint": "Only if it is safe to go there: take the new photo from the same place and angle as before. A pen or a slipper next to the crack helps show its size.",
     "your_message": "What to do",
     "machine_translated": "Machine translated",
     "ai_written": "Written by AI",
@@ -103,7 +103,7 @@ SINHALA = {
     "describe_note": "ඔබ දකින දේ විස්තර කරන්න (අවශ්‍ය නම් පමණක්)",
     "demo_mode": "ආදර්ශන ක්‍රමය (දිට්වා සුළි කුණාටුවේ වර්ෂාපතනය)",
     "previous_photo": "මෙම ස්ථානයේ පෙර ඡායාරූපය",
-    "same_angle_hint": "නව ඡායාරූපය එකම ස්ථානයේ සිට එකම කෝණයෙන් ගන්න. කාසිය එකම තැන තබන්න.",
+    "same_angle_hint": "එහි යාම ආරක්ෂිත නම් පමණක්: නව ඡායාරූපය පෙර ස්ථානයේ සිටම එකම කෝණයෙන් ගන්න. ඉරිතැලීම අසල පෑනක් හෝ සෙරෙප්පුවක් තැබීමෙන් එහි ප්‍රමාණය පෙන්වයි.",
     "your_message": "ඔබ කළ යුතු දේ",
     "machine_translated": "යන්ත්‍ර පරිවර්තනය",
     "ai_written": "AI මගින් ලියන ලදී",
@@ -153,7 +153,7 @@ TAMIL = {
     "describe_note": "நீங்கள் பார்ப்பதை விவரியுங்கள் (விரும்பினால்)",
     "demo_mode": "செயல்விளக்க முறை (டித்வா சூறாவளி மழைப்பொழிவு)",
     "previous_photo": "இந்த இடத்தின் முந்தைய படம்",
-    "same_angle_hint": "புதிய படத்தை அதே இடத்திலிருந்து அதே கோணத்தில் எடுங்கள். நாணயத்தை அதே இடத்தில் வையுங்கள்.",
+    "same_angle_hint": "அங்கு செல்வது பாதுகாப்பானது என்றால் மட்டும்: புதிய படத்தை முன்பு போல அதே இடத்திலிருந்து அதே கோணத்தில் எடுங்கள். வெடிப்பின் அருகில் ஒரு பேனா அல்லது செருப்பு வைத்தால் அதன் அளவு தெரியும்.",
     "your_message": "நீங்கள் செய்ய வேண்டியது",
     "machine_translated": "இயந்திர மொழிபெயர்ப்பு",
     "ai_written": "AI எழுதியது",
@@ -391,14 +391,14 @@ def role_screen() -> None:
     _, mid, _ = st.columns([1, 3, 1])
 
     if st.session_state.get("_officer_form"):
-        with mid.form("officer_login"):
+        from core.ui_extra import ALL, gn_picker
+        with mid.container(border=True):
             st.markdown(f"### 🛡️ {tr('role_officer', lang)}")
-            name = st.text_input(tr("officer_name", lang))
-            from core.ui_extra import officer_gn_options, ALL
-            gn = st.selectbox(tr("officer_gn", lang), officer_gn_options(),
-                              format_func=lambda g: tr("all_divisions", lang) if g == ALL else g)
-            pin = st.text_input(tr("officer_pin", lang), type="password") if _officer_pin() else ""
-            ok = st.form_submit_button(tr("continue", lang), type="primary", width="stretch")
+            name = st.text_input(tr("officer_name", lang), key="of_name")
+            all_div = st.toggle(tr("all_divisions", lang), value=True, key="of_all")
+            gn = ALL if all_div else gn_picker(lang, "of")
+            pin = st.text_input(tr("officer_pin", lang), type="password", key="of_pin") if _officer_pin() else ""
+            ok = st.button(tr("continue", lang), type="primary", width="stretch", key="of_go")
         mid.button(f"← {tr('back', lang)}", on_click=_set, kwargs={"_officer_form": False})
         if ok:
             if _officer_pin() and not hmac.compare_digest(pin.strip(), _officer_pin()):
@@ -428,34 +428,32 @@ def _change_role() -> None:
 
 
 def _sign_out() -> None:
-    from core.ui_extra import forget_login
     st.session_state["_forget_login"] = True
-    for k in ("user", "role", "result", "loc", "_want_loc"):
+    for k in ("user", "role", "officer_name", "officer_gn", "result", "loc", "_want_loc", "_officer_form"):
         st.session_state.pop(k, None)
 
 
 def sidebar_account() -> None:
     lang = st.session_state["lang"]
+    role = st.session_state.get("role")
     with st.sidebar:
         st.markdown(f"<div style='display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem'>{logo(40)}"
                     f"<span style='font-family:Noto Serif,serif;font-size:1.4rem;font-weight:700;color:#FBF3E2'>"
                     f"BimSanna</span></div>", unsafe_allow_html=True)
         user = st.session_state.get("user")
-        if st.session_state.get("role") == "officer":
+        if role == "officer":
             gn = st.session_state.get("officer_gn")
-            gn_txt = "" if not gn or gn == "__all__" else f" · {gn}"
-            who = f"🛡️ {st.session_state.get('officer_name', '')}{gn_txt}"
+            gn_txt = tr("all_divisions", lang) if not gn or gn == "__all__" else gn
+            st.caption(f"{tr('signed_in_as', lang)}: 🛡️ {st.session_state.get('officer_name', '')}  \n🏛️ {gn_txt}")
         elif user:
-            who = f"🏠 {user['name']} · {user.get('home_gn', '')}"
-        else:
-            who = f"🏠 {tr('resident', lang)}"
-        st.caption(f"{tr('signed_in_as', lang)}: {who}")
-        if user and st.session_state.get("role") == "resident":
-            st.caption(f"🪪 {user.get('nic_masked', '')} · 📱 {user.get('phone', '')}")
-        st.toggle(tr("demo_mode", lang), key="demo_mode")
+            st.caption(f"{tr('signed_in_as', lang)}: 🏠 {user['name']}  \n🏛️ {user.get('home_gn', '')}  \n"
+                       f"🪪 {user.get('nic_masked', '')} · 📱 {user.get('phone', '')}")
         st.button(tr("change_role", lang), on_click=_change_role, width="stretch")
-        if user:
-            st.button(tr("sign_out", lang), on_click=_sign_out, width="stretch")
+        st.button(tr("sign_out", lang), on_click=_sign_out, width="stretch")
+        st.divider()
+        st.toggle(f"🎬 {tr('demo_mode', lang)}", key="demo_mode", help=tr("demo_help", lang))
+        if st.session_state.get("demo_mode"):
+            st.caption(tr("demo_help", lang))
 
 
 # ---------- small display helpers ----------

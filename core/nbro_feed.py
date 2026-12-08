@@ -26,6 +26,7 @@ Then the GN officer (or an admin) uploads the PDF on the Officer page -> read_bu
 Try it:   python -m core.nbro_feed path\\to\\LEWM.pdf
 """
 
+import html
 import json
 import re
 import sys
@@ -38,7 +39,14 @@ from google.genai import types
 from core import ai
 
 BULLETIN_FILE = Path("data") / "nbro_bulletin.json"
-NBRI_WARNINGS_PAGE = "https://nbri.gov.lk/index.php?option=com_content&view=categories&id=20&Itemid=299&lang=en"
+NBRI_WARNINGS_PAGE = "https://nbri.gov.lk/index.php?option=com_content&view=category&id=20&Itemid=299&lang=en"
+NBRI_RSS = ("https://nbri.gov.lk/index.php?Itemid=299&id=20&lang=en&option=com_content&view=category"
+            "&format=feed&type=rss")
+NOTICE_CACHE = Path("data") / "nbri_notice.json"
+DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota",
+             "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale",
+             "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura",
+             "Trincomalee", "Vavuniya"]
 
 BULLETIN_PROMPT = (
     "This is a Landslide Early Warning Message from Sri Lanka's National Building Research "
@@ -74,6 +82,123 @@ BULLETIN_SCHEMA = {
 }
 
 
+def latest_notice(max_age_s: int = 1800) -> dict:
+    """NBRI's newest landslide warning notice, from its public RSS feed (no AI).
+
+    Returns {"title", "link", "published", "districts": [...], "no_warning": bool, "checked_at"}
+    or {} if nbri.gov.lk can't be reached and nothing was saved before.
+    Saved in data/nbri_notice.json for 30 minutes.
+    """
+    import time
+    import xml.etree.ElementTree as ET
+    try:
+        saved = json.loads(NOTICE_CACHE.read_text(encoding="utf-8"))
+        if time.time() - saved.get("_at", 0) < max_age_s:
+            return saved
+    except (OSError, ValueError):
+        saved = {}
+    try:
+        r = requests.get(NBRI_RSS, timeout=20, headers={"User-Agent": "BimSanna/1.0 (DevFest prototype)"})
+        r.raise_for_status()
+        text = r.content.decode("utf-8", "replace").strip()   # NBRI's feed starts with blank lines
+        try:
+            item = ET.fromstring(text.encode("utf-8")).find("./channel/item")
+            title = (item.findtext("title") or "").strip() if item is not None else ""
+            link = (item.findtext("link") or "").strip() if item is not None else ""
+            published = (item.findtext("pubDate") or "").strip() if item is not None else ""
+            description = item.findtext("description") or "" if item is not None else ""
+        except ET.ParseError:                                   # not clean XML: read it with patterns
+            block = re.search(r"<item>(.*?)</item>", text, re.S)
+            block = block.group(1) if block else ""
+            title = re.sub(r"<.*?>", "", (re.search(r"<title>(.*?)</title>", block, re.S) or [None, ""])[1]).strip()
+            link = (re.search(r"<link>(.*?)</link>", block, re.S) or [None, ""])[1].strip()
+            published = (re.search(r"<pubDate>(.*?)</pubDate>", block, re.S) or [None, ""])[1].strip()
+            description = block
+        if not title:
+            return saved
+        pdf = re.search(r'href=["\']?(https://[^"\'\s>]+)', description)
+        notice = {
+            "title": html.unescape(title),
+            "link": html.unescape(link) or NBRI_WARNINGS_PAGE,
+            "published": published,
+            "pdf_link": pdf.group(1) if pdf else None,
+            "districts": [d for d in DISTRICTS if re.search(r"\b" + d + r"\b", title, re.I)],
+            "no_warning": title.lower().startswith("no landslide"),
+            "_at": time.time(),
+        }
+        NOTICE_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        NOTICE_CACHE.write_text(json.dumps(notice, ensure_ascii=False, indent=2), encoding="utf-8")
+        return notice
+    except Exception as e:
+        print(f"nbri notice: {type(e).__name__}: {e}", file=sys.stderr)
+        return saved
+
+
+def pdf_link_from_notice(article_url: str) -> str | None:
+    """The bulletin PDF link inside an NBRI notice page (it points to NBRI's OneDrive)."""
+    try:
+        html = requests.get(article_url, timeout=20, headers={"User-Agent": "BimSanna/1.0"}).text
+    except requests.RequestException:
+        return None
+    m = re.search(r'href="(https://[^"]*(?:sharepoint\.com|\.pdf)[^"]*)"', html)
+    return m.group(1).rstrip('"') if m else None
+
+
+def read_latest_automatically() -> dict | None:
+    """Try the whole chain: RSS -> notice page -> PDF -> Gemini. None if any step fails."""
+    notice = latest_notice(max_age_s=0)
+    link = notice.get("pdf_link") or (pdf_link_from_notice(notice["link"]) if notice.get("link") else None)
+    data = fetch_pdf(link) if link else None
+    if not data:
+        return None
+    b = read_bulletin(data, link)
+    b["notice_link"] = notice.get("link")
+    b["notice_title"] = notice.get("title")
+    save_bulletin(b)
+    return b
+
+
+AUTO_FILE = Path("data") / "nbri_auto.json"
+
+
+def refresh_in_background(retry_after_s: int = 1800) -> str:
+    """Keep the DS-by-DS bulletin up to date without anyone pressing a button.
+
+    If NBRI has published a notice that we have not read yet, read it (RSS -> PDF -> Gemini)
+    in a background thread, so pages never wait for it. Tries again at most every 30 minutes.
+    Returns "up_to_date", "reading", "no_notice" or "waiting".
+    """
+    import threading
+    import time
+    notice = latest_notice()
+    if not notice or notice.get("no_warning"):
+        return "no_notice"
+    b = load_bulletin() or {}
+    if b.get("notice_link") == notice.get("link") and is_valid(b):
+        return "up_to_date"
+    try:
+        state = json.loads(AUTO_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    if state.get("link") == notice.get("link") and time.time() - state.get("at", 0) < retry_after_s:
+        return "reading" if state.get("running") else "waiting"
+
+    def work():
+        ok = False
+        try:
+            ok = read_latest_automatically() is not None
+        except Exception as e:
+            print(f"nbri auto-read: {type(e).__name__}: {e}", file=sys.stderr)
+        AUTO_FILE.write_text(json.dumps({"link": notice.get("link"), "at": time.time(), "running": False,
+                                         "ok": ok}), encoding="utf-8")
+
+    AUTO_FILE.parent.mkdir(parents=True, exist_ok=True)
+    AUTO_FILE.write_text(json.dumps({"link": notice.get("link"), "at": time.time(), "running": True}),
+                         encoding="utf-8")
+    threading.Thread(target=work, daemon=True).start()
+    return "reading"
+
+
 def read_bulletin(pdf_bytes: bytes, source_url: str = "") -> dict:
     """Gemini reads the bulletin PDF and returns the levels as data."""
     response = ai._call_gemini(
@@ -92,13 +217,21 @@ def read_bulletin(pdf_bytes: bytes, source_url: str = "") -> dict:
 
 
 def fetch_pdf(url: str) -> bytes | None:
-    """Best effort: download a bulletin PDF from its share link. None if it isn't a PDF."""
+    """Download a bulletin PDF from NBRI's OneDrive share link. None if it isn't a PDF.
+
+    OneDrive first sets a guest cookie when the share link is opened, then the same link
+    with download=1 returns the PDF itself - so both requests use one session.
+    """
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BimSanna/1.0"}
     try:
-        if "sharepoint.com" in url and "download=1" not in url:
-            url += ("&" if "?" in url else "?") + "download=1"
-        r = requests.get(url, timeout=30, allow_redirects=True)
-        if r.ok and r.content[:4] == b"%PDF":
-            return r.content
+        with requests.Session() as s:
+            s.headers.update(headers)
+            if "sharepoint.com" in url:
+                s.get(url, timeout=30, allow_redirects=True)          # sets the guest cookie
+                url = url + ("&" if "?" in url else "?") + "download=1" if "download=1" not in url else url
+            r = s.get(url, timeout=60, allow_redirects=True)
+            if r.ok and r.content[:4] == b"%PDF":
+                return r.content
     except requests.RequestException:
         pass
     return None

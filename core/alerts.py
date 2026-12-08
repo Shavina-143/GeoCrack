@@ -29,14 +29,14 @@ ALERTS_FILE = DATA_DIR / "alerts.json"
 # Demo residents (no real people or phone numbers). Each one is linked to a spot's
 # GN division and has a preferred language. Edit freely for the demo.
 DEMO_RESIDENTS = [
-    {"id": "res-01", "label": "Household 1", "gn_division": "Badulla GN (demo)", "language": "ta"},
-    {"id": "res-02", "label": "Household 2", "gn_division": "Badulla GN (demo)", "language": "si"},
-    {"id": "res-03", "label": "Household 3", "gn_division": "Badulla GN (demo)", "language": "ta"},
-    {"id": "res-04", "label": "Household 4", "gn_division": "Badulla GN (demo)", "language": "en"},
-    {"id": "res-05", "label": "Household 5", "gn_division": "Nuwara Eliya GN (demo)", "language": "ta"},
-    {"id": "res-06", "label": "Household 6", "gn_division": "Nuwara Eliya GN (demo)", "language": "si"},
-    {"id": "res-07", "label": "Household 7", "gn_division": "Kandy GN (demo)", "language": "si"},
-    {"id": "res-08", "label": "Household 8", "gn_division": "Kandy GN (demo)", "language": "ta"},
+    {"id": "res-01", "label": "Household 1", "gn_division": "Mahawattagama", "language": "ta"},
+    {"id": "res-02", "label": "Household 2", "gn_division": "Mahawattagama", "language": "si"},
+    {"id": "res-03", "label": "Household 3", "gn_division": "Mahawattagama", "language": "ta"},
+    {"id": "res-04", "label": "Household 4", "gn_division": "Mahawattagama", "language": "en"},
+    {"id": "res-05", "label": "Household 5", "gn_division": "Nuwara Eliya Central", "language": "ta"},
+    {"id": "res-06", "label": "Household 6", "gn_division": "Nuwara Eliya Central", "language": "si"},
+    {"id": "res-07", "label": "Household 7", "gn_division": "Katukele", "language": "si"},
+    {"id": "res-08", "label": "Household 8", "gn_division": "Katukele", "language": "ta"},
 ]
 
 # Heashalla's messages.py writes the checked Sinhala/Tamil text. Until it exists,
@@ -159,3 +159,28 @@ def dismiss_alert(alert_id: str, officer_name: str, reason: str) -> dict:
             _save(alerts)
             return a
     raise KeyError(f"No alert with id {alert_id}")
+
+def allow_return(report: dict, officer_name: str, note: str) -> list[dict]:
+    """GN allows residents to return to a Level 3 place (an official decision, written as a note).
+
+    The app never decides this itself. Saves {"by", "at", "note"} on the report and, if the area
+    was warned, sends (simulated) messages to the same households in their own languages.
+    Returns the messages sent (may be empty).
+    """
+    from core.messages import return_message
+    from core.storage import update_report
+    decision = {"by": officer_name, "at": _now(), "note": note}
+    update_report(report["id"], return_allowed=decision)
+    sent = []
+    alerts = _load()
+    for a in alerts:
+        if a["id"] == report.get("gn_alert_id") and a.get("status") == "confirmed":
+            sent = [{"resident": r["label"], "language": r["language"],
+                     "channel": "SMS (simulated in prototype)",
+                     "message": f"{return_message(r['language'], a['place'])} GN: \"{note}\""}
+                    for r in residents_in(a["gn_division"])]
+            a["return_allowed"] = decision
+            a["return_notifications"] = sent
+            a["updated_at"] = _now()
+            _save(alerts)
+    return sent

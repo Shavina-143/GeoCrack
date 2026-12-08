@@ -34,6 +34,103 @@ TOKEN_KEY = "bimsanna_token"
 # ---------- new labels ----------
 NEW_TEXT = {
     "lang_label": ("Language", "භාෂාව", "மொழி"),
+    "nbri_reading": ("Reading the full NBRI bulletin for DS-level warnings…", "DS මට්ටමේ අනතුරු ඇඟවීම් සඳහා සම්පූර්ණ NBRI නිවේදනය කියවමින්…",
+                     "DS மட்ட எச்சரிக்கைகளுக்காக முழு NBRI அறிவிப்பைப் படிக்கிறது…"),
+    "chat_welcome": ("Hello! Ask me about the warning level in your area, your reports, roads, rain or who to call.",
+                     "ආයුබෝවන්! ඔබේ ප්‍රදේශයේ අනතුරු මට්ටම, ඔබේ වාර්තා, මාර්ග, වර්ෂාව හෝ අමතන්නේ කාටද යන්න ගැන මගෙන් අහන්න.",
+                     "வணக்கம்! உங்கள் பகுதியின் எச்சரிக்கை நிலை, உங்கள் அறிக்கைகள், சாலைகள், மழை அல்லது யாரை அழைப்பது என்று என்னிடம் கேளுங்கள்."),
+    "chat_welcome_gn": ("Hello! Ask me what needs your attention, for a summary of today, NBRI warnings, rain or roads.",
+                        "ආයුබෝවන්! ඔබේ අවධානය අවශ්‍ය දේ, අද සාරාංශය, NBRI අනතුරු ඇඟවීම්, වර්ෂාව හෝ මාර්ග ගැන මගෙන් අහන්න.",
+                        "வணக்கம்! உங்கள் கவனம் தேவையானவை, இன்றைய சுருக்கம், NBRI எச்சரிக்கைகள், மழை அல்லது சாலைகள் பற்றி என்னிடம் கேளுங்கள்."),
+    "chat_hint": ("Hi! Questions about warnings, your reports or roads? Ask BimSanna.",
+                  "ආයුබෝවන්! අනතුරු ඇඟවීම්, ඔබේ වාර්තා හෝ මාර්ග ගැන ප්‍රශ්න තිබේද? BimSanna ගෙන් අහන්න.",
+                  "வணக்கம்! எச்சரிக்கைகள், உங்கள் அறிக்கைகள் அல்லது சாலைகள் பற்றி கேள்விகளா? BimSanna இடம் கேளுங்கள்."),
+    "chat_online": ("Answers in your language · powered by Gemini", "ඔබේ භාෂාවෙන් පිළිතුරු · Gemini මගින්",
+                    "உங்கள் மொழியில் பதில்கள் · Gemini மூலம்"),
+    "my_reports": ("My reports", "මගේ වාර්තා", "எனது அறிக்கைகள்"),
+    "rs_new": ("Sent to the GN officer", "ග්‍රාම නිලධාරීට යවා ඇත", "கிராம உத்தியோகத்தருக்கு அனுப்பப்பட்டது"),
+    "rs_visited": ("The GN officer visited", "ග්‍රාම නිලධාරී පැමිණ බැලුවා", "கிராம உத்தியோகத்தர் வந்து பார்வையிட்டார்"),
+    "rs_monitoring": ("The GN officer is monitoring it", "ග්‍රාම නිලධාරී එය නිරීක්ෂණය කරයි",
+                      "கிராம உத்தியோகத்தர் இதைக் கண்காணிக்கிறார்"),
+    "rs_fixed": ("Repair done (ask your GN before going back)", "අලුත්වැඩියා කර ඇත (ආපසු යාමට පෙර ග්‍රාම නිලධාරීගෙන් අහන්න)",
+                 "பழுது சரிசெய்யப்பட்டது (திரும்பிச் செல்லும் முன் கிராம உத்தியோகத்தரிடம் கேளுங்கள்)"),
+    "rs_closed": ("Report closed by the GN officer", "ග්‍රාම නිලධාරී වාර්තාව වසා දැමුවා", "கிராம உத்தியோகத்தர் அறிக்கையை மூடினார்"),
+    "rs_return_allowed": ("Your GN officer has allowed residents to return", "ඔබේ ග්‍රාම නිලධාරී පදිංචිකරුවන්ට ආපසු යාමට අවසර දී ඇත",
+                          "உங்கள் கிராம உத்தியோகத்தர் குடியிருப்பாளர்கள் திரும்ப அனுமதித்துள்ளார்"),
+    "rs_return_watch": ("If you see new cracks, water or movement, leave again and call 117.",
+                        "නව ඉරිතැලීම්, ජලය හෝ චලනයක් දුටුවහොත් නැවත ඉවත් වී 117 අමතන්න.",
+                        "புதிய வெடிப்புகள், நீர் அல்லது நில அசைவு தெரிந்தால் மீண்டும் வெளியேறி 117 ஐ அழைக்கவும்."),
+    "rs_nbri_still": ("NBRI still has a warning for this DS division", "NBRI තවමත් මෙම ප්‍රාදේශීය ලේකම් කොට්ඨාසයට අනතුරු ඇඟවීමක් දී ඇත",
+                      "NBRI இன்னும் இந்தப் பிரதேச செயலகப் பிரிவுக்கு எச்சரிக்கை விடுத்துள்ளது"),
+    "rs_no_return_yet": ("Do not go back yet. Your GN officer has not allowed residents to return.",
+                         "තවම ආපසු නොයන්න. ඔබේ ග්‍රාම නිලධාරී තවම ආපසු යාමට අවසර දී නැත.",
+                         "இன்னும் திரும்பிச் செல்ல வேண்டாம். உங்கள் கிராம உத்தியோகத்தர் இன்னும் அனுமதிக்கவில்லை."),
+    "allow_return": ("Allow residents to return", "පදිංචිකරුවන්ට ආපසු යාමට අවසර දෙන්න", "குடியிருப்பாளர்கள் திரும்ப அனுமதி"),
+    "allow_return_help": ("Only after the place has been checked by officials (GN, DS office or NBRI). "
+                          "Your note is sent word for word to the households that were warned.",
+                          "නිලධාරීන් (ග්‍රාම නිලධාරී, ප්‍රාදේශීය ලේකම් කාර්යාලය හෝ NBRI) ස්ථානය පරීක්ෂා කළ පසු පමණි. ඔබේ සටහන අනතුරු ඇඟවූ නිවාසවලට වචනයෙන් වචනය යවනු ලැබේ.",
+                          "அதிகாரிகள் (கிராம உத்தியோகத்தர், பிரதேச செயலகம் அல்லது NBRI) இடத்தைச் சரிபார்த்த பின்னரே. உங்கள் குறிப்பு எச்சரிக்கப்பட்ட வீடுகளுக்கு அப்படியே அனுப்பப்படும்."),
+    "return_note": ("Your note to residents", "පදිංචිකරුවන්ට ඔබේ සටහන", "குடியிருப்பாளர்களுக்கு உங்கள் குறிப்பு"),
+    "return_note_eg": ("e.g. NBRI inspected on 8 Dec. Drain cleared. You may return.",
+                       "උදා. NBRI දෙසැ. 8 පරීක්ෂා කළා. කාණුව පිරිසිදු කළා. ඔබට ආපසු යා හැක.",
+                       "எ.கா. NBRI டிச. 8 அன்று ஆய்வு செய்தது. வடிகால் சுத்தம் செய்யப்பட்டது. நீங்கள் திரும்பலாம்."),
+    "return_confirm": ("Officials have checked this place", "නිලධාරීන් මෙම ස්ථානය පරීක්ෂා කර ඇත", "அதிகாரிகள் இந்த இடத்தைச் சரிபார்த்துள்ளனர்"),
+    "return_need": ("Write a note and tick the box first.", "මුලින් සටහනක් ලියා කොටුව සලකුණු කරන්න.", "முதலில் குறிப்பு எழுதி பெட்டியைக் குறிக்கவும்."),
+    "waiting_return": ("Residents waiting to return", "ආපසු යාමට බලා සිටින පදිංචිකරුවන්", "திரும்பக் காத்திருக்கும் குடியிருப்பாளர்கள்"),
+    "no_data_title": ("No mobile data? Send by SMS or call", "ජංගම දත්ත නැද්ද? SMS මගින් යවන්න හෝ අමතන්න",
+                      "மொபைல் தரவு இல்லையா? SMS மூலம் அனுப்பவும் அல்லது அழைக்கவும்"),
+    "no_data_help": ("SMS and calls often work when the internet does not. This opens your SMS app with the place and "
+                     "your note filled in; choose your GN officer's number. In danger, call 117.",
+                     "අන්තර්ජාලය නැති විටත් SMS සහ ඇමතුම් බොහෝ විට ක්‍රියා කරයි. මෙය ස්ථානය සහ ඔබේ සටහන සමඟ ඔබේ SMS යෙදුම විවෘත කරයි; "
+                     "ඔබේ ග්‍රාම නිලධාරීගේ අංකය තෝරන්න. අනතුරේදී 117 අමතන්න.",
+                     "இணையம் இல்லாதபோதும் SMS மற்றும் அழைப்புகள் பெரும்பாலும் வேலை செய்யும். இது இடம் மற்றும் உங்கள் குறிப்புடன் SMS செயலியைத் திறக்கும்; "
+                     "உங்கள் கிராம உத்தியோகத்தரின் எண்ணைத் தேர்ந்தெடுக்கவும். ஆபத்தில் 117 ஐ அழைக்கவும்."),
+    "sms_body": ("landslide warning sign at", "නායයෑම් අනතුරු ලකුණක්:", "மண்சரிவு எச்சரிக்கை அறிகுறி:"),
+    "send_sms": ("Send as SMS", "SMS ලෙස යවන්න", "SMS ஆக அனுப்பு"),
+    "rs_alert_confirmed": ("The GN officer confirmed the warning. Households nearby were warned.",
+                           "ග්‍රාම නිලධාරී අනතුරු ඇඟවීම තහවුරු කළා. අවට නිවාසවලට දැනුම් දුන්නා.",
+                           "கிராம உத்தியோகத்தர் எச்சரிக்கையை உறுதிப்படுத்தினார். அருகிலுள்ள வீடுகள் எச்சரிக்கப்பட்டன."),
+    "rs_alert_dismissed": ("The GN officer checked and closed the alert", "ග්‍රාම නිලධාරී පරීක්ෂා කර අනතුරු ඇඟවීම වසා දැමුවා",
+                           "கிராம உத்தியோகத்தர் சரிபார்த்து எச்சரிக்கையை மூடினார்"),
+    "rs_safe_place": ("Safe place", "ආරක්ෂිත ස්ථානය", "பாதுகாப்பான இடம்"),
+    "no_my_reports": ("You have not sent any reports yet.", "ඔබ තවම වාර්තා යවා නැත.", "நீங்கள் இன்னும் அறிக்கை அனுப்பவில்லை."),
+    "red_no_photo": ("Do not go back to take photos. Move to a safe place now. Your GN officer will check the spot.",
+                     "ඡායාරූප ගැනීමට ආපසු නොයන්න. දැන්ම ආරක්ෂිත ස්ථානයකට යන්න. ඔබගේ ග්‍රාම නිලධාරී එම ස්ථානය පරීක්ෂා කරයි.",
+                     "புகைப்படம் எடுக்கத் திரும்பிச் செல்ல வேண்டாம். இப்போதே பாதுகாப்பான இடத்துக்குச் செல்லுங்கள். உங்கள் கிராம உத்தியோகத்தர் அந்த இடத்தைச் சரிபார்ப்பார்."),
+    "next_photo_safe": ("If it is safe to go there, please send a new photo of this spot by",
+                        "එහි යාම ආරක්ෂිත නම්, කරුණාකර මෙම ස්ථානයේ නව ඡායාරූපයක් මෙම වේලාවට පෙර එවන්න",
+                        "அங்கு செல்வது பாதுகாப்பானது என்றால், இந்த இடத்தின் புதிய புகைப்படத்தை இந்த நேரத்திற்குள் அனுப்பவும்"),
+    "visit_needed": ("Level 3 · visit needed", "3 වන මට්ටම · පැමිණ බැලීම අවශ්‍යයි", "நிலை 3 · நேரில் பார்வையிட வேண்டும்"),
+    "mark_visited": ("Mark visited", "පැමිණ බැලූ බව සලකුණු කරන්න", "பார்வையிட்டதாகக் குறி"),
+    "closed_hidden": ("closed reports are hidden. Turn on Show closed to see them.",
+                      "වසා දැමූ වාර්තා සඟවා ඇත. ඒවා බැලීමට 'වසා දැමූ ඒවා පෙන්වන්න' ක්‍රියාත්මක කරන්න.",
+                      "மூடிய அறிக்கைகள் மறைக்கப்பட்டுள்ளன. அவற்றைக் காண 'மூடியவற்றைக் காட்டு' ஐ இயக்கவும்."),
+    "demo_mode": ("Demo: replay Cyclone Ditwah rain", "Demo: දිට්වා සුළි කුණාටුවේ වර්ෂාව නැවත පෙන්වන්න",
+                  "Demo: டித்வா புயல் மழையை மீண்டும் காட்டு"),
+    "demo_help": ("For the demo only. Uses the real rain of Cyclone Ditwah (Nov 2025, about 160 mm in a day) "
+                  "instead of today's rain, so you can see what a Level 3 warning looks like. Turn it off to use "
+                  "today's real rain.",
+                  "demo සඳහා පමණි. අද වර්ෂාව වෙනුවට දිට්වා සුළි කුණාටුවේ (2025 නොවැ., දිනකට මි.මී. 160 පමණ) සැබෑ "
+                  "වර්ෂාව භාවිත කරයි, එවිට 3 වන මට්ටමේ අනතුරු ඇඟවීමක් පෙනෙන ආකාරය බැලිය හැක. අද සැබෑ වර්ෂාව සඳහා එය අක්‍රිය කරන්න.",
+                  "demo க்கு மட்டும். இன்றைய மழைக்குப் பதிலாக டித்வா புயலின் (2025 நவ., ஒரு நாளில் சுமார் 160 மி.மீ) "
+                  "உண்மையான மழையைப் பயன்படுத்துகிறது, அதனால் 3 ஆம் நிலை எச்சரிக்கை எப்படி இருக்கும் என்று பார்க்கலாம். "
+                  "இன்றைய உண்மையான மழைக்கு இதை அணைக்கவும்."),
+    "nbri_latest": ("Latest NBRI landslide warning", "නවතම NBRI නායයෑම් අනතුරු ඇඟවීම", "சமீபத்திய NBRI மண்சரிவு எச்சரிக்கை"),
+    "nbri_districts": ("Districts", "දිස්ත්‍රික්ක", "மாவட்டங்கள்"),
+    "nbri_your_district": ("Your district is included", "ඔබේ දිස්ත්‍රික්කය ඇතුළත්ය", "உங்கள் மாவட்டம் சேர்க்கப்பட்டுள்ளது"),
+    "nbri_not_your_district": ("Your district is not listed in this warning",
+                               "ඔබේ දිස්ත්‍රික්කය මෙම අනතුරු ඇඟවීමේ නැත", "உங்கள் மாவட்டம் இந்த எச்சரிக்கையில் இல்லை"),
+    "nbri_no_warning": ("NBRI has no landslide warning in force right now.",
+                        "මේ මොහොතේ NBRI නායයෑම් අනතුරු ඇඟවීමක් නැත.", "தற்போது NBRI மண்சரிவு எச்சரிக்கை இல்லை."),
+    "nbri_read_link": ("Read the warning on nbri.gov.lk", "nbri.gov.lk හි අනතුරු ඇඟවීම කියවන්න",
+                       "nbri.gov.lk இல் எச்சரிக்கையைப் படிக்கவும்"),
+    "nbri_unreachable": ("Could not reach nbri.gov.lk. Check official warnings there or call 117.",
+                         "nbri.gov.lk වෙත ළඟා විය නොහැක. නිල අනතුරු ඇඟවීම් එහි බලන්න හෝ 117 අමතන්න.",
+                         "nbri.gov.lk ஐ அணுக முடியவில்லை. அதிகாரப்பூர்வ எச்சரிக்கைகளை அங்கே பாருங்கள் அல்லது 117 ஐ அழைக்கவும்."),
+    "read_auto": ("Read the latest bulletin automatically", "නවතම නිවේදනය ස්වයංක්‍රීයව කියවන්න",
+                  "சமீபத்திய அறிவிப்பைத் தானாகப் படி"),
+    "more_news": ("More news (AI summary of web news)", "තවත් පුවත් (වෙබ් පුවත්වල AI සාරාංශය)",
+                  "மேலும் செய்திகள் (இணையச் செய்திகளின் AI சுருக்கம்)"),
     "signup_title": ("Create your account (only once)", "ඔබගේ ගිණුම සාදන්න (එක් වරක් පමණි)",
                      "உங்கள் கணக்கை உருவாக்குங்கள் (ஒரு முறை மட்டும்)"),
     "full_name": ("Full name", "සම්පූර්ණ නම", "முழுப் பெயர்"),
@@ -156,6 +253,56 @@ NEW_TEXT = {
     "app_subtitle": ("Photograph a warning sign. Get a landslide warning in your language.",
                      "අනතුරු ලකුණක් ඡායාරූප ගන්න. ඔබේ භාෂාවෙන් නායයෑම් අනතුරු ඇඟවීමක් ලබා ගන්න.",
                      "எச்சரிக்கை அறிகுறியைப் புகைப்படம் எடுங்கள். உங்கள் மொழியில் மண்சரிவு எச்சரிக்கையைப் பெறுங்கள்."),
+    "map_nbri": ("NBRI warning", "NBRI අනතුරු ඇඟවීම", "NBRI எச்சரிக்கை"),
+    "map_rain": ("Rain, last 24 h", "වර්ෂාව, පසුගිය පැය 24", "மழை, கடந்த 24 மணி"),
+    "map_reports": ("Reports", "වාර්තා", "அறிக்கைகள்"),
+    "map_rain_live": ("Rain from Open-Meteo, last 24 hours (live)", "Open-Meteo වර්ෂාව, පසුගිය පැය 24 (සජීවී)",
+                      "Open-Meteo மழை, கடந்த 24 மணிநேரம் (நேரலை)"),
+    "map_rain_ditwah": ("Demo: wettest day of Cyclone Ditwah (25–29 Nov 2025)",
+                        "Demo: දිට්වා සුළි කුණාටුවේ වැඩිම වැසි දිනය (2025 නොවැ. 25–29)",
+                        "Demo: டித்வா புயலின் அதிக மழை நாள் (2025 நவ. 25–29)"),
+    "map_rain_unavailable": ("rain data not reachable right now", "වර්ෂා දත්ත දැන් ලබා ගත නොහැක",
+                             "மழைத் தரவு தற்போது கிடைக்கவில்லை"),
+    "map_page": ("Landslide map", "නායයෑම් සිතියම", "மண்சரிவு வரைபடம்"),
+    "assistant_title": ("Ask BimSanna", "BimSanna ගෙන් අහන්න", "BimSanna இடம் கேளுங்கள்"),
+    "assistant_gn_title": ("GN assistant", "ග්‍රාම නිලධාරී සහායක", "கிராம உத்தியோகத்தர் உதவியாளர்"),
+    "ask_placeholder": ("Type your question", "ඔබේ ප්‍රශ්නය ටයිප් කරන්න", "உங்கள் கேள்வியைத் தட்டச்சு செய்யவும்"),
+    "assistant_hint": ("Answers come only from BimSanna's reports, NBRI warnings, rain and road data. It never says a place is safe.",
+                       "පිළිතුරු BimSanna වාර්තා, NBRI අනතුරු ඇඟවීම්, වර්ෂා සහ මාර්ග දත්තවලින් පමණි. කිසි විටෙක ස්ථානයක් ආරක්ෂිත යැයි නොකියයි.",
+                       "பதில்கள் BimSanna அறிக்கைகள், NBRI எச்சரிக்கைகள், மழை மற்றும் சாலைத் தரவிலிருந்து மட்டுமே. எந்த இடமும் பாதுகாப்பானது என்று ஒருபோதும் சொல்லாது."),
+    "thinking": ("Looking it up…", "සොයමින්…", "தேடுகிறது…"),
+    "clear_chat": ("Clear chat", "කතාබහ මකන්න", "உரையாடலை அழி"),
+    "progress_title": ("Checking your report…", "ඔබේ වාර්තාව පරීක්ෂා කරමින්…", "உங்கள் அறிக்கையைச் சரிபார்க்கிறது…"),
+    "progress_road": ("Sending your road report…", "ඔබේ මාර්ග වාර්තාව යවමින්…", "உங்கள் சாலை அறிக்கையை அனுப்புகிறது…"),
+    "pstep_received": ("Photo received", "ඡායාරූපය ලැබුණි", "புகைப்படம் பெறப்பட்டது"),
+    "pstep_voice": ("Listening to your voice note", "ඔබේ හඬ පණිවිඩයට සවන් දෙමින්", "உங்கள் குரல் குறிப்பைக் கேட்கிறது"),
+    "pstep_1": ("Looking for warning signs (Gemini)", "අනතුරු ලකුණු සොයමින් (Gemini)", "எச்சரிக்கை அறிகுறிகளைத் தேடுகிறது (Gemini)"),
+    "pstep_2": ("Comparing with the last photo", "පෙර ඡායාරූපය සමඟ සසඳමින්", "முந்தைய புகைப்படத்துடன் ஒப்பிடுகிறது"),
+    "pstep_3": ("Checking rain and the NBRI warning", "වර්ෂාව සහ NBRI අනතුරු ඇඟවීම පරීක්ෂා කරමින්",
+                "மழை மற்றும் NBRI எச்சரிக்கையைச் சரிபார்க்கிறது"),
+    "pstep_4": ("Deciding the level", "මට්ටම තීරණය කරමින්", "நிலையைத் தீர்மானிக்கிறது"),
+    "pstep_5": ("Writing the summary for the GN officer", "ග්‍රාම නිලධාරීට සාරාංශය ලියමින්",
+                "கிராம உத்தியோகத்தருக்குச் சுருக்கம் எழுதுகிறது"),
+    "pstep_road": ("Checking what is on the road (Gemini)", "මාර්ගයේ ඇති දේ පරීක්ෂා කරමින් (Gemini)",
+                   "சாலையில் உள்ளதைச் சரிபார்க்கிறது (Gemini)"),
+    "pstep_saved": ("Saved and sent to the GN officer", "සුරැකී ග්‍රාම නිලධාරීට යවන ලදී",
+                    "சேமிக்கப்பட்டு கிராம உத்தியோகத்தருக்கு அனுப்பப்பட்டது"),
+    "pstep_done": ("Done", "අවසන්", "முடிந்தது"),
+    "pstep_failed": ("Something went wrong. Try again.", "යමක් වැරදුණා. නැවත උත්සාහ කරන්න.",
+                     "ஏதோ தவறு நடந்தது. மீண்டும் முயற்சிக்கவும்."),
+    "todo_now": ("To do now", "දැන් කළ යුතු දේ", "இப்போது செய்ய வேண்டியவை"),
+    "nothing_todo": ("Nothing waiting. New reports will appear here.", "බලාපොරොත්තුවෙන් කිසිවක් නැත. නව වාර්තා මෙහි පෙන්වයි.",
+                     "காத்திருப்பது எதுவும் இல்லை. புதிய அறிக்கைகள் இங்கே தோன்றும்."),
+    "needs_action": ("Needs action", "ක්‍රියාමාර්ග අවශ්‍යයි", "நடவடிக்கை தேவை"),
+    "remind_resident": ("Remind resident", "පදිංචිකරුට මතක් කරන්න", "குடியிருப்பாளருக்கு நினைவூட்டு"),
+    "reminder_sent": ("Reminder SMS sent (simulated)", "මතක් කිරීමේ SMS යවන ලදී (අනුකරණය)",
+                      "நினைவூட்டல் SMS அனுப்பப்பட்டது (போலி)"),
+    "overdue_by": ("photo overdue by", "ඡායාරූපය ප්‍රමාදය", "புகைப்படம் தாமதம்"),
+    "hours_short": ("h", "පැය", "மணி"),
+    "households": ("households", "නිවාස", "வீடுகள்"),
+    "filter_level": ("Show levels", "පෙන්විය යුතු මට්ටම්", "காட்ட வேண்டிய நிலைகள்"),
+    "show_closed": ("Show closed", "වසා දැමූ ඒවා පෙන්වන්න", "மூடியவற்றைக் காட்டு"),
+    "details_open": ("Details", "විස්තර", "விவரங்கள்"),
 }
 
 for _key, (_en, _si, _ta) in NEW_TEXT.items():
@@ -223,13 +370,7 @@ def signup_screen() -> None:
         name = st.text_input(tr("full_name", lang), key="su_name")
         nic = st.text_input(tr("nic", lang), key="su_nic", placeholder="123456789V / 200012345678")
         phone = st.text_input(tr("phone", lang), key="su_phone", placeholder="07XXXXXXXX")
-        tree = gn_tree()
-        districts = list(tree) or ["Badulla"]
-        district = st.selectbox(tr("home_district", lang), districts, key="su_district")
-        ds_list = list(tree.get(district, {})) or [""]
-        ds = st.selectbox(tr("home_ds", lang), ds_list, key="su_ds")
-        gn_list = tree.get(district, {}).get(ds, []) or [""]
-        gn = st.selectbox(tr("home_gn", lang), gn_list, key="su_gn")
+        gn, ds, district = gn_picker(lang, "su", with_parts=True, home=True)
         agree = st.checkbox(tr("consent", lang), key="su_agree")
         st.caption(f"🔒 {tr('privacy_note', lang)}")
 
@@ -262,11 +403,8 @@ def signup_screen() -> None:
 
         st.divider()
         if st.button(f"⚡ {tr('demo_signin', lang)}", width="stretch"):
-            first_gn = next(iter(next(iter(tree.values())).values()))[0] if tree else "Badulla GN (demo)"
-            first_district = districts[0]
-            first_ds = next(iter(tree.get(first_district, {"": []})))
-            user = register("Demo resident", "200012345678", "0771234567", first_gn, first_ds,
-                            first_district, lang)
+            user = register("Demo resident", "200012345678", "0771234567", "Mahawattagama", "Hali-Ela",
+                            "Badulla", lang)
             ss.update(user=user, role="resident", _save_token=user["token"])
             st.rerun()
         st.button(f"← {tr('back', lang)}", on_click=lambda: ss.pop("role", None))
@@ -275,6 +413,64 @@ def signup_screen() -> None:
 # ---------- officer GN choice ----------
 
 ALL = "__all__"
+
+
+def gn_picker(lang: str, key: str, with_parts: bool = False, home: bool = False):
+    """District -> DS division -> GN division dropdowns (Survey Department boundaries)."""
+    from core.geo import gn_tree
+    tree = gn_tree()
+    districts = list(tree) or ["Badulla"]
+    district = st.selectbox(tr("home_district" if home else "nbri_districts", lang), districts, key=f"{key}_district",
+                            index=districts.index("Badulla") if "Badulla" in districts else 0)
+    ds_list = list(tree.get(district, {})) or [""]
+    ds = st.selectbox(tr("home_ds", lang), ds_list, key=f"{key}_ds")
+    gn_list = tree.get(district, {}).get(ds, []) or [""]
+    gn = st.selectbox(tr("home_gn", lang), gn_list, key=f"{key}_gn")
+    return (gn, ds, district) if with_parts else gn
+
+
+def nbri_notice_banner(lang: str, district: str = "", ds: str = "") -> None:
+    """The newest NBRI warning (nbri.gov.lk RSS): which districts, with the link.
+
+    When the full bulletin has been read (automatically, in the background), it also shows the
+    level for the person's own DS division and the DS divisions warned in their district.
+    """
+    try:
+        from core.nbro_feed import NBRI_WARNINGS_PAGE, latest_notice, load_bulletin, is_valid, \
+            nbro_level, refresh_in_background
+        n = latest_notice()
+        state = refresh_in_background() if n else ""
+        b = load_bulletin()
+        b = b if (b and is_valid(b)) else None
+    except Exception:
+        n, b, state, NBRI_WARNINGS_PAGE = {}, None, "", "https://nbri.gov.lk"
+    if not n:
+        st.info(f"🏛️ {tr('nbri_unreachable', lang)} [{tr('nbri_read_link', lang)}]({NBRI_WARNINGS_PAGE})")
+        return
+    link = f"[{tr('nbri_read_link', lang)} ↗]({n['link']})"
+    if n.get("no_warning"):
+        st.success(f"🏛️ {tr('nbri_no_warning', lang)} {link}")
+        return
+    names = ", ".join(n.get("districts") or []) or n.get("title", "")
+    lines = [f"🏛️ **{tr('nbri_latest', lang)}**" + (f" · {n['published'][:16]}" if n.get("published") else ""),
+             f"{tr('nbri_districts', lang)}: **{names}**"]
+    if district:
+        lines.append(f"**⚠️ {tr('nbri_your_district', lang)} ({district}).**"
+                     if district in (n.get("districts") or []) else f"{tr('nbri_not_your_district', lang)} ({district}).")
+    if b and district:
+        lvl = nbro_level(district, ds, b) if ds else 0
+        key = {3: "level_red", 2: "level_amber", 1: "level_yellow"}.get(lvl)
+        if ds:
+            lines.append(f"📍 {ds} DS: **{tr(key, lang) if key else tr('nbro_none', lang)}**")
+        icons = {3: "🔴", 2: "🟠", 1: "🟡"}
+        for row in sorted(b.get("levels", []), key=lambda r: -int(r.get("level", 0))):
+            if row.get("district", "").lower() == district.lower() and row.get("ds"):
+                lines.append(f"{icons.get(int(row['level']), '')} {tr({3: 'level_red', 2: 'level_amber', 1: 'level_yellow'}[int(row['level'])], lang)}: "
+                             + ", ".join(row["ds"]))
+    elif state == "reading":
+        lines.append(f"_⏳ {tr('nbri_reading', lang)}_")
+    lines.append(link)
+    st.warning("  \n".join(lines))
 
 
 def officer_gn_options() -> list[str]:
@@ -369,3 +565,172 @@ def hazard_card(h: dict, lang: str) -> None:
         f"{ui.nice_time(h.get('updated_at'))}</div>{note}"
         f"<a href='{maps_link(h)}' target='_blank'>🗺️ {html.escape(tr('open_maps', lang))}</a></div>",
         unsafe_allow_html=True)
+
+
+# ---------- step-by-step progress box ----------
+
+class ProgressBox:
+    """A box that ticks off each step while a report is checked (st.status).
+
+        with ProgressBox(lang, "progress_title") as box:
+            box.done("pstep_received")
+            analyze_report(..., progress=box.pipeline_step)
+    """
+
+    STEP_KEYS = {"1/5": "pstep_1", "2/5": "pstep_2", "3/5": "pstep_3", "4/5": "pstep_4", "5/5": "pstep_5"}
+
+    def __init__(self, lang: str, title_key: str):
+        self.lang = lang
+        self.title_key = title_key
+        self.current = None
+
+    def __enter__(self):
+        self.status = st.status(tr(self.title_key, self.lang), expanded=True)
+        self.status.__enter__()
+        self.slot = None
+        return self
+
+    def _finish_current(self):
+        if self.current is not None:
+            self.slot.markdown(f"✅ {tr(self.current, self.lang)}")
+            self.current = None
+
+    def start(self, key: str):
+        """Show a step as running (⏳); the previous step turns ✅."""
+        self._finish_current()
+        self.slot = st.empty()
+        self.slot.markdown(f"⏳ {tr(key, self.lang)}…")
+        self.current = key
+
+    def done(self, key: str):
+        self._finish_current()
+        st.markdown(f"✅ {tr(key, self.lang)}")
+
+    def pipeline_step(self, message: str):
+        key = self.STEP_KEYS.get(message.split(" ", 1)[0])
+        if key:
+            self.start(key)
+
+    def finish(self, label: str):
+        self._finish_current()
+        self.status.update(label=f"{tr('pstep_done', self.lang)}: {label}", state="complete", expanded=False)
+
+    def fail(self):
+        if self.current is not None:
+            self.slot.markdown(f"❌ {tr(self.current, self.lang)}")
+            self.current = None
+        self.status.update(label=tr("pstep_failed", self.lang), state="error", expanded=True)
+
+    def __exit__(self, *exc):
+        return self.status.__exit__(*exc)
+
+
+# ---------- assistant chat ----------
+
+@st.fragment
+def chat_panel(role: str, context: dict, lang: str, key: str, height: int = 300) -> None:
+    """The BimSanna assistant: suggested questions + a box to type in. role = "resident" or "officer"."""
+    from core.assistant import OFFICER_QUESTIONS, RESIDENT_QUESTIONS, ask
+
+    ss = st.session_state
+    hist_key = f"chat_{key}"
+    history = ss.setdefault(hist_key, [])
+    questions = OFFICER_QUESTIONS if role == "officer" else RESIDENT_QUESTIONS
+
+    box = st.container(height=height, border=False)
+    with box:
+        if not history:
+            with st.chat_message("assistant", avatar=LOGO_URI):
+                st.markdown(tr("chat_welcome_gn" if role == "officer" else "chat_welcome", lang))
+                st.caption(tr("assistant_hint", lang))
+        for h in history:
+            with st.chat_message("user" if h["role"] == "user" else "assistant",
+                                 avatar="🙋" if h["role"] == "user" else LOGO_URI):
+                st.markdown(h["text"])
+
+    def _picked():
+        ss[f"{key}_pending"] = ss.get(f"{key}_pick")
+        ss[f"{key}_pick"] = None          # allowed inside a callback: clears the chip
+
+    main = {"officer": ("G1", "G2", "G4"), "resident": ("R1", "R3", "R5")}[role]
+    st.pills(tr("assistant_title", lang), [q for k, q in questions if k in main],
+             key=f"{key}_pick", label_visibility="collapsed", on_change=_picked)
+    with st.form(f"{key}_form", clear_on_submit=True, border=False):
+        c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
+        typed = c1.text_input(tr("ask_placeholder", lang), key=f"{key}_input", label_visibility="collapsed",
+                              placeholder=tr("ask_placeholder", lang))
+        sent = c2.form_submit_button("➤", width="stretch")
+    question = (typed.strip() if sent and typed.strip() else None) or ss.pop(f"{key}_pending", None)
+    if question:
+        with box:
+            with st.chat_message("user", avatar="🙋"):
+                st.markdown(question)
+            with st.chat_message("assistant", avatar=LOGO_URI):
+                with st.spinner(tr("thinking", lang)):
+                    answer = ask(role, question, lang, context, history)
+                st.markdown(answer)
+        history += [{"role": "user", "text": question}, {"role": "model", "text": answer}]
+    if history and st.button(tr("clear_chat", lang), key=f"{key}_clear"):
+        ss[hist_key] = []
+        st.rerun()
+
+
+def _logo_uri() -> str:
+    import base64
+    return "data:image/svg+xml;base64," + base64.b64encode(ui.LOGO_SVG.encode()).decode()
+
+
+LOGO_URI = _logo_uri()
+
+FAB_CSS = """
+<style>
+.st-key-chat_fab {position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 999990; width: auto !important;}
+.st-key-chat_fab button {width: 62px; height: 62px; min-height: 62px; border-radius: 50% !important; padding: 0 !important;
+  background: #7A1230 url('LOGO') center / 44px 44px no-repeat !important; border: 3px solid #E8A317 !important;
+  box-shadow: 0 6px 18px rgba(90,14,36,.35); display: flex; align-items: center; justify-content: center;}
+.st-key-chat_fab button > div, .st-key-chat_fab button p, .st-key-chat_fab button [data-testid="stIconMaterial"],
+.st-key-chat_fab button svg {display: none !important;}
+.st-key-chat_hint {position: fixed; right: 1.5rem; bottom: 6.4rem; z-index: 999989; width: 250px !important;
+  background: #fff; border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.16); padding: .7rem 2rem .7rem .9rem;}
+.st-key-chat_hint p {margin: 0; font-size: .92rem; color: #2B2620;}
+.st-key-chat_hint [data-testid="stElementContainer"]:has(.stButton) {position: absolute; top: .3rem; right: .3rem;
+  width: auto !important; margin: 0;}
+.st-key-chat_hint .stButton button {border: none !important; background: transparent !important; min-height: 0;
+  padding: .1rem .35rem !important; color: #6B6257;}
+div[data-testid="stPopoverBody"]:has(.st-key-chat_body) {width: min(400px, 92vw) !important; padding: 0 !important;
+  overflow: hidden !important; max-height: none !important;}
+.st-key-chat_head {background: linear-gradient(90deg, #7A1230, #A3214A); padding: .75rem 1rem .95rem; display: flex;
+  flex-direction: row !important; align-items: center; gap: .7rem;}
+.st-key-chat_head p {color: #fff !important; margin: 0; line-height: 1.25;}
+.st-key-chat_head > div {width: auto !important; flex: 0 0 auto !important;}
+.st-key-chat_head > div:last-child {flex: 1 1 auto !important;}
+.st-key-chat_body .stButton button {font-size: .75rem; padding: .1rem .6rem; min-height: 0;}
+.st-key-chat_body {padding: 0 .8rem .7rem; gap: .4rem;}
+.st-key-chat_body [data-testid="stPills"] button {font-size: .78rem; padding: .1rem .55rem; min-height: 0;}
+.st-key-chat_body [data-testid="stForm"] {padding: 0; border: none;}
+.st-key-chat_body [data-testid="stChatMessage"] {padding: .35rem .2rem; gap: .5rem;}
+.st-key-chat_body [data-testid="stChatMessage"] p {font-size: .92rem;}
+</style>
+"""
+
+
+def chat_fab(role: str, context: dict, lang: str) -> None:
+    """A round BimSanna button fixed at the bottom right. A small greeting bubble shows once
+    (close it with ✕); tapping the button opens the chat window. It never opens by itself."""
+    ss = st.session_state
+    st.markdown(FAB_CSS.replace("LOGO", LOGO_URI), unsafe_allow_html=True)
+    title = tr("assistant_gn_title" if role == "officer" else "assistant_title", lang)
+    if not ss.get("chat_hint_closed"):
+        with st.container(key="chat_hint"):
+            st.markdown(f"👋 {tr('chat_hint', lang)}")
+            if st.button("✕", key="chat_hint_x"):
+                ss["chat_hint_closed"] = True
+                st.rerun()
+    with st.container(key="chat_fab"):
+        with st.popover(" ", help=title):
+            with st.container(key="chat_head"):
+                st.markdown(f"<img src='{LOGO_URI}' width='34' style='border-radius:9px'>", unsafe_allow_html=True)
+                st.markdown(f"**{title}**  \n<span style='font-size:.78rem;opacity:.85'>{tr('chat_online', lang)}</span>",
+                            unsafe_allow_html=True)
+            with st.container(key="chat_body"):
+                chat_panel(role, context, lang, key=f"{role}_chat", height=320)

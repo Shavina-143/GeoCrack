@@ -7,20 +7,20 @@ Edit names and coordinates here only, so all files stay in step.
 
 SPOTS = {
     "badulla-01": {
-        "place": "Badulla - demo spot 1",
-        "gn_division": "Badulla GN (demo)",
-        "district": "Badulla", "ds": "Badulla",
+        "place": "Mahawattagama, Hali-Ela (demo spot 1)",
+        "gn_division": "Mahawattagama",
+        "district": "Badulla", "ds": "Hali-Ela",
         "lat": 6.98, "lng": 81.05,
     },
     "nuwaraeliya-01": {
-        "place": "Nuwara Eliya - demo spot 2",
-        "gn_division": "Nuwara Eliya GN (demo)",
+        "place": "Nuwara Eliya Central (demo spot 2)",
+        "gn_division": "Nuwara Eliya Central",
         "district": "Nuwara Eliya", "ds": "Nuwara Eliya",
         "lat": 6.97, "lng": 80.78,
     },
     "kandy-01": {
-        "place": "Kandy - demo spot 3",
-        "gn_division": "Kandy GN (demo)",
+        "place": "Katukele, Kandy (demo spot 3)",
+        "gn_division": "Katukele",
         "district": "Kandy", "ds": "Gangawata Korale",
         "lat": 7.29, "lng": 80.63,
     },

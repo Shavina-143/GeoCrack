@@ -5,7 +5,7 @@
 3. "Who are you?" — resident or GN officer
 4. Residents sign up once (name, NIC, phone, home GN). Officers type a name, pick their GN
    division, and a PIN if OFFICER_PIN is in .env.
-5. Residents see Report + Road alerts. Officers see Alerts and reports + Report + Road alerts.
+5. Residents see Report + Map + Road alerts. Officers see the dashboard + Map + Road alerts.
 """
 
 import streamlit as st
@@ -53,12 +53,13 @@ else:
     report = st.Page("pages/1_Report.py", title=tr("go_report", lang), icon="📷",
                      url_path="report", default=ss["role"] == "resident")
     roads = st.Page("pages/3_Roads.py", title=tr("road_alerts", lang), icon="🚧", url_path="roads")
+    landslide_map = st.Page("pages/4_Map.py", title=tr("map_page", lang), icon="🗺️", url_path="map")
     if ss["role"] == "officer":
         officer = st.Page("pages/2_Officer.py", title=tr("go_officer", lang), icon="🛡️",
                           url_path="officer", default=True)
-        pg = st.navigation([officer, report, roads], position="top")
+        pg = st.navigation([officer, landslide_map, roads], position="top")  # officers don't report from here
     else:
-        pg = st.navigation([report, roads], position="top")  # residents never see the officer page
+        pg = st.navigation([report, landslide_map, roads], position="top")  # residents never see the officer page
     top_bar()
     sidebar_account()
 

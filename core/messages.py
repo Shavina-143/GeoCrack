@@ -70,6 +70,16 @@ TEMPLATES = {
 }
 
 
+TEMPLATES["return"] = {
+    "en": "Update for {place}: your Grama Niladhari has allowed residents to return. Read the GN's note. "
+          "If you see new cracks, water or movement, leave again and call 117.",
+    "si": "{place} සඳහා යාවත්කාලීන කිරීම: ඔබේ ග්‍රාම නිලධාරී පදිංචිකරුවන්ට ආපසු යාමට අවසර දී ඇත. ග්‍රාම "
+          "නිලධාරීගේ සටහන කියවන්න. නව ඉරිතැලීම්, ජලය හෝ චලනයක් දුටුවහොත් නැවත ඉවත් වී 117 අමතන්න.",
+    "ta": "{place} பற்றிய அறிவிப்பு: உங்கள் கிராம உத்தியோகத்தர் குடியிருப்பாளர்கள் திரும்பிச் செல்ல அனுமதித்துள்ளார். "
+          "அவரது குறிப்பைப் படியுங்கள். புதிய வெடிப்புகள், நீர் அல்லது நில அசைவு தெரிந்தால் மீண்டும் வெளியேறி 117 ஐ அழைக்கவும்.",
+}
+
+
 def _fill(kind: str, language: str, place: str) -> str:
     texts = TEMPLATES[kind]
     text = texts.get(language) or texts["en"]   # unknown language -> English
@@ -79,6 +89,11 @@ def _fill(kind: str, language: str, place: str) -> str:
 def resident_message(level: str, language: str, place: str) -> str:
     """The message one resident sees after sending a report."""
     return _fill(level if level in TEMPLATES else "amber", language, place)
+
+
+def return_message(language: str, place: str) -> str:
+    """Sent to everyone who got the warning, AFTER the GN allows people to return."""
+    return _fill("return", language, place)
 
 
 def area_alert_message(language: str, place: str) -> str:

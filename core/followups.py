@@ -17,8 +17,12 @@ from datetime import datetime, timedelta
 
 from core.spots import get_spot
 
-# How long until we ask for a new photo, by level. Green: no follow-up needed.
-FOLLOW_UP_HOURS = {"red": 12, "amber": 24, "yellow": 48}
+# How long until we ask the resident for a new photo, by level.
+# Level 3 (red) is NOT here on purpose: people are told to leave, so we never ask them to go
+# back for a photo. A red spot becomes a "visit needed" item for the GN officer instead.
+# Green: no follow-up needed. Closed/fixed reports: no follow-up.
+FOLLOW_UP_HOURS = {"amber": 24, "yellow": 48}
+DONE_STATUSES = {"closed", "fixed"}
 
 # Shortened for the demo video, so you can show the banner without waiting a day.
 # Set DEMO_FAST = True to use minutes instead of hours.
@@ -36,7 +40,7 @@ def _parse(ts: str) -> datetime:
 def next_check_due(report: dict) -> str | None:
     """When the next photo of this spot is due, or None if no follow-up is needed."""
     hours = FOLLOW_UP_HOURS.get(report.get("level"))
-    if hours is None or not report.get("taken_at"):
+    if hours is None or not report.get("taken_at") or report.get("status") in DONE_STATUSES:
         return None
     return (_parse(report["taken_at"]) + _delta(hours)).isoformat(timespec="seconds")
 
@@ -75,6 +79,20 @@ def spots_needing_update(reports: list[dict], now: datetime | None = None) -> li
     return due
 
 
+def spots_needing_visit(reports: list[dict]) -> list[dict]:
+    """Level 3 spots the GN officer has not visited yet (status still "new").
+
+    For red we never ask the resident for another photo - the GN (or NBRI) checks the spot.
+    """
+    out = []
+    for sid, r in latest_by_spot(reports).items():
+        if r.get("level") == "red" and r.get("status", "new") == "new":
+            out.append({"spot_id": sid, "place": r.get("place") or get_spot(sid)["place"],
+                        "gn": r.get("gn"), "report_id": r.get("id"), "taken_at": r.get("taken_at"),
+                        "gn_alert_id": r.get("gn_alert_id")})
+    return sorted(out, key=lambda v: v["taken_at"] or "")
+
+
 def follow_up_prompt(spot_id: str, reports: list[dict], now: datetime | None = None) -> dict | None:
     """What the Report page should say about this spot, or None if nothing is due.
 
@@ -97,7 +115,7 @@ def follow_up_prompt(spot_id: str, reports: list[dict], now: datetime | None = N
         "last_photo_path": r.get("photo_path"),
         "text_en": (
             f"Your last report here was {r['level'].upper()}, {hours_since:.0f} hours ago. "
-            "Please send a new photo of the same crack, from the same place and angle, "
-            "with the coin in the same spot."
+            "If it is safe to go there, please send a new photo of the same crack, from the same "
+            "place and angle."
         ),
     }

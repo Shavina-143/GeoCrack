@@ -122,6 +122,50 @@ def rain_watch(places, threshold_mm=75):
     return sorted(out, key=lambda p: -p["forecast_24h"])
 
 
+# ---------- Rain map: many places in ONE request (added Tue 8 Dec) ----------
+
+def rain_grid(points, mode="live"):
+    """Rain at many places at once, for the map.
+
+    points: [(lat, lng), ...]  (e.g. the middle of each DS division)
+    mode "live":   last 24 h + next 24 h forecast, in mm
+    mode "ditwah": wettest day during Cyclone Ditwah (25-29 Nov 2025), in mm
+    Returns [{"lat", "lng", "rain_24h", "forecast_24h"}]; [] if Open-Meteo can't be reached.
+    One request for up to ~200 places (Open-Meteo accepts comma-separated coordinates).
+    """
+    if not points:
+        return []
+    lats = ",".join(f"{la:.3f}" for la, _ in points)
+    lngs = ",".join(f"{lo:.3f}" for _, lo in points)
+    try:
+        if mode == "ditwah":
+            reply = requests.get(ARCHIVE_URL, params={
+                "latitude": lats, "longitude": lngs, "start_date": "2025-11-25", "end_date": "2025-11-29",
+                "daily": "precipitation_sum", "timezone": "Asia/Colombo"}, timeout=40)
+        else:
+            reply = requests.get(FORECAST_URL, params={
+                "latitude": lats, "longitude": lngs, "hourly": "precipitation",
+                "past_days": 1, "forecast_days": 2, "timezone": "GMT"}, timeout=40)
+        reply.raise_for_status()
+        data = reply.json()
+    except Exception:
+        return []
+    data = data if isinstance(data, list) else [data]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    out = []
+    for (la, lo), d in zip(points, data):
+        if mode == "ditwah":
+            days = [mm or 0.0 for mm in d["daily"]["precipitation_sum"]]
+            out.append({"lat": la, "lng": lo, "rain_24h": round(max(days or [0]), 1), "forecast_24h": None})
+            continue
+        hours = list(zip(d["hourly"]["time"], d["hourly"]["precipitation"]))
+        past = [mm or 0.0 for t, mm in hours if datetime.fromisoformat(t) <= now][-24:]
+        future = [mm or 0.0 for t, mm in hours if datetime.fromisoformat(t) > now][:24]
+        out.append({"lat": la, "lng": lo, "rain_24h": round(sum(past), 1),
+                    "forecast_24h": round(sum(future), 1)})
+    return out
+
+
 # ---------- Quick check from the terminal ----------
 if __name__ == "__main__":
     for name, lat, lng in [("Badulla", 6.98, 81.05), ("Nuwara Eliya", 6.97, 80.78)]:
