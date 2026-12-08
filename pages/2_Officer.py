@@ -21,8 +21,9 @@ from core.map_view import severity_map
 from core.spots import SPOTS
 from core.storage import load_reports, read_photo, update_report
 from core.ui import LEVEL_ORDER, STATUSES, brand_header, level_dot, nice_time, pill, tr
-from core.ui_extra import ALL, chat_fab, rain_bar
+from core.ui_extra import rain_source, signs_text, ALL, chat_fab, rain_bar
 from core.views import LANG_NAMES, officer_view
+from core.localize import place_of, translate_text
 
 ss = st.session_state
 lang = ss["lang"]
@@ -59,12 +60,12 @@ returns = [r for r in reports if r.get("level") == "red" and r.get("status", "ne
 
 def allow_return_box(r: dict, where) -> None:
     """Popover: the GN writes the official decision; residents get it in their language."""
-    with where.popover(f"🏠 {tr('allow_return', lang)}", width="stretch"):
+    with where.popover(f"{tr('allow_return', lang)}", width="stretch"):
         st.caption(tr("allow_return_help", lang))
         note = st.text_area(tr("return_note", lang), key=f"retnote_{r['id']}",
                             placeholder=tr("return_note_eg", lang))
         sure = st.checkbox(tr("return_confirm", lang), key=f"retok_{r['id']}")
-        if st.button(f"🏠 {tr('allow_return', lang)}", key=f"retgo_{r['id']}", type="primary", width="stretch"):
+        if st.button(f"{tr('allow_return', lang)}", key=f"retgo_{r['id']}", type="primary", width="stretch"):
             if not (note.strip() and sure):
                 st.error(tr("return_need", lang))
             else:
@@ -94,7 +95,7 @@ def message_line(m: dict) -> str:
 # ---------- header + NBRI strip ----------
 
 gn_title = "" if officer_gn in (None, "", ALL) else f" · {officer_gn}"
-brand_header(f"🛡️ {tr('officer_title', lang)} · {officer}{gn_title}")
+brand_header(f"{tr('officer_title', lang)} · {officer}{gn_title}")
 
 
 def nbri_strip() -> None:
@@ -109,11 +110,11 @@ def nbri_strip() -> None:
                      f"🔴 {counts[3]} · 🟠 {counts[2]} · 🟡 {counts[1]} · {tr('valid_until', lang)} "
                      f"{nice_time(b.get('valid_to'))}")
     elif b.get("available"):
-        left.info(f"🏛️ {tr('bulletin_expired', lang)} ({b.get('message_id', '')})")
+        left.info(f"{tr('bulletin_expired', lang)} ({b.get('message_id', '')})")
     else:
-        left.info(f"🏛️ {tr('bulletin_none', lang)}")
+        left.info(f"{tr('bulletin_none', lang)}")
     with right.popover("📄 PDF", width="stretch"):
-        if st.button(f"🔄 {tr('read_auto', lang)}", key="nbri_auto", width="stretch"):
+        if st.button(f"{tr('read_auto', lang)}", key="nbri_auto", width="stretch"):
             with st.spinner(tr("checking", lang)):
                 try:
                     if read_latest_automatically():
@@ -123,7 +124,7 @@ def nbri_strip() -> None:
                     st.error(f"{tr('bulletin_failed', lang)} ({e})")
         pdf = st.file_uploader(tr("upload_bulletin", lang), type=["pdf"], key="nbri_pdf")
         link = st.text_input(tr("bulletin_link", lang), key="nbri_link")
-        if st.button(f"🤖 {tr('read_bulletin', lang)}", key="nbri_read", type="primary"):
+        if st.button(f"{tr('read_bulletin', lang)}", key="nbri_read", type="primary"):
             data = pdf.getvalue() if pdf else (fetch_pdf(link.strip()) if link.strip() else None)
             if not data:
                 st.error(tr("bulletin_failed", lang))
@@ -142,11 +143,11 @@ nbri_strip()
 
 needs_action = len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns)
 c = st.columns(5)
-c[0].metric(f"📌 {tr('needs_action', lang)}", needs_action)
-c[1].metric(f"🔴 {tr('count_red', lang)}", sum(r.get("level") == "red" for r in active))
-c[2].metric(f"🟠 {tr('count_amber', lang)}", sum(r.get("level") == "amber" for r in active))
-c[3].metric(f"🟡 {tr('count_yellow', lang)}", sum(r.get("level") == "yellow" for r in active))
-c[4].metric(f"🚧 {tr('road_queue', lang)}", len(road_todo) + len(road_open))
+c[0].metric(f"{tr('needs_action', lang)}", needs_action)
+c[1].metric(f"{tr('count_red', lang)}", sum(r.get("level") == "red" for r in active))
+c[2].metric(f"{tr('count_amber', lang)}", sum(r.get("level") == "amber" for r in active))
+c[3].metric(f"{tr('count_yellow', lang)}", sum(r.get("level") == "yellow" for r in active))
+c[4].metric(f"{tr('road_queue', lang)}", len(road_todo) + len(road_open))
 
 
 # ---------- to do now + assistant ----------
@@ -166,7 +167,7 @@ def todo_row(colour: str, title: str, sub: str):
 chat_fab("officer", {"officer_name": officer, "officer_gn": officer_gn}, lang)
 left = st.container()
 with left:
-    st.markdown(f"### 📌 {tr('todo_now', lang)}")
+    st.markdown(f"### {tr('todo_now', lang)}")
     if not (open_alerts or road_todo or overdue or visits or returns or ss.get("rain_watch")):
         st.success(tr("nothing_todo", lang))
 
@@ -176,22 +177,22 @@ with left:
         rain = (rep.get("rain") or {}).get("rain_24h", 0)
         people = residents_in(a.get("gn_division", ""))
         reason = (a.get("reasons") or [""])[0]
-        btns = todo_row("#D32F2F", f"{tr('level_red', lang)} · {a.get('place', '')}",
+        btns = todo_row("#D32F2F", f"{tr('level_red', lang)} · {place_of(rep or a, lang)}",
                         f"{reason} · {rain:.0f} mm · {len(people)} {tr('households', lang)} · "
                         f"{nice_time(a.get('created_at'))}")
         b1, b2 = btns.columns(2)
-        with b1.popover(f"✅ {tr('confirm_alert', lang)}", width="stretch"):
+        with b1.popover(f"{tr('confirm_alert', lang)}", width="stretch"):
             options = safe_places(a.get("gn_division", "")) + ["__other__"]
             pick = st.selectbox(tr("safe_place", lang), options, key=f"safe_{aid}",
                                 format_func=lambda o: tr("other_place", lang) if o == "__other__" else o)
             safe = st.text_input(tr("other_place", lang), key=f"safe_other_{aid}") if pick == "__other__" else pick
-            if st.button(f"✅ {tr('confirm_alert', lang)}", key=f"confirm_{aid}", type="primary", width="stretch"):
+            if st.button(f"{tr('confirm_alert', lang)}", key=f"confirm_{aid}", type="primary", width="stretch"):
                 sent = confirm_alert(aid, officer, safe_place=safe or "") or []
                 ss["sent_messages"][aid] = {"place": a.get("place", ""), "messages": sent}
                 st.rerun()
-        with b2.popover(f"✖ {tr('dismiss_alert', lang)}", width="stretch"):
+        with b2.popover(f"{tr('dismiss_alert', lang)}", width="stretch"):
             why = st.text_input(tr("dismiss_reason", lang), key=f"why_{aid}")
-            if st.button(f"✖ {tr('dismiss_alert', lang)}", key=f"dismiss_{aid}", width="stretch"):
+            if st.button(f"{tr('dismiss_alert', lang)}", key=f"dismiss_{aid}", width="stretch"):
                 if why.strip():
                     dismiss_alert(aid, officer, why.strip())
                     st.rerun()
@@ -200,51 +201,53 @@ with left:
 
     for h in road_todo:
         hid = h["id"]
-        kind = (h.get("hazard_type") or "").replace("_", " ").capitalize()
-        btns = todo_row("#5A0E24", f"🚧 {kind} · {h.get('road') or h.get('gn', '')}",
+        kind = tr(f"ht_{h.get('hazard_type') or 'other'}", lang)
+        btns = todo_row("#163A2A", f"🚧 {kind} · {translate_text(h.get('road'), lang)['text'] or place_of(h, lang)}",
                         f"{tr('blk_' + str(h.get('blockage')), lang)} · {tr('hz_reported', lang)} · "
                         f"{nice_time(h.get('created_at'))}")
         b1, b2 = btns.columns(2)
-        with b1.popover(f"✅ {tr('verify_hazard', lang)}", width="stretch"):
+        with b1.popover(f"{tr('verify_hazard', lang)}", width="stretch"):
             photo = read_photo(h.get("photo_path"))
             if photo:
                 st.image(photo)
+            if h.get("note"):
+                st.markdown(f"💬 {translate_text(h['note'], lang)['text']}")
             if (h.get("ai") or {}).get("evidence"):
-                st.caption(f"🤖 {h['ai']['evidence']}")
+                st.caption(f"🤖 {translate_text(h['ai']['evidence'], lang)['text']}")
             st.markdown(f"[🗺️ {tr('open_maps', lang)}]({hz.maps_link(h)})")
             kinds = ["completely_blocked", "one_lane_blocked", "passable_with_caution"]
             blk = st.selectbox("🚧", kinds, index=kinds.index(h["blockage"]) if h.get("blockage") in kinds else 0,
                                format_func=lambda b: tr("blk_" + b, lang), key=f"blk_{hid}")
-            if st.button(f"✅ {tr('verify_hazard', lang)}", key=f"ver_{hid}", type="primary", width="stretch"):
+            if st.button(f"{tr('verify_hazard', lang)}", key=f"ver_{hid}", type="primary", width="stretch"):
                 hz.verify_hazard(hid, officer, blk)
                 st.rerun()
-        with b2.popover(f"✖ {tr('dismiss_alert', lang)}", width="stretch"):
+        with b2.popover(f"{tr('dismiss_alert', lang)}", width="stretch"):
             why = st.text_input(tr("dismiss_reason", lang), key=f"hzwhy_{hid}")
-            if st.button(f"✖ {tr('dismiss_alert', lang)}", key=f"hzdis_{hid}", width="stretch"):
+            if st.button(f"{tr('dismiss_alert', lang)}", key=f"hzdis_{hid}", width="stretch"):
                 if why.strip():
                     hz.dismiss_hazard(hid, officer, why.strip())
                     st.rerun()
 
     for v in visits:
-        btns = todo_row("#D32F2F", f"🚶 {tr('visit_needed', lang)} · {v['place']}",
+        btns = todo_row("#D32F2F", f"{tr('visit_needed', lang)} · {place_of(by_id.get(v['report_id'], v), lang)}",
                         f"{v.get('gn') or ''} · {nice_time(v.get('taken_at'))}")
-        if btns.button(f"✅ {tr('mark_visited', lang)}", key=f"visit_{v['report_id']}", width="stretch"):
+        if btns.button(f"{tr('mark_visited', lang)}", key=f"visit_{v['report_id']}", width="stretch"):
             update_report(v["report_id"], status="visited")
             st.rerun()
 
     for r in returns:
-        btns = todo_row("#2E7D32", f"🏠 {tr('waiting_return', lang)} · {r.get('place', '')}",
+        btns = todo_row("#2E7D32", f"{tr('waiting_return', lang)} · {place_of(r, lang)}",
                         f"{tr('rs_' + r.get('status', 'new'), lang)} · {nice_time(r.get('taken_at'))}")
         allow_return_box(r, btns)
 
     for o in overdue:
         level = o.get("last_level", "")
         btns = todo_row("#E68A00" if level == "amber" else "#D32F2F",
-                        f"⏰ {o.get('place', o.get('spot_id', ''))}",
+                        f"⏰ {place_of(latest_of(o.get('spot_id')) or o, lang)}",
                         f"{tr('level_' + str(level), lang)} · {tr('overdue_by', lang)} "
                         f"{o.get('hours_overdue', 0):.0f} {tr('hours_short', lang)}")
         key = f"remind_{o.get('spot_id')}"
-        if btns.button(f"📩 {tr('remind_resident', lang)}", key=key, width="stretch",
+        if btns.button(f"{tr('remind_resident', lang)}", key=key, width="stretch",
                        disabled=key in ss["reminded"]):
             ss["reminded"].add(key)
             st.toast(tr("reminder_sent", lang), icon="📩")
@@ -253,7 +256,7 @@ with left:
         todo_row("#1565C0", f"🌧️ {p['place']}", f"{tr('forecast_24h', lang)}: {p['forecast_24h']:.0f} mm")
 
     if ss["sent_messages"]:
-        with st.expander(f"📨 {tr('messages_sent', lang)} ({len(ss['sent_messages'])})"):
+        with st.expander(f"{tr('messages_sent', lang)} ({len(ss['sent_messages'])})"):
             for block in ss["sent_messages"].values():
                 st.markdown(f"**{block['place']}**")
                 for m in block["messages"]:
@@ -264,10 +267,10 @@ st.write("")
 # ---------- tabs ----------
 
 tab_reports, tab_roads, tab_rain, tab_map = st.tabs([
-    f"📋 {tr('all_reports', lang)} ({len(active)})",
-    f"🚧 {tr('road_queue', lang)} ({len(hazards)})",
-    f"🌧️ {tr('rain_watch', lang)}",
-    f"🗺️ {tr('map_title', lang)}",
+    f"{tr('all_reports', lang)} ({len(active)})",
+    f"{tr('road_queue', lang)} ({len(hazards)})",
+    f"{tr('rain_watch', lang)}",
+    f"{tr('map_title', lang)}",
 ])
 
 
@@ -317,11 +320,11 @@ def report_details(r: dict) -> None:
         if crack.get("change"):
             st.caption(f"📐 {crack['change'].replace('_', ' ')} · {crack.get('evidence', '')}")
         if r.get("reporter_home_gn") and r.get("reporter_home_gn") != r.get("gn"):
-            st.caption(f"🧭 {tr('reported_by_visitor', lang)}: {r['reporter_home_gn']}")
+            st.caption(f"{tr('reported_by_visitor', lang)}: {r['reporter_home_gn']}")
     with b:
         rain = r.get("rain") or {}
         rain_bar(rain.get("rain_24h", 0), lang)
-        st.caption(f"72 h: {rain.get('rain_72h', 0):.0f} mm · {rain.get('source', '')}")
+        st.caption(f"72 h: {rain.get('rain_72h', 0):.0f} mm · {rain_source(rain.get('source'), lang)}")
 
 
 with tab_reports:
@@ -343,9 +346,10 @@ with tab_reports:
         rid = r.get("id")
         with st.container(border=True):
             head, status_col, open_col = st.columns([5, 2, 2], vertical_alignment="center")
-            gn_line = " · ".join(x for x in [r.get("gn"), r.get("ds")] if x)
+            from core.localize import district_name
+            gn_line = district_name(r.get("district", ""), lang, r)
             head.markdown(
-                f"<div style='font-weight:700'>{level_dot(r.get('level', ''))} {html.escape(r.get('place', ''))}</div>"
+                f"<div style='font-weight:700'>{level_dot(r.get('level', ''))} {html.escape(place_of(r, lang))}</div>"
                 f"<div style='color:#6B6257;font-size:.85rem'>{tr('level_' + str(r.get('level')), lang)} · "
                 f"{nice_time(r.get('taken_at'))} · {html.escape(gn_line)} · "
                 f"{(r.get('rain') or {}).get('rain_24h', 0):.0f} mm</div>", unsafe_allow_html=True)
@@ -362,25 +366,25 @@ with tab_roads:
         st.success(tr("no_hazards", lang))
     for h in sorted(hazards, key=lambda h: h.get("updated_at", ""), reverse=True):
         hid = h["id"]
-        kind = (h.get("hazard_type") or "").replace("_", " ").capitalize()
+        kind = tr(f"ht_{h.get('hazard_type') or 'other'}", lang)
         with st.container(border=True):
             text, act = st.columns([3, 2], vertical_alignment="center")
-            text.markdown(f"**🚧 {kind}** · {h.get('road') or ''} · {tr('blk_' + str(h.get('blockage')), lang)}  \n"
-                          f"{tr('hz_' + h['status'], lang)} · {h.get('gn', '')} · {nice_time(h.get('updated_at'))} · "
+            text.markdown(f"**{kind}** · {translate_text(h.get('road'), lang)['text']} · {tr('blk_' + str(h.get('blockage')), lang)}  \n"
+                          f"{tr('hz_' + h['status'], lang)} · {place_of(h, lang)} · {nice_time(h.get('updated_at'))} · "
                           f"[🗺️ {tr('open_maps', lang)}]({hz.maps_link(h)})")
             if h["status"] == "verified":
-                if act.button(f"🛠️ {tr('start_clearing', lang)}", key=f"clr_{hid}", width="stretch"):
+                if act.button(f"{tr('start_clearing', lang)}", key=f"clr_{hid}", width="stretch"):
                     hz.start_clearing(hid, officer)
                     st.rerun()
             if h["status"] in ("verified", "clearing"):
-                with act.popover(f"✅ {tr('mark_cleared', lang)}", width="stretch"):
+                with act.popover(f"{tr('mark_cleared', lang)}", width="stretch"):
                     note = st.text_input(tr("clear_note", lang), key=f"clrnote_{hid}")
-                    if st.button(f"✅ {tr('mark_cleared', lang)}", key=f"done_{hid}", type="primary"):
+                    if st.button(f"{tr('mark_cleared', lang)}", key=f"done_{hid}", type="primary"):
                         hz.mark_cleared(hid, officer, note.strip())
                         st.rerun()
 
 with tab_rain:
-    if st.button(f"🌧️ {tr('check_forecast', lang)}", key="rain_watch_btn"):
+    if st.button(f"{tr('check_forecast', lang)}", key="rain_watch_btn"):
         from core.rainfall import rain_watch
         latest = {}
         for r in sorted(active, key=lambda r: r.get("taken_at", "")):

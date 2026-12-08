@@ -192,6 +192,8 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
         "reasons": decision["reasons"],
         "status": "new",
         "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
+        "names_local": {k: gn.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")
+                        if gn.get(k)},
         "gn_source": gn.get("source"),
         "nbro": nbro,
         "reported_by": (user or {}).get("id"),

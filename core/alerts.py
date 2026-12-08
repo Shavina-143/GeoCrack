@@ -128,13 +128,15 @@ def confirm_alert(alert_id: str, officer_name: str, safe_place: str = "") -> lis
         if a["id"] == alert_id:
             if a["status"] != "awaiting_gn":
                 return a["notifications"]
+            from core.localize import place_of, translate_text
+            rep = _report_of(a) or a
             a["notifications"] = [
                 {
                     "resident": r["label"],
                     "language": r["language"],
                     "channel": "SMS (simulated in prototype)",
-                    "message": area_alert_message(r["language"], a["place"])
-                               + (f" ({safe_place})" if safe_place else ""),
+                    "message": area_alert_message(r["language"], place_of(rep, r["language"]))
+                               + (f" ({translate_text(safe_place, r['language'])['text']})" if safe_place else ""),
                 }
                 for r in residents_in(a["gn_division"])
             ]
@@ -160,6 +162,16 @@ def dismiss_alert(alert_id: str, officer_name: str, reason: str) -> dict:
             return a
     raise KeyError(f"No alert with id {alert_id}")
 
+def _report_of(alert: dict) -> dict | None:
+    try:
+        from core.storage import load_reports
+        ids = set(alert.get("report_ids") or [alert.get("report_id")])
+        rs = [r for r in load_reports() if r.get("id") in ids]
+        return max(rs, key=lambda r: r.get("taken_at", "")) if rs else None
+    except Exception:
+        return None
+
+
 def allow_return(report: dict, officer_name: str, note: str) -> list[dict]:
     """GN allows residents to return to a Level 3 place (an official decision, written as a note).
 
@@ -173,11 +185,13 @@ def allow_return(report: dict, officer_name: str, note: str) -> list[dict]:
     update_report(report["id"], return_allowed=decision)
     sent = []
     alerts = _load()
+    from core.localize import place_of, translate_text
     for a in alerts:
         if a["id"] == report.get("gn_alert_id") and a.get("status") == "confirmed":
             sent = [{"resident": r["label"], "language": r["language"],
                      "channel": "SMS (simulated in prototype)",
-                     "message": f"{return_message(r['language'], a['place'])} GN: \"{note}\""}
+                     "message": f"{return_message(r['language'], place_of(report, r['language']))} "
+                                f"GN: \"{translate_text(note, r['language'])['text']}\""}
                     for r in residents_in(a["gn_division"])]
             a["return_allowed"] = decision
             a["return_notifications"] = sent

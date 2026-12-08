@@ -233,3 +233,8 @@ data/
 eval/photos/
 # Big downloads (GN boundary zip is 127 MB)
 *.zip
+
+# Firebase: service-account key and local cache (never commit the key)
+firebase-key.json
+*firebase-adminsdk*.json
+.firebase/

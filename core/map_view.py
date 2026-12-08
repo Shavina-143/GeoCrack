@@ -138,6 +138,6 @@ def severity_map(lang: str, reports: list[dict], hazards: list[dict], show_repor
         f"<span><b style='color:#1565C0'>●</b> {tr('map_rain', lang)}</span>"
         f"<span><b style='color:#C62828'>●</b><b style='color:#E08E0B'>●</b><b style='color:#D4B000'>●</b>"
         f"<b style='color:#2E7D4F'>●</b> {tr('map_reports', lang)}</span>"
-        f"<span><b style='color:#5A0E24'>●</b> {tr('road_alerts', lang)}</span></div>"
+        f"<span><b style='color:#163A2A'>●</b> {tr('road_alerts', lang)}</span></div>"
         "<div style='font-size:.75rem;color:#8a7f72;margin-top:.3rem'>Boundaries: Survey Department of Sri Lanka "
         "(COD-AB). Rain: Open-Meteo (CC BY 4.0).</div>", unsafe_allow_html=True)

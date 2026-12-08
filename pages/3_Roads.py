@@ -14,7 +14,7 @@ from core.ui_extra import hazard_card
 ss = st.session_state
 lang = ss["lang"]
 
-brand_header(f"🚧 {tr('road_alerts', lang)}")
+brand_header(f"{tr('road_alerts', lang)}")
 
 loc = ss.get("loc")
 items = hazards_near(loc[0], loc[1], km=50) if loc else public_hazards()

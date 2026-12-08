@@ -207,7 +207,7 @@ LEVEL_ORDER = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
 STATUSES = ["new", "visited", "closed"]
 
 # Sri Lankan palette: deep maroon, temple gold, saffron, flag green, ola-leaf cream
-MAROON, GOLD, SAFFRON, GREEN, CREAM = "#7A1230", "#E8A317", "#E36414", "#00534E", "#FBF3E2"
+MAROON, GOLD, SAFFRON, GREEN, CREAM = "#1D4B36", "#E0A11B", "#E36414", "#1D4B36", "#F3F6F4"
 
 
 def logo(size: int = 44) -> str:
@@ -217,12 +217,12 @@ def logo(size: int = 44) -> str:
 # Hill country under a rising sun, with a crack running down the slope.
 LOGO_SVG = (
     "<svg width='44' height='44' viewBox='0 0 44 44' xmlns='http://www.w3.org/2000/svg' "
-    "style='border-radius:24%;flex-shrink:0'>"
-    "<rect width='44' height='44' rx='12' fill='#7A1230'/>"
-    "<rect x='2' y='2' width='40' height='40' rx='10' fill='none' stroke='#E8A317' stroke-width='1.5'/>"
-    "<circle cx='29' cy='15' r='5' fill='#E8A317'/>"
-    "<path d='M5 35 L16 16 L22 25 L27 19 L39 35 Z' fill='#FBF3E2'/>"
-    "<path d='M5 35 L13 27 L19 31 L27 25 L39 35 Z' fill='#00534E'/>"
+    "style='flex-shrink:0'>"
+    "<rect width='44' height='44' rx='10' fill='#1D4B36'/>"
+    ""
+    "<circle cx='29' cy='15' r='5' fill='#E0A11B'/>"
+    "<path d='M5 35 L16 16 L22 25 L27 19 L39 35 Z' fill='#F3F6F4'/>"
+    "<path d='M5 35 L13 27 L19 31 L27 25 L39 35 Z' fill='#7FB08F'/>"
     "<path d='M16 16 L18 21 L15 24 L18 28' stroke='#E36414' stroke-width='2' fill='none' "
     "stroke-linecap='round' stroke-linejoin='round'/></svg>"
 )
@@ -244,39 +244,39 @@ html, body, [class*="st-"], .stMarkdown, button, input, textarea {
 }
 #MainMenu, footer, [data-testid="stToolbarActions"], [data-testid="stDecoration"] {display: none;}
 .block-container {padding-top: 3.2rem; max-width: 1100px;}
-.stApp {background: #FBF3E2;}
-h1, h2, h3, h4 {color: #5A0E24;}
+.stApp {background: #F3F6F4;}
+h1, h2, h3, h4 {color: #163A2A;}
 
 /* sidebar: maroon with a gold edge */
-section[data-testid="stSidebar"] {background: linear-gradient(180deg, #7A1230 0%, #5A0E24 100%);
-                                  border-right: 4px solid #E8A317;}
+section[data-testid="stSidebar"] {background: linear-gradient(180deg, #1D4B36 0%, #163A2A 100%);
+                                  border-right: 4px solid #E0A11B;}
 section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
 section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
-section[data-testid="stSidebar"] label p {color: #FBF3E2;}
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color: #F3D9A4;}
-section[data-testid="stSidebar"] button p {color: #5A0E24 !important; font-weight:600;}
+section[data-testid="stSidebar"] label p {color: #F3F6F4;}
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {color: #C9DDD0;}
+section[data-testid="stSidebar"] button p {color: #163A2A !important; font-weight:600;}
 
 /* header band */
-.bs-band {background: linear-gradient(90deg, #7A1230 0%, #9B1B3F 55%, #7A1230 100%);
+.bs-band {background: linear-gradient(90deg, #1D4B36 0%, #9B1B3F 55%, #1D4B36 100%);
           border-radius: 18px 18px 0 0; padding: .9rem 1.3rem; display:flex; align-items:center; gap:.9rem;}
 .bs-band .name {font-family:'Noto Serif','Noto Serif Sinhala','Noto Serif Tamil',serif; font-size:1.7rem;
-                font-weight:700; color:#FBF3E2; line-height:1.1;}
-.bs-band .tag {color:#F3D9A4; font-size:.95rem;}
+                font-weight:700; color:#F3F6F4; line-height:1.1;}
+.bs-band .tag {color:#C9DDD0; font-size:.95rem;}
 .bs-petals {height:14px; background: url("PETALS") repeat-x; background-size:28px 14px; margin-bottom:1.1rem;}
 .bs-petals.round {border-radius: 0 0 6px 6px;}
 
 /* welcome screens */
 .bs-center {text-align:center; margin: 2.2rem 0 .6rem;}
-.bs-center .name {font-family:'Noto Serif',serif; font-size:2.7rem; font-weight:700; color:#7A1230; margin-top:.4rem;}
+.bs-center .name {font-family:'Noto Serif',serif; font-size:2.7rem; font-weight:700; color:#1D4B36; margin-top:.4rem;}
 .bs-center .greet {font-family:'Noto Serif Sinhala','Noto Serif Tamil','Noto Serif',serif; font-size:1.6rem;
-                   color:#00534E; font-weight:700; margin-top:.2rem;}
+                   color:#1D4B36; font-weight:700; margin-top:.2rem;}
 .bs-center .tag {color:#6B5A48; font-size:1.05rem; margin-top:.4rem;}
 .bs-center-petals {height:14px; width:280px; margin:0 auto 1.6rem; background:url("PETALS") repeat-x; background-size:28px 14px;}
 
 /* cards and steps */
 div[data-testid="stElementContainer"]:has(iframe[title*="streamlit_js_eval"]) {height:0; overflow:hidden; margin:0;}
-.bs-step {display:flex; align-items:center; gap:.6rem; font-weight:700; color:#5A0E24; font-size:1.05rem; margin:.9rem 0 .3rem;}
-.bs-step .num {background:#E8A317; color:#5A0E24; width:1.8rem; height:1.8rem; border-radius:50%;
+.bs-step {display:flex; align-items:center; gap:.6rem; font-weight:700; color:#163A2A; font-size:1.05rem; margin:.9rem 0 .3rem;}
+.bs-step .num {background:#E0A11B; color:#163A2A; width:1.8rem; height:1.8rem; border-radius:50%;
                display:inline-flex; align-items:center; justify-content:center; font-size:.95rem;}
 
 /* result */
@@ -291,14 +291,14 @@ div[data-testid="stElementContainer"]:has(iframe[title*="streamlit_js_eval"]) {h
           font-weight:600; margin-right:.3rem;}
 
 /* big choice buttons (language + role screens) */
-.st-key-bigchoice button {min-height:5.2rem; border-radius:18px; border:2px solid #E8A317;
-                          background:#FFFFFF; box-shadow:0 2px 0 #E8A317;}
-.st-key-bigchoice button:hover {background:#7A1230; border-color:#7A1230;}
-.st-key-bigchoice button:hover p {color:#FBF3E2;}
-.st-key-bigchoice button p {font-size:1.6rem; font-weight:700; color:#5A0E24;}
-.st-key-rolechoice button {min-height:7rem; border-radius:18px; border:2px solid #E8A317; background:#FFFFFF;
-                           box-shadow:0 2px 0 #E8A317;}
-.st-key-rolechoice button:hover {border-color:#7A1230; background:#FFF8EA;}
+.st-key-bigchoice button {min-height:5.2rem; border-radius:18px; border:2px solid #E0A11B;
+                          background:#FFFFFF; box-shadow:0 2px 0 #E0A11B;}
+.st-key-bigchoice button:hover {background:#1D4B36; border-color:#1D4B36;}
+.st-key-bigchoice button:hover p {color:#F3F6F4;}
+.st-key-bigchoice button p {font-size:1.6rem; font-weight:700; color:#163A2A;}
+.st-key-rolechoice button {min-height:7rem; border-radius:18px; border:2px solid #E0A11B; background:#FFFFFF;
+                           box-shadow:0 2px 0 #E0A11B;}
+.st-key-rolechoice button:hover {border-color:#1D4B36; background:#FFF8EA;}
 .st-key-rolechoice button p {font-size:1.25rem; line-height:1.5; color:#2B2620;}
 .st-key-rolechoice button * {white-space:normal !important; overflow:visible !important;
                              text-overflow:clip !important;}
@@ -307,15 +307,83 @@ div[data-testid="stElementContainer"]:has(iframe[title*="streamlit_js_eval"]) {h
 [class*="st-key-alertbox"] {border:2px solid #D32F2F; background:#FDECEA; border-radius:16px; padding:1rem 1.2rem;}
 
 /* metrics, buttons, tabs */
-[data-testid="stMetric"] {background:#FFFFFF; border:1px solid #EAD9B5; border-top:4px solid #E8A317;
+[data-testid="stMetric"] {background:#FFFFFF; border:1px solid #EAD9B5; border-top:4px solid #E0A11B;
                           border-radius:14px; padding:.7rem 1rem;}
-[data-testid="stMetricValue"] {font-weight:700; color:#5A0E24;}
+[data-testid="stMetricValue"] {font-weight:700; color:#163A2A;}
 .stButton > button[kind="primary"], .stFormSubmitButton > button {border-radius:12px; font-weight:700;
-    min-height:3rem; background:#00534E; border-color:#00534E; color:#FFFFFF;}
-.stButton > button[kind="primary"]:hover, .stFormSubmitButton > button:hover {background:#E8A317;
-    border-color:#E8A317; color:#5A0E24;}
-.stTabs [aria-selected="true"] {color:#7A1230 !important;}
+    min-height:3rem; background:#1D4B36; border-color:#1D4B36; color:#FFFFFF;}
+.stButton > button[kind="primary"]:hover, .stFormSubmitButton > button:hover {background:#E0A11B;
+    border-color:#E0A11B; color:#163A2A;}
+.stTabs [aria-selected="true"] {color:#1D4B36 !important;}
 [data-testid="stVerticalBlockBorderWrapper"] {background:#FFFFFF; border-color:#EAD9B5 !important;}
+/* ===== modern look (Tue 8 Dec): tea-country greens, contour-line hero, mixed radii ===== */
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&display=swap');
+:root {--tea:#1D4B36; --tea-dark:#0F2A1E; --mist:#F3F6F4; --ink:#1B2620; --muted:#5B6B63;
+       --saffron:#E0A11B; --laterite:#9E3B22; --line:#D7E0DA; --r-sm:8px; --r-md:12px;}
+.stApp {background: var(--mist); color: var(--ink);}
+h1, h2, h3, h4 {font-family: 'Sora', 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif !important;
+                color: var(--tea-dark); font-weight: 700; letter-spacing: -.01em;}
+[data-testid="stHeaderActionElements"] {display: none;}
+section[data-testid="stSidebar"] {background: var(--tea-dark); border-right: none;}
+section[data-testid="stSidebar"] button {border-radius: var(--r-sm); background: transparent; border: 1px solid #3F7A5A; color: #F3F6F4;}
+section[data-testid="stSidebar"] button p, section[data-testid="stSidebar"] button div {color: #F3F6F4 !important;}
+section[data-testid="stSidebar"] button:hover {background: #1D4B36; border-color: #8DB89E;}
+.bs-petals, .bs-center-petals {display: none;}
+
+/* hero: landscape with contour lines, title card overlapping its lower edge */
+.bs-hero {position: relative; margin: 0 0 4.2rem; border-radius: 0 0 var(--r-md) var(--r-md); overflow: visible;}
+.bs-hero svg.land {display: block; width: 100%; height: 190px; border-radius: var(--r-md);}
+.bs-hero .card {position: absolute; left: 1.6rem; bottom: -2.8rem; background: #fff; border-radius: var(--r-md);
+                padding: 1rem 1.4rem; display: flex; gap: .9rem; align-items: center; max-width: 560px;
+                box-shadow: 0 10px 30px rgba(15,42,30,.12); border-left: 5px solid var(--saffron);}
+.bs-hero .card .name {font-family: 'Sora', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--tea-dark);
+                      line-height: 1.1;}
+.bs-hero .card .tag {color: var(--muted); font-size: .95rem; margin-top: .15rem;}
+.bs-hero.big svg.land {height: 300px;}
+.bs-hero.big .card {left: 50%; transform: translateX(-50%); bottom: -3.4rem; flex-direction: column; text-align: center;
+                    max-width: 640px; width: calc(100% - 2rem); border-left: none; border-top: 5px solid var(--saffron);}
+.bs-hero.big .card .name {font-size: 2.1rem;}
+.bs-hero.big .card .greet {font-family: 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif; color: var(--tea);
+                           font-weight: 700; font-size: 1.15rem;}
+.bs-band, .bs-center {display: none;}
+
+/* steps: a short saffron rule, not a badge */
+.bs-step {display: flex; align-items: center; gap: .6rem; font-family: 'Sora', 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif;
+          font-weight: 700; color: var(--tea-dark); font-size: 1.1rem; margin: 1.6rem 0 .5rem; border: none;}
+.bs-step .num {background: none; color: var(--saffron); width: auto; height: auto; font-size: 1.1rem; border-radius: 0;}
+
+/* result */
+.bs-level {border-radius: var(--r-md); padding: 1.3rem 1.5rem; box-shadow: none;}
+.bs-message {border-radius: 0 var(--r-md) var(--r-md) 0; border: 1px solid var(--line); border-left: 6px solid;
+             background: #fff; font-size: 1.2rem; box-shadow: none;}
+
+/* choices */
+.st-key-bigchoice button {border-radius: var(--r-md); border: 1px solid var(--line); background: #fff; box-shadow: none;
+                          min-height: 4.6rem;}
+.st-key-bigchoice button:hover {background: var(--tea); border-color: var(--tea);}
+.st-key-bigchoice button:hover p {color: #fff;}
+.st-key-bigchoice button p {color: var(--tea-dark); font-size: 1.5rem;}
+.st-key-rolechoice button {border-radius: var(--r-md); border: 1px solid var(--line); background: #fff; box-shadow: none;}
+.st-key-rolechoice button:hover {border-color: var(--tea); background: #EEF4F0;}
+
+/* metrics: a number with a coloured base line */
+[data-testid="stMetric"] {background: #fff; border: 1px solid var(--line); border-top: none;
+                          border-bottom: 3px solid var(--tea); border-radius: var(--r-md) var(--r-md) 0 0; padding: .8rem 1rem;}
+[data-testid="stMetricValue"] {font-family: 'Sora', sans-serif; color: var(--tea-dark); font-weight: 800;}
+
+/* buttons, inputs, containers */
+.stButton > button, .stFormSubmitButton > button, [data-testid="stPopover"] button {border-radius: var(--r-sm);}
+.stButton > button[kind="primary"], .stFormSubmitButton > button {background: var(--tea); border-color: var(--tea);
+    color: #fff; font-weight: 700; min-height: 2.9rem;}
+.stButton > button[kind="primary"]:hover, .stFormSubmitButton > button:hover {background: var(--tea-dark);
+    border-color: var(--tea-dark); color: #fff;}
+input, textarea, [data-baseweb="select"] > div, [data-baseweb="input"] {border-radius: var(--r-sm) !important;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: var(--r-md) !important; border-color: var(--line) !important;
+                                               background: #fff;}
+[data-testid="stAlert"] {border-radius: var(--r-sm);}
+[data-testid="stPills"] button {border-radius: 999px;}
+.stTabs [data-baseweb="tab-highlight"] {background: var(--saffron);}
+.stTabs [aria-selected="true"] {color: var(--tea-dark) !important; font-weight: 700;}
 </style>
 """.replace("PETALS", _PETALS)
 
@@ -351,16 +419,42 @@ def tr(key: str, lang: str | None = None) -> str:
     return tr_or(key, lang, key)
 
 
+_LAND = None
+
+
+def _landscape(height: int = 190) -> str:
+    """Hill-country picture drawn in SVG: layered ridges, tea-terrace contour lines, a rain band.
+    No photo files, so it loads offline and on slow mobile data."""
+    global _LAND
+    if _LAND is None:
+        ridges = [("#C9DDD0", "M0 120 C120 70 210 95 320 60 C430 25 520 80 640 55 C760 30 860 70 1000 40 L1000 200 L0 200 Z"),
+                  ("#8DB89E", "M0 150 C140 110 230 135 360 100 C470 70 560 120 700 95 C820 75 900 110 1000 85 L1000 200 L0 200 Z"),
+                  ("#3F7A5A", "M0 175 C150 140 260 165 400 135 C520 110 640 150 760 130 C860 115 930 140 1000 125 L1000 200 L0 200 Z"),
+                  ("#1D4B36", "M0 200 L0 185 C160 165 300 190 460 170 C600 152 760 182 1000 160 L1000 200 Z")]
+        paths = "".join(f"<path d='{d}' fill='{c}'/>" for c, d in ridges)
+        lines = "".join(
+            f"<path d='M{x0} {y} C{x0+90} {y-14} {x0+170} {y+6} {x0+260} {y-8}' fill='none' stroke='#E9F2EC' "
+            f"stroke-opacity='.55' stroke-width='1.4'/>"
+            for x0, y in [(400, 110), (410, 118), (420, 126), (680, 104), (690, 112), (120, 142)])
+        rain = "".join(f"<line x1='{x}' y1='{8 + (x % 17)}' x2='{x - 10}' y2='{40 + (x % 23)}' stroke='#5E7C8E' "
+                       f"stroke-opacity='.35' stroke-width='1.3'/>" for x in range(560, 1000, 22))
+        _LAND = (f"<svg class='land' viewBox='0 0 1000 200' preserveAspectRatio='xMidYMax slice' "
+                 f"xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Hill country'>"
+                 f"<defs><linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#DCE7EE'/>"
+                 f"<stop offset='1' stop-color='#EEF4F0'/></linearGradient></defs>"
+                 f"<rect width='1000' height='200' fill='url(#sky)'/>{rain}{paths}{lines}</svg>")
+    return _LAND
+
+
 def brand_header(subtitle: str | None = None, centered: bool = False, greeting: str | None = None) -> None:
+    tag = f"<div class='tag'>{html.escape(subtitle)}</div>" if subtitle else ""
     if centered:
         greet = f"<div class='greet'>{html.escape(greeting)}</div>" if greeting else ""
-        tag = f"<div class='tag'>{html.escape(subtitle)}</div>" if subtitle else ""
-        st.markdown(f"<div class='bs-center'>{logo(84)}<div class='name'>BimSanna</div>{greet}{tag}</div>"
-                    f"<div class='bs-center-petals'></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='bs-hero big'>{_landscape()}<div class='card'>{logo(64)}"
+                    f"<div><div class='name'>BimSanna</div>{greet}{tag}</div></div></div>", unsafe_allow_html=True)
         return
-    tag = f"<div class='tag'>{html.escape(subtitle)}</div>" if subtitle else ""
-    st.markdown(f"<div class='bs-band'>{logo(48)}<div><div class='name'>BimSanna</div>{tag}</div></div>"
-                f"<div class='bs-petals round'></div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='bs-hero'>{_landscape()}<div class='card'>{logo(46)}"
+                f"<div><div class='name'>BimSanna</div>{tag}</div></div></div>", unsafe_allow_html=True)
 
 
 # ---------- language screen ----------
@@ -393,13 +487,13 @@ def role_screen() -> None:
     if st.session_state.get("_officer_form"):
         from core.ui_extra import ALL, gn_picker
         with mid.container(border=True):
-            st.markdown(f"### 🛡️ {tr('role_officer', lang)}")
+            st.markdown(f"### {tr('role_officer', lang)}")
             name = st.text_input(tr("officer_name", lang), key="of_name")
             all_div = st.toggle(tr("all_divisions", lang), value=True, key="of_all")
             gn = ALL if all_div else gn_picker(lang, "of")
             pin = st.text_input(tr("officer_pin", lang), type="password", key="of_pin") if _officer_pin() else ""
             ok = st.button(tr("continue", lang), type="primary", width="stretch", key="of_go")
-        mid.button(f"← {tr('back', lang)}", on_click=_set, kwargs={"_officer_form": False})
+        mid.button(f"{tr('back', lang)}", on_click=_set, kwargs={"_officer_form": False})
         if ok:
             if _officer_pin() and not hmac.compare_digest(pin.strip(), _officer_pin()):
                 mid.error(tr("wrong_pin", lang))
@@ -438,7 +532,7 @@ def sidebar_account() -> None:
     role = st.session_state.get("role")
     with st.sidebar:
         st.markdown(f"<div style='display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem'>{logo(40)}"
-                    f"<span style='font-family:Noto Serif,serif;font-size:1.4rem;font-weight:700;color:#FBF3E2'>"
+                    f"<span style='font-family:Sora,sans-serif;font-size:1.35rem;font-weight:800;color:#F3F6F4'>"
                     f"BimSanna</span></div>", unsafe_allow_html=True)
         user = st.session_state.get("user")
         if role == "officer":
@@ -451,7 +545,7 @@ def sidebar_account() -> None:
         st.button(tr("change_role", lang), on_click=_change_role, width="stretch")
         st.button(tr("sign_out", lang), on_click=_sign_out, width="stretch")
         st.divider()
-        st.toggle(f"🎬 {tr('demo_mode', lang)}", key="demo_mode", help=tr("demo_help", lang))
+        st.toggle(f"{tr('demo_mode', lang)}", key="demo_mode", help=tr("demo_help", lang))
         if st.session_state.get("demo_mode"):
             st.caption(tr("demo_help", lang))
 

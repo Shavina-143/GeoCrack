@@ -9,7 +9,7 @@ from core.ui import brand_header, tr
 
 ss = st.session_state
 lang = ss["lang"]
-brand_header(f"🗺️ {tr('map_page', lang)}")
+brand_header(f"{tr('map_page', lang)}")
 
 officer = ss.get("role") == "officer"
 reports = load_reports()

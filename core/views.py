@@ -113,10 +113,18 @@ def officer_view(report: dict, lang: str) -> dict:
     }
 
 
+def _place(report: dict, lang: str) -> str:
+    try:
+        from core.localize import place_of
+        return place_of(report, lang)
+    except Exception:
+        return report.get("place", "")
+
+
 def resident_view(report: dict, lang: str) -> dict:
     """What the resident is told, in the resident's language (fixed, checked text)."""
     return {
         "level": report.get("level"),
-        "message": resident_message(report.get("level"), lang, report.get("place")),
+        "message": resident_message(report.get("level"), lang, _place(report, lang)),
         "reasons": reasons_for(report, lang),
     }

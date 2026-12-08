@@ -319,7 +319,15 @@ def _system(role: str, lang: str, ctx: dict) -> str:
         who = (f"You are the BimSanna assistant for a resident in Sri Lanka. Their chosen place is "
                f"{gn.get('gn', '')}, {gn.get('ds', '')}, {gn.get('district', '')}. Help them understand the "
                f"warning level, their reports, roads, rain, safe places and emergency contacts.")
-    return f"{who}\nToday is {today}. Reply in {language} only.\n{RULES}"
+    try:
+        from core.ui import tr
+        levels = ", ".join(tr(k, lang) for k in ("level_red", "level_amber", "level_yellow", "level_green"))
+    except Exception:
+        levels = ""
+    local = (f"\nIn {language}, write the level names exactly as: {levels}. Write place names in {language} "
+             f"script when you know them. Do not leave English words in the reply except SMS, NBRI, GN, DS and numbers."
+             if lang != "en" and levels else "")
+    return f"{who}\nToday is {today}. Reply in {language} only.\n{RULES}{local}"
 
 
 USE_ADK = os.getenv("BIMSANNA_USE_ADK", "1") == "1"

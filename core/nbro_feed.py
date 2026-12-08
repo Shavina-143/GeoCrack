@@ -117,11 +117,15 @@ def latest_notice(max_age_s: int = 1800) -> dict:
         if not title:
             return saved
         pdf = re.search(r'href=["\']?(https://[^"\'\s>]+)', description)
+        lewm = re.search(r"LEWM\s*(\d\d)-(\d\d)-(\d{4})\s*(\d\d)_(\d\d)", description)
         notice = {
             "title": html.unescape(title),
             "link": html.unescape(link) or NBRI_WARNINGS_PAGE,
             "published": published,
             "pdf_link": pdf.group(1) if pdf else None,
+            # the message's own date (e.g. "LEWM 07-12-2026 12_00"); the RSS date is when the page was first made
+            "issued": (f"{lewm.group(3)}-{lewm.group(2)}-{lewm.group(1)} {lewm.group(4)}:{lewm.group(5)}"
+                       if lewm else ""),
             "districts": [d for d in DISTRICTS if re.search(r"\b" + d + r"\b", title, re.I)],
             "no_warning": title.lower().startswith("no landslide"),
             "_at": time.time(),
