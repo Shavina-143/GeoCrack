@@ -1132,7 +1132,7 @@ def _forecast_alerts(c: dict, lang: str, L: dict) -> list[dict]:
                     "official": False, "title": L["haz_heavy_rain"],
                     "summary": L["fc_heavy_rain"].replace("{mm}", str(round(rw["rain_next_24h"]))),
                     "source": "Open-Meteo forecast", "source_url": "https://open-meteo.com/en/docs"})
-    if fl and fl.get("level") in ("high", "raised"):
+    if False and fl and fl.get("level") in ("high", "raised"):   # flood: government sources only (Irrigation Dept / DMC / Met)
         out.append({"id": "f-flood", "hazard": "flood", "level": "red" if fl["level"] == "high" else "amber",
                     "official": False, "title": L["haz_flood"],
                     "summary": L[f"flood_{fl['level']}"].replace("{x}", str(fl["ratio"])).replace("{day}", fl["peak_day"]),
@@ -1142,7 +1142,7 @@ def _forecast_alerts(c: dict, lang: str, L: dict) -> list[dict]:
                     "official": False, "title": L["haz_strong_wind"],
                     "summary": L["fc_wind"].replace("{kmh}", str(round(rw["gust_max_24h"]))),
                     "source": "Open-Meteo forecast", "source_url": "https://open-meteo.com/en/docs"})
-    for e in (c.get("cyclone") or {}).get("events", []):
+    for e in []:   # cyclone: government sources only (Department of Meteorology / DMC), not GDACS
         out.append({"id": f"f-tc-{e['name']}", "hazard": "cyclone", "level": {"Red": "red", "Orange": "amber"}.get(e["alert"], "yellow"),
                     "official": False, "title": f"{L['haz_cyclone']}: {e['name']}", "summary": e["title"],
                     "source": "GDACS", "source_url": e["link"]})

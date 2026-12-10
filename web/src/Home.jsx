@@ -160,8 +160,8 @@ export function ResidentHome({ user, w, demo, go }) {
   // Each tile only flags its own warning; the warning itself is on that tile's page.
   const info = {
     rain: word(lv.heavy_rain) || word(lv.strong_wind) || (rain ? `${Math.round(rain.rain_past_24h)} mm` : ''),
-    flood: word(lv.flood) || (c?.flood ? t(`flood_${c.flood.level}_short`) : ''),
-    cyclone: st?.cyclone_name || word(lv.cyclone) || (c?.cyclone && !c.cyclone.events.length ? t('cyc_none_short') : ''),
+    flood: word(lv.flood),
+    cyclone: st?.cyclone_name || word(lv.cyclone),
     closed: st ? fill(t('tile_closed_n'), { n: st.roads }) : '',
     nbri: n?.reachable && n.your_district_warned ? t('tile_warned') : '',
     notices: st?.notices ? String(st.notices) : '',
@@ -201,12 +201,12 @@ function Shell({ title, sub, onBack, children, tone }) {
   )
 }
 
-function OfficialNote({ which = [] }) {
+function OfficialNote({ which = [], gov }) {
   const { t } = useT()
   const links = { met: ['src_met', 'https://meteo.gov.lk'], irrigation: ['src_irrigation', 'https://www.irrigation.gov.lk'],
     dmc: ['src_dmc', 'https://www.dmc.gov.lk'], gdacs: ['GDACS', 'https://www.gdacs.org'] }
   return (
-    <p className="small muted official">{t('cond_not_official')}{' '}
+    <p className="small muted official">{t(gov ? 'gov_check_here' : 'cond_not_official')}{' '}
       {which.map((k, i) => <span key={k}>{i ? ' · ' : ''}<a href={links[k][1]} target="_blank" rel="noreferrer">{t(links[k][0])} ↗</a></span>)}
     </p>
   )
@@ -305,15 +305,8 @@ function FloodScreen({ w, demo, onBack }) {
     <Shell title={t('flood_title')} sub={t('flood_sub')} onBack={onBack}>
       <WarningsHere where={w.where} demo={demo} filter={['flood']} go={onBack} skipForecast />
       <SituationCard where={w.where} demo={demo} />
-      {!c ? <div className="panel muted">{t('web_loading')}</div>
-        : !f ? <div className="empty">{t('flood_none')}</div>
-        : <div className={`notice ${tone[f.level]} big`}><span className="ico">🌊</span>
-            <div><b>{fill(t(`flood_${f.level}`), { x: f.ratio, day: f.peak_day })}</b>
-              <div className="small muted">{w.where?.gn_line}</div>
-              <div className="small muted">{t('src_forecast_not_official')}{' '}
-                <a href="https://open-meteo.com/en/docs/flood-api" target="_blank" rel="noreferrer">Open-Meteo Flood API (GloFAS) ↗</a></div></div></div>}
       <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('road')}>🚧 {t('roads_report')}</button>
-      <OfficialNote which={['irrigation', 'dmc']} />
+      <OfficialNote which={['irrigation', 'dmc', 'met']} gov />
     </Shell>
   )
 }
@@ -326,17 +319,9 @@ function CycloneScreen({ w, demo, onBack }) {
   const tone = { Red: 'bad', Orange: 'warn', Green: 'info' }
   return (
     <Shell title={t('cyc_title')} sub={t('cyc_sub')} onBack={onBack}>
-      <WarningsHere where={w.where} demo={demo} filter={['cyclone', 'strong_wind']} go={onBack} />
+      <WarningsHere where={w.where} demo={demo} filter={['cyclone', 'strong_wind']} go={onBack} skipForecast />
       <SituationCard where={w.where} demo={demo} />
-      {!c ? <div className="panel muted">{t('web_loading')}</div>
-        : !tc?.reachable ? <div className="notice warn"><span className="ico">🌀</span><div>{t('cyc_unreachable')}</div></div>
-        : !tc.events.length ? <div className="notice info big"><span className="ico">🌀</span><div>{t('cyc_none')}</div></div>
-        : tc.events.map(e => <div key={e.name} className={`notice ${tone[e.alert] || 'warn'} big`}><span className="ico">🌀</span>
-            <div><b>{e.name}</b> · GDACS {e.alert}<div className="small">{e.title}</div>
-              <a href={e.link} target="_blank" rel="noreferrer">GDACS ↗</a></div></div>)}
-      {c?.rain && c.rain.gust_max_24h >= 50 && <div className="notice warn" style={{ marginTop: '.8rem' }}><span className="ico">💨</span>
-        <div>{t('wind_gust')}: <b>{Math.round(c.rain.gust_max_24h)} km/h</b>. {t('wind_strong')}</div></div>}
-      <OfficialNote which={['met', 'gdacs']} />
+      <OfficialNote which={['met', 'dmc']} gov />
     </Shell>
   )
 }

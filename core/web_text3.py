@@ -88,3 +88,17 @@ WEB_TEXT3["ta"]["warn_checking"] = "\u0b85\u0ba4\u0bbf\u0b95\u0bbe\u0bb0\u0baa\u
 WEB_TEXT3["en"]["src_forecast_not_official"] = "Forecast model, not an official warning. Source:"
 WEB_TEXT3["si"]["src_forecast_not_official"] = "\u0d85\u0db1\u0dcf\u0dc0\u0dd0\u0d9a\u0dd2 \u0d86\u0d9a\u0dd8\u0dad\u0dd2\u0dba\u0d9a\u0dd2, \u0db1\u0dd2\u0dbd \u0d85\u0db1\u0dad\u0dd4\u0dbb\u0dd4 \u0d87\u0d9f\u0dc0\u0dd3\u0db8\u0d9a\u0dca \u0db1\u0ddc\u0dc0\u0dda. \u0db8\u0dd6\u0dbd\u0dcf\u0dc1\u0dca\u200d\u0dbb\u0dba:"
 WEB_TEXT3["ta"]["src_forecast_not_official"] = "\u0bae\u0bc1\u0ba9\u0bcd\u0ba9\u0bb1\u0bbf\u0bb5\u0bbf\u0baa\u0bcd\u0baa\u0bc1 \u0bae\u0bbe\u0ba4\u0bbf\u0bb0\u0bbf, \u0b85\u0ba4\u0bbf\u0b95\u0bbe\u0bb0\u0baa\u0bc2\u0bb0\u0bcd\u0bb5 \u0b8e\u0b9a\u0bcd\u0b9a\u0bb0\u0bbf\u0b95\u0bcd\u0b95\u0bc8 \u0b85\u0bb2\u0bcd\u0bb2. \u0bae\u0bc2\u0bb2\u0bae\u0bcd:"
+
+# Flood and cyclone pages use Sri Lankan government sources only.
+WEB_TEXT3["en"].update({
+    "flood_sub": "Official flood warnings for your area from the Irrigation Department (river levels), the Disaster Management Centre and the Department of Meteorology.",
+    "cyc_sub": "Official cyclone and strong-wind warnings for your area from the Department of Meteorology and the Disaster Management Centre.",
+    "gov_check_here": "For the latest river levels and cyclone bulletins, check the official sites:"})
+WEB_TEXT3["si"].update({
+    "flood_sub": "වාරිමාර්ග දෙපාර්තමේන්තුව (ගංගා ජල මට්ටම්), ආපදා කළමනාකරණ මධ්‍යස්ථානය සහ කාලගුණ විද්‍යා දෙපාර්තමේන්තුව නිකුත් කරන, ඔබේ ප්‍රදේශයට අදාළ නිල ගංවතුර අනතුරු ඇඟවීම්.",
+    "cyc_sub": "කාලගුණ විද්‍යා දෙපාර්තමේන්තුව සහ ආපදා කළමනාකරණ මධ්‍යස්ථානය නිකුත් කරන, ඔබේ ප්‍රදේශයට අදාළ නිල සුළි කුණාටු සහ තද සුළං අනතුරු ඇඟවීම්.",
+    "gov_check_here": "නවතම ගංගා ජල මට්ටම් සහ සුළි කුණාටු නිවේදන සඳහා නිල වෙබ් අඩවි බලන්න:"})
+WEB_TEXT3["ta"].update({
+    "flood_sub": "நீர்ப்பாசனத் திணைக்களம் (ஆற்று நீர் மட்டங்கள்), அனர்த்த முகாமைத்துவ நிலையம் மற்றும் வளிமண்டலவியல் திணைக்களம் வெளியிடும், உங்கள் பகுதிக்கான அதிகாரபூர்வ வெள்ள எச்சரிக்கைகள்.",
+    "cyc_sub": "வளிமண்டலவியல் திணைக்களம் மற்றும் அனர்த்த முகாமைத்துவ நிலையம் வெளியிடும், உங்கள் பகுதிக்கான அதிகாரபூர்வ சூறாவளி மற்றும் பலத்த காற்று எச்சரிக்கைகள்.",
+    "gov_check_here": "சமீபத்திய ஆற்று நீர் மட்டங்கள் மற்றும் சூறாவளி அறிவிப்புகளுக்கு அதிகாரபூர்வ இணையதளங்களைப் பார்க்கவும்:"})
