@@ -654,3 +654,9 @@ fieldset.tick label:focus-within { outline: 3px solid var(--saffron); outline-of
   .ar-title { grid-column: 1 / -1; white-space: normal; }
   .ar-ver { grid-column: 1 / -1; }
 }
+
+/* Screens pull their content up over the green header; a section without its own card needs one there,
+   or its heading sits on dark green and cannot be read. */
+.lift-plain > .warnings:first-child { background: var(--paper); border: 1px solid var(--line); border-radius: 20px;
+  padding: 1.1rem 1.2rem 1.2rem; margin-top: 0; box-shadow: 0 24px 48px -20px rgba(16, 59, 45, .35); }
+.warn-meta a { word-break: break-word; }

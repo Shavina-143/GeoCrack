@@ -38,9 +38,14 @@ export function useWarnings(where, demo) {
   const [w, setW] = useState(null)
   useEffect(() => {
     if (!where) return
-    let live = true
-    get('/api/warnings', { lat: where.lat, lng: where.lng, lang, demo }).then(x => live && setW(x)).catch(() => live && setW({ here: [], forecast: [], all: [], ok: false }))
-    return () => { live = false }
+    let live = true, tries = 0, timer = null
+    const load = () => get('/api/warnings', { lat: where.lat, lng: where.lng, lang, demo }).then(x => {
+      if (!live) return
+      setW(x)
+      if (x.pending && tries++ < 6) timer = setTimeout(load, 5000)
+    }).catch(() => live && setW({ here: [], forecast: [], all: [], ok: false }))
+    load()
+    return () => { live = false; clearTimeout(timer) }
   }, [where?.lat, where?.lng, lang, demo])
   return w
 }
@@ -83,19 +88,27 @@ function useWarningNotifications(w) {
   }, [w])
 }
 
-export function WarningsHere({ where, demo, go, filter, limit }) {
+function OfficialStatus({ w }) {
+  const { t } = useT()
+  if (w.ok) return null
+  if (w.pending) return <p className="small muted">⏳ {t('warn_checking')}</p>
+  return <p className="small muted">{t('warn_search_off')}{' '}
+    <a href="https://meteo.gov.lk" target="_blank" rel="noreferrer">meteo.gov.lk ↗</a></p>
+}
+
+export function WarningsHere({ where, demo, go, filter, limit, skipForecast }) {
   const { t } = useT()
   const w = useWarnings(where, demo)
   const [more, setMore] = useState(false)
   useWarningNotifications(w)
   if (!w) return null
   const keep = x => !filter || filter.includes(x.hazard)
-  const here = w.here.filter(keep), fc = w.forecast.filter(keep)
+  const here = w.here.filter(keep), fc = skipForecast ? [] : w.forecast.filter(keep)
   return (
     <section className="warnings" aria-label={t('warn_title_here')}>
       <div className="row"><h2 className="grow">⚠️ {t('warn_title_here')}</h2>
         {go && <button className="btn ghost small" onClick={() => go('warnings')}>{t('warn_all')} ›</button>}</div>
-      {!w.ok && <p className="small muted">{t('warn_search_off')}</p>}
+      <OfficialStatus w={w} />
       {!here.length && <div className="notice info"><span className="ico">🏛️</span><div>{t('warn_none_here')}</div></div>}
       {[...here, ...fc].slice(0, more || !limit ? 99 : limit).map(x => <WarningCard key={x.id} w={x} />)}
       {limit && !more && here.length + fc.length > limit &&
@@ -110,7 +123,7 @@ function AllWarnings({ w: where, demo, onBack }) {
   return (
     <Shell title={t('warn_all')} sub={w?.checked ? fill(t('warn_checked'), { t: w.checked }) : ''} onBack={onBack}>
       {!w ? <p className="muted">{t('web_loading')}</p> : <>
-        {!w.ok && <div className="notice warn"><span className="ico">🏛️</span><div>{t('warn_search_off')}</div></div>}
+        {!w.ok && <div className="notice warn"><span className="ico">🏛️</span><div><OfficialStatus w={w} /></div></div>}
         {w.ok && !w.all.length && <div className="empty">{t('warn_none_all')}</div>}
         {w.all.map(x => <WarningCard key={x.id} w={x} />)}
       </>}
@@ -190,7 +203,7 @@ function Shell({ title, sub, onBack, children, tone }) {
 
 function OfficialNote({ which = [] }) {
   const { t } = useT()
-  const links = { met: ['src_met', 'https://www.meteo.gov.lk'], irrigation: ['src_irrigation', 'https://www.irrigation.gov.lk'],
+  const links = { met: ['src_met', 'https://meteo.gov.lk'], irrigation: ['src_irrigation', 'https://www.irrigation.gov.lk'],
     dmc: ['src_dmc', 'https://www.dmc.gov.lk'], gdacs: ['GDACS', 'https://www.gdacs.org'] }
   return (
     <p className="small muted official">{t('cond_not_official')}{' '}
@@ -290,13 +303,15 @@ function FloodScreen({ w, demo, onBack }) {
   const tone = { high: 'bad', raised: 'warn', normal: 'info' }
   return (
     <Shell title={t('flood_title')} sub={t('flood_sub')} onBack={onBack}>
-      <WarningsHere where={w.where} demo={demo} filter={['flood']} go={onBack} />
+      <WarningsHere where={w.where} demo={demo} filter={['flood']} go={onBack} skipForecast />
       <SituationCard where={w.where} demo={demo} />
       {!c ? <div className="panel muted">{t('web_loading')}</div>
         : !f ? <div className="empty">{t('flood_none')}</div>
         : <div className={`notice ${tone[f.level]} big`}><span className="ico">🌊</span>
             <div><b>{fill(t(`flood_${f.level}`), { x: f.ratio, day: f.peak_day })}</b>
-              <div className="small muted">{w.where?.gn_line}</div></div></div>}
+              <div className="small muted">{w.where?.gn_line}</div>
+              <div className="small muted">{t('src_forecast_not_official')}{' '}
+                <a href="https://open-meteo.com/en/docs/flood-api" target="_blank" rel="noreferrer">Open-Meteo Flood API (GloFAS) ↗</a></div></div></div>}
       <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('road')}>🚧 {t('roads_report')}</button>
       <OfficialNote which={['irrigation', 'dmc']} />
     </Shell>

@@ -1130,15 +1130,18 @@ def _forecast_alerts(c: dict, lang: str, L: dict) -> list[dict]:
     if rw and rw.get("rain_next_24h", 0) >= 100:
         out.append({"id": "f-rain", "hazard": "heavy_rain", "level": "red" if rw["rain_next_24h"] >= 150 else "amber",
                     "official": False, "title": L["haz_heavy_rain"],
-                    "summary": L["fc_heavy_rain"].replace("{mm}", str(round(rw["rain_next_24h"])))})
+                    "summary": L["fc_heavy_rain"].replace("{mm}", str(round(rw["rain_next_24h"]))),
+                    "source": "Open-Meteo forecast", "source_url": "https://open-meteo.com/en/docs"})
     if fl and fl.get("level") in ("high", "raised"):
         out.append({"id": "f-flood", "hazard": "flood", "level": "red" if fl["level"] == "high" else "amber",
                     "official": False, "title": L["haz_flood"],
-                    "summary": L[f"flood_{fl['level']}"].replace("{x}", str(fl["ratio"])).replace("{day}", fl["peak_day"])})
+                    "summary": L[f"flood_{fl['level']}"].replace("{x}", str(fl["ratio"])).replace("{day}", fl["peak_day"]),
+                    "source": "Open-Meteo Flood API (GloFAS river model)", "source_url": "https://open-meteo.com/en/docs/flood-api"})
     if rw and rw.get("gust_max_24h", 0) >= 60:
         out.append({"id": "f-wind", "hazard": "strong_wind", "level": "red" if rw["gust_max_24h"] >= 80 else "amber",
                     "official": False, "title": L["haz_strong_wind"],
-                    "summary": L["fc_wind"].replace("{kmh}", str(round(rw["gust_max_24h"])))})
+                    "summary": L["fc_wind"].replace("{kmh}", str(round(rw["gust_max_24h"]))),
+                    "source": "Open-Meteo forecast", "source_url": "https://open-meteo.com/en/docs"})
     for e in (c.get("cyclone") or {}).get("events", []):
         out.append({"id": f"f-tc-{e['name']}", "hazard": "cyclone", "level": {"Red": "red", "Orange": "amber"}.get(e["alert"], "yellow"),
                     "official": False, "title": f"{L['haz_cyclone']}: {e['name']}", "summary": e["title"],
@@ -1188,7 +1191,7 @@ def warnings(lat: float, lng: float, lang: str = "en", demo: bool = False, fresh
     order = {"red": 0, "amber": 1, "yellow": 2, "advisory": 3}
     here.sort(key=lambda w: order.get(w["level"], 4))
     return {"here": here, "forecast": _forecast_alerts(c, lang, L), "all": sorted(all_, key=lambda w: order.get(w["level"], 4)),
-            "ok": res["ok"], "checked": time.strftime("%H:%M", time.localtime(res["checked_at"])) if res.get("checked_at") else "",
+            "ok": res["ok"], "pending": bool(res.get("pending")), "checked": time.strftime("%H:%M", time.localtime(res["checked_at"])) if res.get("checked_at") else "",
             "place": {k: place.get(k) for k in ("province", "district", "ds", "gn")}}
 
 
@@ -2221,7 +2224,9 @@ if WEB_DIST.exists():
         f = WEB_DIST / path
         if path and f.is_file() and WEB_DIST in f.resolve().parents:
             return FileResponse(f)
-        return FileResponse(WEB_DIST / "index.html")
+        # The page must be re-checked on every visit, or browsers keep showing an old version after
+        # an update (the build stamps files with a 1980 date, which makes browsers cache them for years).
+        return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.exception_handler(HTTPException)
