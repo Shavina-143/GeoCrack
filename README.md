@@ -105,7 +105,7 @@ Open **http://localhost:8000**. The web app is already built in `web/dist`, so n
 
 Data is saved in the `data/` folder, which is created automatically and never committed.
 
-### 4. (Optional) Change the web app
+### 4. Change the web app
 ```bash
 cd web
 npm install
@@ -113,7 +113,7 @@ npm run dev      # development server; forwards /api to port 8000
 npm run build    # rebuilds web/dist
 ```
 
-### 5. (Optional) Run the tests
+### 5. Run the tests
 ```bash
 pytest
 ```
