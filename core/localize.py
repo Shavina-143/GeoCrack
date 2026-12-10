@@ -54,6 +54,8 @@ def place_name(name_en: str | None, lang: str, local: str | None = "") -> str:
     name_en = (name_en or "").strip()
     if lang == "en" or not name_en:
         return name_en
+    if not local and lang == "ta":
+        local = gn_names_ta().get(name_en, "")
     if local:
         return local
     if in_script(name_en, lang):

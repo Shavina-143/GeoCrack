@@ -18,6 +18,7 @@ Try it:   python -m core.geo 6.98 81.05
 import json
 import math
 import sys
+from array import array
 from functools import lru_cache
 from pathlib import Path
 
@@ -47,12 +48,26 @@ def _rings(geometry):
     return []
 
 
+def _flat(ring):
+    """[[lng, lat], ...] -> array('d', [lng0, lat0, lng1, lat1, ...]): about 10x less memory
+    than nested Python lists, which matters with 14,000 GN boundaries on a small server."""
+    a = array("d")
+    for p in ring:
+        a.append(p[0])
+        a.append(p[1])
+    return a
+
+
 def _in_ring(lng, lat, ring) -> bool:
+    """Ray casting. ring is a flat array (see _flat) or a list of [lng, lat] points."""
+    if not isinstance(ring, array):
+        ring = _flat(ring)
+    n = len(ring) // 2
     inside = False
-    j = len(ring) - 1
-    for i in range(len(ring)):
-        xi, yi = ring[i][0], ring[i][1]
-        xj, yj = ring[j][0], ring[j][1]
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[2 * i], ring[2 * i + 1]
+        xj, yj = ring[2 * j], ring[2 * j + 1]
         if (yi > lat) != (yj > lat) and lng < (xj - xi) * (lat - yi) / (yj - yi + 1e-15) + xi:
             inside = not inside
         j = i
@@ -66,17 +81,41 @@ def _in_polygon(lng, lat, polygon) -> bool:
     return not any(_in_ring(lng, lat, hole) for hole in polygon[1:])
 
 
+GN_PACK = GN_FILE.with_suffix(".pack")    # made by tools/pack_gn.py from GN_FILE
+
+
 @lru_cache(maxsize=1)
 def _load_gn():
+    """All GN boundaries as (min_lng, min_lat, max_lng, max_lat, polygons, properties).
+
+    Uses the pre-packed file when it is there and up to date: reading it never builds the
+    big nested lists the GeoJSON needs, so the server stays far below free-hosting memory limits."""
+    if GN_FILE.exists() and GN_PACK.exists():      # matched by size below (git checkouts reset file dates)
+        try:
+            import pickle
+            with open(GN_PACK, "rb") as f:
+                packed = pickle.load(f)     # our own file, shipped with the app (never user data)
+            if packed.get("source_size") == GN_FILE.stat().st_size:
+                return packed["items"]
+        except Exception:
+            pass
+    return _parse_gn()
+
+
+def _parse_gn():
     if not GN_FILE.exists():
         return []
     data = json.loads(GN_FILE.read_text(encoding="utf-8"))
     out = []
     for f in data["features"]:
-        polys = _rings(f["geometry"])
-        xs = [p[0] for poly in polys for p in poly[0]]
-        ys = [p[1] for poly in polys for p in poly[0]]
+        polys = [[_flat(r) for r in poly] for poly in _rings(f["geometry"])]
+        xs = [poly[0][k] for poly in polys for k in range(0, len(poly[0]), 2)]
+        ys = [poly[0][k] for poly in polys for k in range(1, len(poly[0]), 2)]
         out.append((min(xs), min(ys), max(xs), max(ys), polys, f["properties"]))
+        f["geometry"] = None          # drop the big nested lists as we go
+    del data
+    import gc
+    gc.collect()
     return out
 
 
