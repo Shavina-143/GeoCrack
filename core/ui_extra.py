@@ -103,9 +103,9 @@ NEW_TEXT = {
     "chat_welcome_gn": ("Hello! Ask me what needs your attention, for a summary of today, NBRI warnings, rain or roads.",
                         "ආයුබෝවන්! ඔබේ අවධානය අවශ්‍ය දේ, අද සාරාංශය, NBRI අනතුරු ඇඟවීම්, වර්ෂාව හෝ මාර්ග ගැන මගෙන් අහන්න.",
                         "வணக்கம்! உங்கள் கவனம் தேவையானவை, இன்றைய சுருக்கம், NBRI எச்சரிக்கைகள், மழை அல்லது சாலைகள் பற்றி என்னிடம் கேளுங்கள்."),
-    "chat_hint": ("Hi! Questions about warnings, your reports or roads? Ask BimSanna.",
-                  "ආයුබෝවන්! අනතුරු ඇඟවීම්, ඔබේ වාර්තා හෝ මාර්ග ගැන ප්‍රශ්න තිබේද? BimSanna ගෙන් අහන්න.",
-                  "வணக்கம்! எச்சரிக்கைகள், உங்கள் அறிக்கைகள் அல்லது சாலைகள் பற்றி கேள்விகளா? BimSanna இடம் கேளுங்கள்."),
+    "chat_hint": ("Hi! Questions about warnings, your reports or roads? Ask GeoCrack.",
+                  "ආයුබෝවන්! අනතුරු ඇඟවීම්, ඔබේ වාර්තා හෝ මාර්ග ගැන ප්‍රශ්න තිබේද? GeoCrack ගෙන් අහන්න.",
+                  "வணக்கம்! எச்சரிக்கைகள், உங்கள் அறிக்கைகள் அல்லது சாலைகள் பற்றி கேள்விகளா? GeoCrack இடம் கேளுங்கள்."),
     "chat_online": ("Answers in your language · powered by Gemini", "ඔබේ භාෂාවෙන් පිළිතුරු · Gemini මගින්",
                     "உங்கள் மொழியில் பதில்கள் · Gemini மூலம்"),
     "my_reports": ("My reports", "මගේ වාර්තා", "எனது அறிக்கைகள்"),
@@ -325,12 +325,12 @@ NEW_TEXT = {
     "map_rain_unavailable": ("rain data not reachable right now", "වර්ෂා දත්ත දැන් ලබා ගත නොහැක",
                              "மழைத் தரவு தற்போது கிடைக்கவில்லை"),
     "map_page": ("Landslide map", "නායයෑම් සිතියම", "மண்சரிவு வரைபடம்"),
-    "assistant_title": ("Ask BimSanna", "BimSanna ගෙන් අහන්න", "BimSanna இடம் கேளுங்கள்"),
+    "assistant_title": ("Ask GeoCrack", "GeoCrack ගෙන් අහන්න", "GeoCrack இடம் கேளுங்கள்"),
     "assistant_gn_title": ("GN assistant", "ග්‍රාම නිලධාරී සහායක", "கிராம உத்தியோகத்தர் உதவியாளர்"),
     "ask_placeholder": ("Type your question", "ඔබේ ප්‍රශ්නය ටයිප් කරන්න", "உங்கள் கேள்வியைத் தட்டச்சு செய்யவும்"),
-    "assistant_hint": ("Answers come only from BimSanna's reports, NBRI warnings, rain and road data. It never says a place is safe.",
-                       "පිළිතුරු BimSanna වාර්තා, NBRI අනතුරු ඇඟවීම්, වර්ෂා සහ මාර්ග දත්තවලින් පමණි. කිසි විටෙක ස්ථානයක් ආරක්ෂිත යැයි නොකියයි.",
-                       "பதில்கள் BimSanna அறிக்கைகள், NBRI எச்சரிக்கைகள், மழை மற்றும் சாலைத் தரவிலிருந்து மட்டுமே. எந்த இடமும் பாதுகாப்பானது என்று ஒருபோதும் சொல்லாது."),
+    "assistant_hint": ("Answers come only from GeoCrack's reports, NBRI warnings, rain and road data. It never says a place is safe.",
+                       "පිළිතුරු GeoCrack වාර්තා, NBRI අනතුරු ඇඟවීම්, වර්ෂා සහ මාර්ග දත්තවලින් පමණි. කිසි විටෙක ස්ථානයක් ආරක්ෂිත යැයි නොකියයි.",
+                       "பதில்கள் GeoCrack அறிக்கைகள், NBRI எச்சரிக்கைகள், மழை மற்றும் சாலைத் தரவிலிருந்து மட்டுமே. எந்த இடமும் பாதுகாப்பானது என்று ஒருபோதும் சொல்லாது."),
     "thinking": ("Looking it up…", "සොයමින්…", "தேடுகிறது…"),
     "clear_chat": ("Clear chat", "කතාබහ මකන්න", "உரையாடலை அழி"),
     "progress_title": ("Checking your report…", "ඔබේ වාර්තාව පරීක්ෂා කරමින්…", "உங்கள் அறிக்கையைச் சரிபார்க்கிறது…"),
@@ -699,7 +699,7 @@ class ProgressBox:
 
 @st.fragment
 def chat_panel(role: str, context: dict, lang: str, key: str, height: int = 300) -> None:
-    """The BimSanna assistant: suggested questions + a box to type in. role = "resident" or "officer"."""
+    """The GeoCrack assistant: suggested questions + a box to type in. role = "resident" or "officer"."""
     from core.assistant import OFFICER_QUESTIONS, RESIDENT_QUESTIONS, ask
 
     ss = st.session_state
@@ -784,7 +784,7 @@ div[data-testid="stPopoverBody"]:has(.st-key-chat_body) {width: min(400px, 92vw)
 
 
 def chat_fab(role: str, context: dict, lang: str) -> None:
-    """A round BimSanna button fixed at the bottom right. A small greeting bubble shows once
+    """A round GeoCrack button fixed at the bottom right. A small greeting bubble shows once
     (close it with ✕); tapping the button opens the chat window. It never opens by itself."""
     ss = st.session_state
     st.markdown(FAB_CSS.replace("LOGO", LOGO_URI), unsafe_allow_html=True)

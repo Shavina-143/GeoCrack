@@ -1,4 +1,4 @@
-"""core/cloud_sync.py — keeps a copy of BimSanna's data in Cloud Firestore (owner: Haritha).
+"""core/cloud_sync.py — keeps a copy of GeoCrack's data in Cloud Firestore (owner: Haritha).
 
 The app still reads and writes data/*.json on this machine (works offline, no setup).
 When FIREBASE_CREDENTIALS points to a service-account key file, a background thread copies

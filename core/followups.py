@@ -1,8 +1,8 @@
-"""BimSanna - asking residents for an updated photo (owner: Haritha).
+"""GeoCrack - asking residents for an updated photo (owner: Haritha).
 
 Feature 3: if a crack was reported as Amber or Red and nobody has sent a new
 photo of it in time, the app asks for one. Comparing photos over days is what
-lets BimSanna see a crack getting wider.
+lets GeoCrack see a crack getting wider.
 
 All functions take the list of saved reports (storage.load_reports()), so this
 file doesn't depend on how storage.py saves them.
@@ -13,6 +13,7 @@ For Imara:
     due = spots_needing_update(load_reports())             # Officer page list
 """
 
+import os
 from datetime import datetime, timedelta
 
 from core.spots import get_spot
@@ -21,16 +22,30 @@ from core.spots import get_spot
 # Level 3 (red) is NOT here on purpose: people are told to leave, so we never ask them to go
 # back for a photo. A red spot becomes a "visit needed" item for the GN officer instead.
 # Green: no follow-up needed. Closed/fixed reports: no follow-up.
-FOLLOW_UP_HOURS = {"amber": 24, "yellow": 48}
+FOLLOW_UP_HOURS = {"amber": 24, "yellow": 48, "green": 168}
+# Sooner when heavy rain is forecast for the next 24 h (NBRI's Level 1 line is 75 mm a day;
+# 50 mm forecast is used as the early trigger).
+FOLLOW_UP_HOURS_RAIN = {"amber": 6, "yellow": 12, "green": 48}
+HEAVY_RAIN_FORECAST_MM = 50
 DONE_STATUSES = {"closed", "fixed"}
+# Only these show as "overdue" on the GN dashboard (green is a gentle reminder to the resident only).
+GN_OVERDUE_LEVELS = {"amber", "yellow"}
 
-# Shortened for the demo video, so you can show the banner without waiting a day.
-# Set DEMO_FAST = True to use minutes instead of hours.
-DEMO_FAST = False
+# Shortened for the demo video: hours become minutes. On for demo-mode reports, or set
+# GEOCRACK_DEMO_FAST=1 to use minutes for every report.
+DEMO_FAST = os.getenv("GEOCRACK_DEMO_FAST", "0") == "1"
 
 
-def _delta(hours: int) -> timedelta:
-    return timedelta(minutes=hours) if DEMO_FAST else timedelta(hours=hours)
+def _delta(hours: int, fast: bool = False) -> timedelta:
+    return timedelta(minutes=hours) if (DEMO_FAST or fast) else timedelta(hours=hours)
+
+
+def follow_up_hours(report: dict) -> int | None:
+    """Hours until the next photo, from the level and tomorrow's rain forecast. None = never."""
+    level = report.get("level")
+    heavy = (report.get("forecast_24h") or 0) >= HEAVY_RAIN_FORECAST_MM
+    table = FOLLOW_UP_HOURS_RAIN if heavy else FOLLOW_UP_HOURS
+    return table.get(level)
 
 
 def _parse(ts: str) -> datetime:
@@ -39,10 +54,11 @@ def _parse(ts: str) -> datetime:
 
 def next_check_due(report: dict) -> str | None:
     """When the next photo of this spot is due, or None if no follow-up is needed."""
-    hours = FOLLOW_UP_HOURS.get(report.get("level"))
-    if hours is None or not report.get("taken_at") or report.get("status") in DONE_STATUSES:
+    hours = follow_up_hours(report)
+    if hours is None or not report.get("taken_at") or report.get("status") in DONE_STATUSES \
+            or report.get("kind") == "sos":
         return None
-    return (_parse(report["taken_at"]) + _delta(hours)).isoformat(timespec="seconds")
+    return (_parse(report["taken_at"]) + _delta(hours, bool(report.get("demo_mode")))).isoformat(timespec="seconds")
 
 
 def latest_by_spot(reports: list[dict]) -> dict:
@@ -64,11 +80,11 @@ def spots_needing_update(reports: list[dict], now: datetime | None = None) -> li
     due = []
     for sid, r in latest_by_spot(reports).items():
         due_at = next_check_due(r)
-        if due_at and _parse(due_at) <= now:
+        if due_at and _parse(due_at) <= now and r.get("level") in GN_OVERDUE_LEVELS:
             due.append({
                 "spot_id": sid,
                 "place": r.get("place") or get_spot(sid)["place"],
-                "gn_division": get_spot(sid)["gn_division"],
+                "gn_division": r.get("gn") or get_spot(sid)["gn_division"],
                 "last_level": r["level"],
                 "last_taken_at": r["taken_at"],
                 "due_at": due_at,

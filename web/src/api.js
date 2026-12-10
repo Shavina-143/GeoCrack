@@ -13,7 +13,7 @@ export const store = {
   set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch {} },
 }
 
-function authHeader() {
+export function authHeader() {
   const officer = store.get('bimsanna_officer')
   const user = store.get('bimsanna_user')
   const token = officer?.token || user?.token
@@ -49,7 +49,9 @@ export async function postForm(path, form) {
   return handle(res)
 }
 
-export const photoUrl = (kind, id) => `${API_BASE}/api/photo/${kind}/${id}`
+// Private files: plain URL; Secure.jsx fetches it with the sign-in header (no token in the link).
+export const photoUrl = (kind, id, extra = '') => `${API_BASE}/api/photo/${kind}/${id}${extra}`
+export const audioUrl = (kind, id) => `${API_BASE}/api/audio/${kind}/${id}`
 
 // Poll a background job (a report takes 30-70 s); onUpdate gets each new state.
 export async function waitForJob(job, onUpdate) {

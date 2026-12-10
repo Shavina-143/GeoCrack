@@ -1,5 +1,5 @@
 rules_version = '2';
-// Only the BimSanna server (service-account key) writes to Firestore; it bypasses these rules.
+// Only the GeoCrack server (service-account key) writes to Firestore; it bypasses these rules.
 // Browsers may not read or write anything directly: residents' data stays private.
 service cloud.firestore {
   match /databases/{database}/documents {

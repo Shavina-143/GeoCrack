@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { get, store } from './api'
 import Chat from './Chat'
-import MapView from './MapView'
 import Officer from './Officer'
-import ResidentReport, { useWhere } from './Resident'
-import Roads from './Roads'
+import { useWhere } from './Resident'
+import { ResidentScreen } from './Home'
 import { LanguageScreen, OfficerLogin, RoleScreen, SignupScreen } from './Start'
-import { Hero } from './common'
 import { LabelsProvider, useT } from './i18n'
 
 const LANGS = [['si', 'සිං'], ['ta', 'த'], ['en', 'EN']]
@@ -14,7 +12,7 @@ const LANGS = [['si', 'සිං'], ['ta', 'த'], ['en', 'EN']]
 function TopBar({ lang, setLang, account, onHome }) {
   return (
     <header className="topbar">
-      <button className="brand" onClick={onHome}><img src="/logo.svg" alt="" />BimSanna</button>
+      <button className="brand" onClick={onHome}><img src="/logo.svg" alt="" />GeoCrack</button>
       <span className="spacer" />
       <div className="lang-switch" role="group" aria-label="Language">
         {LANGS.map(([c, n]) => <button key={c} lang={c} aria-pressed={lang === c} onClick={() => setLang(c)}>{n}</button>)}
@@ -47,21 +45,44 @@ function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) 
   )
 }
 
+/* Reminds the resident when an update photo is due (one notification per report). */
+function useDueReminders(user) {
+  const { t, lang } = useT()
+  useEffect(() => {
+    if (!user?.id || !window.Notification) return
+    const check = () => get('/api/my_reports', { lang }).then(items => {
+      if (Notification.permission !== 'granted') return
+      items.filter(r => r.next_photo_at && new Date(r.next_photo_at) <= new Date()).forEach(r => {
+        const key = `geocrack_due_${r.id}`
+        if (store.get(key)) return
+        store.set(key, true)
+        try { new Notification('GeoCrack', { body: `${t('next_photo_due')}: ${r.place}`, icon: '/logo.svg', tag: key }) } catch {}
+      })
+    }).catch(() => {})
+    check()
+    const id = setInterval(check, 60000)
+    return () => clearInterval(id)
+  }, [user?.id, lang])
+}
+
 function ResidentApp({ user, demo, meta }) {
   const { t, lang } = useT()
-  const [tab, setTab] = useState('report')
+  const [screen, setScreen] = useState('home')
   const w = useWhere(lang)
+  useDueReminders(user)
+  const go = s => { setScreen(s); window.scrollTo(0, 0) }
+  const tab = ['map', 'reports'].includes(screen) ? screen : 'home'
   return (
     <>
-      {tab === 'report' && <ResidentReport user={user} demo={demo} w={w} />}
-      {tab === 'map' && <div className="page"><Hero size="sm" title={t('map_page')} sub={t('web_map_sub')} /><div className="lift-plain"><MapView demo={demo} where={w.where} /></div></div>}
-      {tab === 'roads' && <Roads />}
-      <nav className="tabbar" aria-label="BimSanna">
-        {[['report', '📷', t('web_home_tab')], ['map', '🗺️', t('web_map_tab')], ['roads', '🚧', t('web_roads_tab')]].map(([k, i, label]) => (
-          <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); window.scrollTo(0, 0) }}><span className="i">{i}</span>{label}</button>
+      <ResidentScreen screen={screen} user={user} w={w} demo={demo} go={go} />
+      <nav className="tabbar" aria-label="GeoCrack">
+        {[['home', '🏠', t('web_tab_home')], ['map', '🗺️', t('web_map_tab')], ['reports', '📋', t('my_reports')]].map(([k, i, label]) => (
+          <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="i">{i}</span>{label}</button>
         ))}
+        <button className="tab-sos" onClick={() => go('sos')} aria-label={t('tile_sos')}><span className="i">🆘</span>{t('tile_sos')}</button>
       </nav>
-      <Chat role="resident" where={w.where} mainQuestions={meta?.main_questions?.resident || ['R1', 'R3', 'R5']} />
+      <Chat role="resident" where={w.where} mainQuestions={meta?.main_questions?.resident || ['R1', 'R3', 'R5']}
+        allQuestions={meta?.resident_questions} />
     </>
   )
 }
@@ -94,7 +115,7 @@ function Screens({ lang, setLang }) {
       onDone={o => { setOfficer(o); store.set('bimsanna_officer', o); pickRole('officer') }} />
   else if (role === 'officer')
     body = <><Officer officer={officer} demo={demo} meta={meta} tab={tab} setTab={setTab} />
-      <Chat role="officer" mainQuestions={meta?.main_questions?.officer || ['G1', 'G2', 'G4']} /></>
+      <Chat role="officer" mainQuestions={meta?.main_questions?.officer || ['G1', 'G2', 'G4']} allQuestions={meta?.officer_questions} /></>
   else if (!user) body = <SignupScreen onBack={() => pickRole(null)} onDone={u => { setUser(u); store.set('bimsanna_user', u) }} />
   else body = <ResidentApp user={user} demo={demo} meta={meta} />
 

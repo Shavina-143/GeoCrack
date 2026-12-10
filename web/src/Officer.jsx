@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { get, photoUrl, post, postForm } from './api'
+import { openSecure, SecureImg } from './Secure'
 import { Dot, NbriBanner, RainBar, Toast, Topo } from './common'
 import MapView from './MapView'
 import { useT } from './i18n'
+import { Analytics, Board, IncidentPanel, NoticesTab, SheltersTab } from './Board'
+import { GotoId, HazardPanel, RoadBoard, useHashOpen } from './Roads'
+import { SituationCard } from './Citizen2'
 
 /* One "to do" row; `open` shows its action drawer below the text. */
-function TodoRow({ item, children, actions }) {
+function TodoRow({ item, children, actions, cls = '' }) {
   return (
-    <div className={`item lv-${item.level}`}>
+    <div className={`item lv-${item.level} ${cls}`}>
       <Dot level={item.level} />
       <div className="grow">
         <h4>{item.title}</h4>
@@ -39,7 +43,7 @@ function AlertTodo({ a, reload, toast }) {
     <TodoRow item={a} actions={<>
       <button className="btn danger" aria-expanded={open === 'c'} onClick={() => setOpen(open === 'c' ? null : 'c')}>{t('confirm_alert')}</button>
       <button className="btn" aria-expanded={open === 'd'} onClick={() => setOpen(open === 'd' ? null : 'd')}>{t('dismiss_alert')}</button>
-      {a.report_id && <a className="btn ghost" href={photoUrl('report', a.report_id)} target="_blank" rel="noreferrer">📷</a>}
+      {a.report_id && <button className="btn ghost" onClick={() => openSecure(photoUrl('report', a.report_id))} aria-label="📷">📷</button>}
     </>}>
       {open === 'c' && (
         <div className="drawer">
@@ -71,13 +75,15 @@ function RoadTodo({ item, reload }) {
   const [why, setWhy] = useState('')
   const act = async (action, body) => { await post(`/api/officer/hazards/${h.id}/${action}`, body); reload() }
   return (
-    <TodoRow item={item} actions={<>
+    <TodoRow item={item} cls={item.manual_needed ? 'todo-manual' : ''} actions={<>
       <button className="btn primary" onClick={() => setOpen(open === 'v' ? null : 'v')}>{t('verify_hazard')}</button>
       <button className="btn" onClick={() => setOpen(open === 'd' ? null : 'd')}>{t('dismiss_alert')}</button>
     </>}>
       {open === 'v' && (
         <div className="drawer">
-          {h.has_photo && <img src={photoUrl('hazard', h.id)} alt="" />}
+          {h.has_photo && <SecureImg src={photoUrl('hazard', h.id)} alt="" />}
+          {(h.said_blockage || h.said_type) && <p>🧑 <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
+          <p>🤖 <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}</p>
           {item.note && <p>💬 {item.note}</p>}
           {item.evidence && <p className="small muted">🤖 {item.evidence}</p>}
           <p><a href={h.maps} target="_blank" rel="noreferrer">🗺️ {t('open_maps')} ↗</a></p>
@@ -150,7 +156,7 @@ function Bulletin({ b, reload }) {
       </div>
       {open && (
         <div className="drawer" style={{ marginLeft: 0 }}>
-          <button className="btn primary" disabled={busy} onClick={auto}>{busy ? t('checking') : t('read_auto')}</button>
+          <button className="btn primary" disabled={busy} onClick={auto}>{busy ? t('web_checking') : t('read_auto')}</button>
           <label className="field" style={{ marginTop: '.8rem' }}><span>{t('upload_bulletin')}</span><input type="file" accept="application/pdf" onChange={e => setPdf(e.target.files?.[0] || null)} /></label>
           <label className="field"><span>{t('bulletin_link')}</span><input className="input" value={link} onChange={e => setLink(e.target.value)} /></label>
           <button className="btn" disabled={busy || !(pdf || link.trim())} onClick={read}>{t('read_bulletin')}</button>
@@ -174,7 +180,49 @@ function Metrics({ m }) {
   )
 }
 
-function Today({ d, reload, toast }) {
+const LV_TEXT = { red: 'level_red', amber: 'level_amber', yellow: 'level_yellow', green: 'level_green' }
+
+/* Every report in one list: crack reports, SOS, help requests and road reports. Each row is the
+   original record, so opening it shows the same panel (and the same GN changes) as the boards. */
+function AllReports({ onOpen, stamp }) {
+  const { t, lang } = useT()
+  const [rows, setRows] = useState(null)
+  const [f, setF] = useState({ cat: '', level: '', gn: '', ver: '' })
+  useEffect(() => { get('/api/officer/all_reports', { lang }).then(d => setRows(d.rows)).catch(() => setRows([])) }, [lang, stamp])
+  if (!rows) return <p className="muted">{t('web_loading')}</p>
+  const gns = [...new Set(rows.map(r => r.gn).filter(Boolean))].sort()
+  const shown = rows.filter(r => (!f.cat || r.category === f.cat) && (!f.level || r.level === f.level)
+    && (!f.gn || r.gn === f.gn) && (!f.ver || r.verification_status === f.ver))
+  const sel = (k, all, opts) => (
+    <select className="input" value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} aria-label={t(all)}>
+      <option value="">{t(all)}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>)
+  return (
+    <section className="all-reports">
+      <h2 style={{ margin: '1.8rem 0 .7rem' }}>{t('all_reports')}</h2>
+      <div className="board-tools">
+        {sel('cat', 'f_all_cat', [['report', t('cat_crack')], ['sos', t('cat_sos')], ['assist', t('cat_assist')], ['road', t('cat_road')]])}
+        {sel('level', 'board_all_levels', Object.entries(LV_TEXT).map(([v, k]) => [v, t(k)]))}
+        {gns.length > 1 && sel('gn', 'f_all_gn', gns.map(g => [g, g]))}
+        {sel('ver', 'f_all_ver', ['PENDING_MANUAL_REVIEW', 'PENDING_REVIEW', 'VERIFIED'].map(v => [v, t(`as_ver_${v}`)]))}
+        <span className="small muted" style={{ alignSelf: 'center' }}>{t('f_count').replace('{n}', shown.length)}</span>
+      </div>
+      <div className="ar-list">
+        {!shown.length && <div className="kempty">{t('board_empty')}</div>}
+        {shown.slice(0, 200).map(r => (
+          <button key={`${r.open}${r.id}`} className={`ar-row lv-${r.level || 'road'}${r.manual_needed ? ' manual' : ''}`} onClick={() => onOpen?.({ kind: r.open, id: r.id })}>
+            <span className="ar-ref">{r.ref}</span>
+            <span className="ar-cat">{r.category === 'road' ? '🚧' : r.category === 'sos' ? '🆘' : r.category === 'assist' ? '🙋' : '⛰️'} {r.category_text}</span>
+            <span className="ar-title">{r.title}<span className="small muted"> · 📍 {r.place}</span></span>
+            <span className={`kc-lv lv-${r.level || 'road'}`}>{r.level ? t(LV_TEXT[r.level]).split(' — ')[0] : (r.severity_text || '—')}{r.manual_needed ? ` · ${t('as_temp')}` : ''}</span>
+            <span className="ar-ver">{r.manual_needed ? <b className="ar-manual">⚠ {t('as_ver_PENDING_MANUAL_REVIEW')}</b>
+              : r.assessment_status === 'LEGACY_UNCLASSIFIED' ? t('as_st_LEGACY_UNCLASSIFIED') : r.verification_status ? t(`as_ver_${r.verification_status}`) : ''}</span>
+            <span className="ar-at small muted">{r.at}</span>
+          </button>))}
+      </div>
+    </section>)
+}
+
+function Today({ d, reload, toast, onOpen }) {
   const { t } = useT()
   const remind = async id => { await post(`/api/officer/remind/${encodeURIComponent(id)}`); toast(t('reminder_sent')); reload() }
   const visited = async id => { await post(`/api/officer/reports/${id}/status`, { status: 'visited' }); reload() }
@@ -184,6 +232,8 @@ function Today({ d, reload, toast }) {
       {!d.todo.length && <div className="notice ok"><span className="ico">✅</span><div>{t('nothing_todo')}</div></div>}
       <div className="todo">
         {d.todo.map(item => {
+          if (item.kind === 'manual') return <TodoRow key={`m${item.id}`} item={{ ...item, title: `⚠ ${item.title}` }} cls="todo-manual"
+            actions={<button className="btn primary" onClick={() => onOpen?.({ kind: 'incident', id: item.id })}>{t('as_review_open')}</button>} />
           if (item.kind === 'alert') return <AlertTodo key={item.id} a={item} reload={reload} toast={toast} />
           if (item.kind === 'road') return <RoadTodo key={item.id} item={item} reload={reload} />
           if (item.kind === 'return') return <ReturnTodo key={item.id} item={item} reload={reload} toast={toast} />
@@ -192,6 +242,7 @@ function Today({ d, reload, toast }) {
           return <TodoRow key={`${item.kind}${item.id}`} item={{ ...item, title: `🌧️ ${item.title}` }} />
         })}
       </div>
+      <AllReports onOpen={onOpen} stamp={d} />
       {d.sent.length > 0 && (
         <details className="panel" style={{ marginTop: '1.2rem' }}>
           <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('messages_sent')} ({d.sent.length})</summary>
@@ -207,12 +258,12 @@ function ReportDetails({ id }) {
   const { t, lang } = useT()
   const [r, setR] = useState(null)
   useEffect(() => { get(`/api/officer/reports/${id}`, { lang }).then(setR).catch(() => setR({})) }, [id, lang])
-  if (!r) return <div className="details muted">{t('checking')}…</div>
+  if (!r) return <div className="details muted">{t('web_checking')}…</div>
   return (
     <div className="details">
       <div className="photos">
-        {r.has_photo && <figure><img src={photoUrl('report', id)} alt="" /><figcaption>{t('latest_photo')} · {r.at}</figcaption></figure>}
-        {r.previous && <figure><img src={photoUrl('report', r.previous.id)} alt="" /><figcaption>{t('previous_photo')} · {r.previous.at}</figcaption></figure>}
+        {r.has_photo && <figure><SecureImg src={photoUrl('report', id)} alt="" /><figcaption>{t('latest_photo')} · {r.at}</figcaption></figure>}
+        {r.previous && <figure><SecureImg src={photoUrl('report', r.previous.id)} alt="" /><figcaption>{t('previous_photo')} · {r.previous.at}</figcaption></figure>}
       </div>
       {r.summary?.text && <p><b>{t('summary')}:</b> {r.summary.text} {r.summary.machine_written && <span className="badge">{t('ai_written')}</span>}</p>}
       {r.note?.text && <p>💬 {r.note.text} {r.note.translated && <span className="badge mt" title={r.note.original}>{t('machine_translated')}</span>}</p>}
@@ -274,32 +325,7 @@ function FragmentRow({ r, open, onOpen, statuses, setStatus }) {
   )
 }
 
-function RoadsTab({ d, reload }) {
-  const { t } = useT()
-  const [noteFor, setNoteFor] = useState(null)
-  const [note, setNote] = useState('')
-  const act = async (id, action, body = {}) => { await post(`/api/officer/hazards/${id}/${action}`, body); setNoteFor(null); setNote(''); reload() }
-  if (!d.hazards.length) return <div className="notice ok"><span className="ico">✅</span><div>{t('no_hazards')}</div></div>
-  return d.hazards.map(h => (
-    <div key={h.id} className={`item lv-${h.status === 'cleared' ? 'green' : h.status === 'dismissed' ? 'none' : 'road'}`} style={{ flexWrap: 'wrap' }}>
-      <Dot level={h.status === 'cleared' ? 'green' : 'road'} />
-      <div className="grow">
-        <h4>{h.type}{h.road ? ` · ${h.road}` : ''} · {h.blockage_text}</h4>
-        <div className="sub">{h.status_text} · {h.place} · {h.updated} · <a href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} ↗</a></div>
-      </div>
-      <div className="row">
-        {h.status === 'verified' && <button className="btn" onClick={() => act(h.id, 'clearing')}>{t('start_clearing')}</button>}
-        {['verified', 'clearing'].includes(h.status) && <button className="btn primary" onClick={() => setNoteFor(noteFor === h.id ? null : h.id)}>{t('mark_cleared')}</button>}
-      </div>
-      {noteFor === h.id && (
-        <div className="drawer">
-          <label className="field"><span>{t('clear_note')}</span><input className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
-          <button className="btn primary" onClick={() => act(h.id, 'cleared', { note })}>{t('mark_cleared')}</button>
-        </div>
-      )}
-    </div>
-  ))
-}
+const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 
 function RainTab({ reload }) {
   const { t } = useT()
@@ -308,7 +334,7 @@ function RainTab({ reload }) {
   const check = async () => { setBusy(true); try { setRows(await post('/api/officer/rain_watch')); reload() } catch { setRows([]) } setBusy(false) }
   return (
     <>
-      <button className="btn primary" disabled={busy} onClick={check}>{busy ? t('checking') : t('check_forecast')}</button>
+      <button className="btn primary" disabled={busy} onClick={check}>{busy ? t('web_checking') : t('check_forecast')}</button>
       <div style={{ marginTop: '1rem' }}>
         {rows && !rows.length && <div className="notice ok"><span className="ico">☀️</span><div>{t('no_heavy_rain')}</div></div>}
         {rows?.map(p => <div key={p.spot_id} className={`item lv-${p.level}`}><Dot level={p.level} /><div><h4>{p.place}</h4><div className="sub">{t('forecast_24h')}: <b>{Math.round(p.forecast_24h)} mm</b></div></div></div>)}
@@ -322,17 +348,28 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
   const [d, setD] = useState(null)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [goto, setGoto] = useState(null)        // {kind: 'incident'|'hazard', id}
+  const [menu, setMenu] = useState(false)        // phone: side menu open
+  useEffect(() => { const k = e => e.key === 'Escape' && setMenu(false); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
+  useHashOpen(setGoto)
   const reload = useCallback(() => get('/api/officer/dashboard', { lang }).then(x => { setD(x); setErr('') }).catch(e => setErr(e.status === 401 ? 'login' : t('web_offline'))), [lang])
   useEffect(() => { reload(); const id = setInterval(reload, 30000); return () => clearInterval(id) }, [reload])
-  const tabs = [['today', '📋', t('todo_now')], ['reports', '📍', `${t('all_reports')}${d ? ` (${d.reports.filter(r => !['closed', 'fixed'].includes(r.status)).length})` : ''}`],
-    ['roads', '🚧', `${t('road_queue')}${d ? ` (${d.hazards.length})` : ''}`], ['rain', '🌧️', t('rain_watch')], ['map', '🗺️', t('map_title')]]
+  const tabs = [['today', '📋', t('gn_tab_overview')], ['board', '▦', t('gn_tab_board')],
+    ['roads', '🚧', `${t('road_queue')}${d ? ` (${d.hazards.length})` : ''}`], ['notices', '📢', t('gn_tab_notices')],
+    ['shelters', '🏫', t('gn_tab_shelters')], ['analytics', '📊', t('gn_tab_analytics')],
+    ['rain', '🌧️', t('rain_watch')], ['map', '🗺️', t('map_title')]]
   return (
     <div className="dash">
-      <nav className="rail" aria-label={t('officer_title')}>
+      <nav id="gn-menu" className={`rail${menu ? ' open' : ''}`} aria-label={t('officer_title')}>
         <div className="who"><b>{officer.name}</b>{d?.gn_label}</div>
-        {tabs.map(([k, i, label]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}><span>{i}</span>{label}</button>)}
+        {tabs.map(([k, i, label]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMenu(false); window.scrollTo(0, 0) }}><span>{i}</span>{label}</button>)}
       </nav>
+      {menu && <div className="rail-backdrop" onClick={() => setMenu(false)} />}
       <main>
+        <button className="rail-toggle" aria-expanded={menu} aria-controls="gn-menu" onClick={() => setMenu(m => !m)}>
+          <span className="burger" aria-hidden="true"><i /><i /><i /></span>
+          <span>{t('web_menu')}</span><span className="rt-now">· {(tabs.find(x => x[0] === tab) || tabs[0])[2]}</span>
+        </button>
         <section className="dash-hero">
           <Topo />
           <div className="dash-hero-in">
@@ -342,7 +379,8 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
                 <h1>{t('hello')}, {officer.name}</h1>
                 <p className="lede">{t('web_hero_officer')}</p>
               </div>
-              <button className="btn glass" onClick={reload}>↻ {t('web_refresh')}</button>
+              <div className="hero-actions"><GotoId onOpen={setGoto} />
+                <button className="btn glass" onClick={reload}>↻ {t('web_refresh')}</button></div>
             </div>
             {d && <Metrics m={d.metrics} />}
           </div>
@@ -352,16 +390,24 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
           {tab === 'today' && <>
             <NbriBanner />
             <Bulletin b={d.bulletin} reload={reload} />
-            <Today d={d} reload={reload} toast={setMsg} />
+            <div style={{ marginTop: '.8rem' }}><SituationCard demo={demo} /></div>
+            <Today d={d} reload={reload} toast={setMsg} onOpen={setGoto} />
           </>}
-          {tab === 'reports' && <Reports d={d} statuses={meta?.statuses || ['new', 'visited', 'monitoring', 'fixed', 'closed']} reload={reload} />}
-          {tab === 'roads' && <RoadsTab d={d} reload={reload} />}
+          {tab === 'board' && <Board toast={setMsg} />}
+          {tab === 'notices' && <NoticesTab toast={setMsg} />}
+          {tab === 'shelters' && <SheltersTab toast={setMsg} />}
+          {tab === 'analytics' && <Analytics onOpen={setGoto} />}
+          {tab === 'roads' && <RoadBoard toast={setMsg} />}
           {tab === 'rain' && <RainTab reload={reload} />}
           {tab === 'map' && <MapView demo={demo} officer />}
         </>}
       </main>
+      {goto?.kind === 'hazard' && <HazardPanel id={goto.id} onClose={() => { setGoto(null); clearHash() }} onChanged={reload} toast={setMsg} />}
+      {goto?.kind === 'incident' && <IncidentPanel id={goto.id} onClose={() => { setGoto(null); clearHash() }} onChanged={reload} onMoved={() => {}} toast={setMsg} />}
       <Toast text={msg} onDone={() => setMsg('')} />
     </div>
   )
 }
+
+const clearHash = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search) }
 

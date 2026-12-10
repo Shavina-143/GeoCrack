@@ -23,7 +23,7 @@ except ImportError:  # Heashalla's i18n.py not pulled yet
 # Shown if i18n.py has no word for a key (i18n falls back to English, then to the key itself).
 # Keys after "NEW" are not in the plan's minimum list — ask Heashalla to add them to i18n.py.
 ENGLISH = {
-    "app_title": "BimSanna",
+    "app_title": "GeoCrack",
     "choose_language": "Choose your language",
     "choose_spot": "Where is the crack?",
     "take_photo": "Take a photo",
@@ -451,10 +451,10 @@ def brand_header(subtitle: str | None = None, centered: bool = False, greeting: 
     if centered:
         greet = f"<div class='greet'>{html.escape(greeting)}</div>" if greeting else ""
         st.markdown(f"<div class='bs-hero big'>{_landscape()}<div class='card'>{logo(64)}"
-                    f"<div><div class='name'>BimSanna</div>{greet}{tag}</div></div></div>", unsafe_allow_html=True)
+                    f"<div><div class='name'>GeoCrack</div>{greet}{tag}</div></div></div>", unsafe_allow_html=True)
         return
     st.markdown(f"<div class='bs-hero'>{_landscape()}<div class='card'>{logo(46)}"
-                f"<div><div class='name'>BimSanna</div>{tag}</div></div></div>", unsafe_allow_html=True)
+                f"<div><div class='name'>GeoCrack</div>{tag}</div></div></div>", unsafe_allow_html=True)
 
 
 # ---------- language screen ----------
@@ -533,7 +533,7 @@ def sidebar_account() -> None:
     with st.sidebar:
         st.markdown(f"<div style='display:flex;align-items:center;gap:.6rem;margin-bottom:.6rem'>{logo(40)}"
                     f"<span style='font-family:Sora,sans-serif;font-size:1.35rem;font-weight:800;color:#F3F6F4'>"
-                    f"BimSanna</span></div>", unsafe_allow_html=True)
+                    f"GeoCrack</span></div>", unsafe_allow_html=True)
         user = st.session_state.get("user")
         if role == "officer":
             gn = st.session_state.get("officer_gn")

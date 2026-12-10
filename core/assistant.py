@@ -1,4 +1,4 @@
-"""core/assistant.py — the BimSanna assistant (owner: Haritha).
+"""core/assistant.py — the GeoCrack assistant (owner: Haritha).
 
 Two assistants, each answering only its own kind of question:
 
@@ -106,7 +106,7 @@ def _bulletin_rows(district: str = "", ds: str = "") -> dict:
     from core.nbro_feed import bulletin_status, nbro_level
     b = bulletin_status()
     if not b.get("available"):
-        return {"bulletin": "No NBRI bulletin has been loaded into BimSanna."}
+        return {"bulletin": "No NBRI bulletin has been loaded into GeoCrack."}
     out = {"message_id": b.get("message_id"), "valid": b.get("valid"),
            "valid_from": b.get("valid_from"), "valid_to": b.get("valid_to")}
     if ds or district:
@@ -128,7 +128,7 @@ def _resident_tools(ctx: dict) -> list:
 
     def area_status() -> dict:
         """Warning level for the place the resident chose: the official NBRI level for its DS division,
-        the latest BimSanna report level near it, and rain in the last 24 hours."""
+        the latest GeoCrack report level near it, and rain in the last 24 hours."""
         from core.geo import distance_km
         from core.rainfall import get_rainfall
         near = [r for r in load_reports() if r.get("lat") is not None and lat is not None
@@ -256,7 +256,7 @@ def _officer_tools(ctx: dict) -> list:
         return {"not_visited": rs}
 
     def nbri_bulletin(district: str = "", ds: str = "") -> dict:
-        """The latest NBRI landslide early-warning bulletin loaded into BimSanna, optionally for one DS division."""
+        """The latest NBRI landslide early-warning bulletin loaded into GeoCrack, optionally for one DS division."""
         return _bulletin_rows(district, ds)
 
     def heavy_rain_forecast() -> dict:
@@ -308,7 +308,7 @@ def _system(role: str, lang: str, ctx: dict) -> str:
     language = LANGUAGE_NAMES.get(lang, "English")
     today = datetime.now().strftime("%Y-%m-%d %H:%M")
     if role == "officer":
-        who = (f"You are the BimSanna assistant for a Grama Niladhari (GN) officer in Sri Lanka "
+        who = (f"You are the GeoCrack assistant for a Grama Niladhari (GN) officer in Sri Lanka "
                f"({ctx.get('officer_name') or 'GN officer'}, division: "
                f"{'all divisions (demo)' if ctx.get('officer_gn') in (None, '', '__all__') else ctx['officer_gn']}). "
                f"Help them see what needs action, summarise reports, NBRI warnings, rain and roads. "
@@ -316,7 +316,7 @@ def _system(role: str, lang: str, ctx: dict) -> str:
                f"they must check and send themselves.")
     else:
         gn = ctx.get("gn") or {}
-        who = (f"You are the BimSanna assistant for a resident in Sri Lanka. Their chosen place is "
+        who = (f"You are the GeoCrack assistant for a resident in Sri Lanka. Their chosen place is "
                f"{gn.get('gn', '')}, {gn.get('ds', '')}, {gn.get('district', '')}. Help them understand the "
                f"warning level, their reports, roads, rain, safe places and emergency contacts.")
     try:
@@ -339,8 +339,8 @@ def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]
     from google.adk.runners import InMemoryRunner
 
     tools = _officer_tools(ctx) if role == "officer" else _resident_tools(ctx)
-    agent = Agent(name=f"bimsanna_{role}", model=ai._active_model or ai.MODEL,
-                  description="BimSanna landslide assistant", instruction=_system(role, lang, ctx), tools=tools)
+    agent = Agent(name=f"geocrack_{role}", model=ai._active_model or ai.MODEL,
+                  description="GeoCrack landslide assistant", instruction=_system(role, lang, ctx), tools=tools)
     runner = InMemoryRunner(agent=agent, app_name="bimsanna")
     user_id, session_id = "user", uuid.uuid4().hex
     import asyncio

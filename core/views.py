@@ -1,4 +1,4 @@
-"""BimSanna - show any report in the language of the person looking at it (owner: Haritha).
+"""GeoCrack - show any report in the language of the person looking at it (owner: Haritha).
 
 Every person chooses their own language when they open the app (like gov.lk).
 A report is stored once; each person sees it in their own language:
@@ -31,24 +31,37 @@ LANG_NAMES = {"si": "සිංහල", "ta": "தமிழ்", "en": "English"}
 
 
 def _load_cache() -> dict:
-    if CACHE_FILE.exists():
-        return json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-    return {}
+    from core.safe_json import read_json
+    c = read_json(CACHE_FILE, {})
+    return c if isinstance(c, dict) else {}
 
 
 def _save_cache(cache: dict) -> None:
-    CACHE_FILE.parent.mkdir(exist_ok=True)
-    CACHE_FILE.write_text(json.dumps(cache, indent=2, ensure_ascii=False), encoding="utf-8")
+    """Merge these entries into the saved cache (never drops what another thread just saved)."""
+    from core.safe_json import update_json
+    update_json(CACHE_FILE, {}, lambda cur: {**(cur if isinstance(cur, dict) else {}), **cache})
+
+
+def _cache_set(key: str, value) -> None:
+    from core.safe_json import update_json
+    update_json(CACHE_FILE, {}, lambda cur: {**(cur if isinstance(cur, dict) else {}), key: value})
 
 
 def _cached(key: str, make):
-    """Return the saved value for key, or make it, save it and return it."""
+    """Return the saved value for key, or make it, save it and return it.
+    While answering a screen (bg.FAST), a missing value is made in the background instead and
+    bg.Later is raised: callers fall back to the original text until the next refresh."""
+    from core import bg
     cache = _load_cache()
     if key in cache:
         return cache[key]
+    if bg.FAST.get():
+        def make_and_save():
+            _cache_set(key, make())
+        bg.run_once("cache|" + key, make_and_save)
+        raise bg.Later(key)
     value = make()
-    cache[key] = value
-    _save_cache(cache)
+    _cache_set(key, value)
     return value
 
 

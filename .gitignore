@@ -238,3 +238,9 @@ eval/photos/
 firebase-key.json
 *firebase-adminsdk*.json
 .firebase/
+
+# Old app builds (safe to delete)
+_old_builds/
+
+# Local backups of data/ (private)
+backups/

@@ -293,7 +293,7 @@ with page:
 
         with st.expander(f"{tr('no_data_title', lang)}"):
             from urllib.parse import quote
-            body = (f"BimSanna: {tr('sms_body', lang)} {where['place']} "
+            body = (f"GeoCrack: {tr('sms_body', lang)} {where['place']} "
                     f"({where['lat']:.5f}, {where['lng']:.5f}). {note}").strip()
             st.markdown(f"{tr('no_data_help', lang)}\n\n"
                         f"<a href='sms:?body={quote(body)}' style='display:inline-block;margin:.2rem .4rem .2rem 0;padding:.45rem .8rem;"

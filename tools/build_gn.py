@@ -1,13 +1,12 @@
-"""Cut the 127 MB national GN boundary file down to the hill-country districts.
+"""Cut the 127 MB national GN boundary file down to what GeoCrack needs (all 25 districts).
 
 1. Download lka_admin_boundaries.geojson.zip from
    https://data.humdata.org/dataset/cod-ab-lka  (Survey Department of Sri Lanka, COD-AB)
 2. Put the zip next to the bimsanna folder (NOT inside it - it is too big for GitHub)
 3. From the bimsanna folder run:
        python tools/build_gn.py ..\\lka_admin_boundaries.geojson.zip
-   -> writes data_static/gn_hill.geojson (~15 MB) and data_static/ds_hill.geojson (for the map)
-
-Districts kept: the landslide-prone ones in NBRI bulletins (edit DISTRICTS if needed).
+   -> writes data_static/gn_lk.geojson (all GN divisions, simplified) and data_static/ds_lk.geojson (map)
+   Add --hill to keep only the 13 NBRI landslide districts (old gn_hill/ds_hill files).
 """
 
 import json
@@ -16,10 +15,12 @@ import sys
 import zipfile
 from pathlib import Path
 
-DISTRICTS = {"Badulla", "Nuwara Eliya", "Kandy", "Kegalle", "Ratnapura", "Matale",
+HILL_DISTRICTS = {"Badulla", "Nuwara Eliya", "Kandy", "Kegalle", "Ratnapura", "Matale",
              "Kalutara", "Galle", "Matara", "Hambantota", "Monaragala", "Kurunegala", "Colombo"}
 ROUND = 4          # decimal places kept (~10 m)
-SIMPLIFY_EVERY = 6  # keep every Nth point (keeps the file ~15 MB; GN edges move by a few metres)
+SIMPLIFY_EVERY = 8  # keep every Nth point (all-island file stays ~25 MB; GN edges move by a few metres)
+DISTRICTS = None    # None = all 25 districts; set by --hill
+SUFFIX = "lk"
 
 
 def pick(props: dict, *starts) -> str:
@@ -58,7 +59,7 @@ def main(zip_path: str) -> None:
     for f in data["features"]:
         p = f["properties"]
         district = pick(p, "adm2_en", "adm2_name", "adm2name").replace(" District", "").strip()
-        if district not in DISTRICTS:
+        if DISTRICTS and district not in DISTRICTS:
             continue
         g = f["geometry"]
         polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
@@ -76,10 +77,12 @@ def main(zip_path: str) -> None:
                         "district": district,
                         "district_si": (p.get("adm2_name1") or "").split(" ")[0].strip(),
                         "district_ta": re.sub(r"\s*மாவ\S*$", "", p.get("adm2_name2") or "").strip(),
-                        "province": pick(p, "adm1_en", "adm1_name", "adm1name"),
+                        "province": pick(p, "adm1_en", "adm1_name", "adm1name").replace(" Province", "").strip(),
+                        "province_si": re.sub(r"\s*පළාත$", "", p.get("adm1_name1") or "").strip(),
+                        "province_ta": re.sub(r"\s*மாகாணம்$", "", p.get("adm1_name2") or "").strip(),
                     }})
     Path("data_static").mkdir(exist_ok=True)
-    target = Path("data_static") / "gn_hill.geojson"
+    target = Path("data_static") / f"gn_{SUFFIX}.geojson"
     target.write_text(json.dumps({"type": "FeatureCollection", "features": out},
                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(out)} GN divisions to {target} ({target.stat().st_size / 1e6:.1f} MB)")
@@ -95,7 +98,7 @@ def build_ds(zip_path: str) -> None:
     for f in data["features"]:
         p = f["properties"]
         district = pick(p, "adm2_en", "adm2_name", "adm2name").replace(" District", "").strip()
-        if district not in DISTRICTS:
+        if DISTRICTS and district not in DISTRICTS:
             continue
         g = f["geometry"]
         polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
@@ -106,11 +109,14 @@ def build_ds(zip_path: str) -> None:
                     "properties": {"ds": pick(p, "adm3_en", "adm3_name", "adm3name"),
                                    "ds_si": p.get("adm3_name1") or "", "ds_ta": p.get("adm3_name2") or "",
                                    "district": district}})
-    target = Path("data_static") / "ds_hill.geojson"
+    target = Path("data_static") / f"ds_{SUFFIX}.geojson"
     target.write_text(json.dumps({"type": "FeatureCollection", "features": out},
                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(out)} DS divisions to {target} ({target.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "../lka_admin_boundaries.geojson.zip")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--hill" in sys.argv:
+        DISTRICTS, SUFFIX, SIMPLIFY_EVERY = HILL_DISTRICTS, "hill", 6
+    main(args[0] if args else "../lka_admin_boundaries.geojson.zip")

@@ -1,4 +1,4 @@
-"""BimSanna - Gemini calls (owner: Haritha).
+"""GeoCrack - Gemini calls (owner: Haritha).
 
 check_signs(image_bytes)            -> dict  (NBRO warning signs in one photo)
 compare_crack(before, after, d1, d2) -> dict (has the crack changed between two photos?)

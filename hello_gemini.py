@@ -8,6 +8,6 @@ client = genai.Client()    # picks up the key automatically
 
 response = client.models.generate_content(
     model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-    contents="Say 'BimSanna works' in Sinhala, Tamil and English.",
+    contents="Say 'GeoCrack works' in Sinhala, Tamil and English.",
 )
 print(response.text)

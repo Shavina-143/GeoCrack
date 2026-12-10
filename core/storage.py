@@ -22,22 +22,17 @@ _lock = threading.Lock()  # Streamlit runs each browser tab in its own thread
 # ---------- internal helpers ----------
 
 def _read_all() -> list[dict]:
-    if not REPORTS_FILE.exists():
-        return []
-    try:
-        with open(REPORTS_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except (json.JSONDecodeError, OSError):
-        return []
+    # read_json repairs a broken file instead of returning [] (which the next save would
+    # write back, losing every report).
+    from core.safe_json import read_json
+    data = read_json(REPORTS_FILE, [])
+    return data if isinstance(data, list) else []
 
 
 def _write_all(reports: list[dict]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = REPORTS_FILE.with_suffix(".json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(reports, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, REPORTS_FILE)  # atomic: a crash never leaves half a file
+    # atomic (temp file + rename) and keeps safe_json's read cache in step
+    from core.safe_json import write_json
+    write_json(REPORTS_FILE, reports)
 
 
 def _next_id(reports: list[dict]) -> str:
@@ -83,10 +78,11 @@ def load_reports() -> list[dict]:
         return _read_all()
 
 
-def last_photo_for_spot(spot_id: str) -> tuple[bytes, str] | None:
-    """(photo bytes, taken_at) of the newest saved photo for this spot, or None."""
+def last_photo_for_spot(spot_id: str, exclude_id: str | None = None) -> tuple[bytes, str] | None:
+    """(photo bytes, taken_at) of the newest saved photo for this spot, or None.
+    exclude_id: the report being checked right now (its photo is saved before the check)."""
     reports = [r for r in load_reports()
-               if r.get("spot_id") == spot_id and r.get("photo_path")]
+               if r.get("spot_id") == spot_id and r.get("photo_path") and r.get("id") != exclude_id]
     reports.sort(key=lambda r: r.get("taken_at", ""), reverse=True)
     for r in reports:
         p = Path(r["photo_path"])

@@ -1,4 +1,4 @@
-"""BimSanna - the demo spots everyone shares (owner: Haritha).
+"""GeoCrack - the demo spots everyone shares (owner: Haritha).
 
 Imara's Report page uses this list for the "choose your spot" dropdown, and
 alerts.py / followups.py use it to know which GN division a spot belongs to.

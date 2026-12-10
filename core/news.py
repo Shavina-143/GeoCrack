@@ -1,4 +1,4 @@
-"""BimSanna - latest landslide news for the Report page slider (owner: Haritha).
+"""GeoCrack - latest landslide news for the Report page slider (owner: Haritha).
 
 get_landslide_news(district, lang="en") -> list of
     {"title", "date", "summary", "source", "source_url", "ai_written": True}
@@ -25,6 +25,8 @@ Try it:
 """
 
 import json
+
+from core.safe_json import read_json, write_json
 import re
 import sys
 import time
@@ -85,7 +87,7 @@ def _load_cache() -> dict:
 
 def _save_cache(cache: dict) -> None:
     CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(CACHE_FILE, cache)
 
 
 def _parse_items(text: str) -> list[dict]:

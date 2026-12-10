@@ -1,4 +1,4 @@
-"""app.py — BimSanna entry point. Run: py -m streamlit run app.py
+"""app.py — GeoCrack entry point. Run: py -m streamlit run app.py
 
 1. Returning resident on this browser -> straight to the Report page (stays signed in)
 2. Language screen (සිංහල · தமிழ் · English); language buttons stay at the top of every page
@@ -12,7 +12,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 load_dotenv()
-st.set_page_config(page_title="BimSanna", page_icon="⛰️", layout="wide",
+st.set_page_config(page_title="GeoCrack", page_icon="⛰️", layout="wide",
                    initial_sidebar_state="auto")
 
 from core.ui import apply_style, language_screen, role_screen, sidebar_account, tr  # noqa: E402
@@ -41,13 +41,13 @@ if not ss.get("_login_checked") and not ss.get("user"):
                 ss.setdefault("lang", user.get("language", "si"))
 
 if "lang" not in ss:
-    pg = st.navigation([st.Page(language_screen, title="BimSanna", url_path="start")], position="hidden")
+    pg = st.navigation([st.Page(language_screen, title="GeoCrack", url_path="start")], position="hidden")
 elif "role" not in ss:
     top_bar()
-    pg = st.navigation([st.Page(role_screen, title="BimSanna", url_path="who")], position="hidden")
+    pg = st.navigation([st.Page(role_screen, title="GeoCrack", url_path="who")], position="hidden")
 elif ss["role"] == "resident" and not ss.get("user"):
     top_bar()
-    pg = st.navigation([st.Page(signup_screen, title="BimSanna", url_path="signup")], position="hidden")
+    pg = st.navigation([st.Page(signup_screen, title="GeoCrack", url_path="signup")], position="hidden")
 else:
     lang = ss["lang"]
     report = st.Page("pages/1_Report.py", title=tr("go_report", lang), icon="📷",

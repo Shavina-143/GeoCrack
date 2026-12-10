@@ -1,6 +1,6 @@
 """pages/3_Roads.py — public road alerts: "traffic ahead – earth slip" (owner: Haritha).
 
-Google Maps shows that a road is slow. BimSanna says why. Only hazards a GN officer has
+Google Maps shows that a road is slow. GeoCrack says why. Only hazards a GN officer has
 checked are shown here (verified / clearing, for 24 h; cleared, for 6 h).
 """
 

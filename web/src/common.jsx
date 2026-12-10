@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { get } from './api'
+import { createPortal } from 'react-dom'
+import { get, store } from './api'
 import { useT } from './i18n'
 
 export const LEVEL_NUM = { red: 3, amber: 2, yellow: 1, green: 0 }
@@ -96,32 +97,175 @@ export function EmergencyCard({ hospitals }) {
   )
 }
 
-export function PhotoPicker({ file, onChange }) {
+/* Live camera inside the page. Works on laptops too (a file input with `capture` only opens a
+   file picker there). Needs https or localhost; if it fails the person can still use the gallery. */
+function CameraModal({ onShot, onClose }) {
   const { t } = useT()
-  const input = useRef()
+  const video = useRef()
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let stream
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 } }, audio: false })
+      .then(s => { stream = s; video.current.srcObject = s; video.current.play().catch(() => {}) })
+      .catch(() => setErr(t('web_camera_failed')))
+    return () => stream?.getTracks().forEach(tr => tr.stop())
+  }, [])
+  const shoot = () => {
+    const v = video.current
+    if (!v?.videoWidth) return
+    const c = document.createElement('canvas')
+    c.width = v.videoWidth; c.height = v.videoHeight
+    c.getContext('2d').drawImage(v, 0, 0)
+    c.toBlob(b => b && onShot(new File([b], `photo-${Date.now()}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', .9)
+  }
+  return (
+    createPortal(<div className="modal" role="dialog" aria-modal="true" aria-label={t('web_take_photo')}>
+      <div className="modal-card camera">
+        {err ? <div className="notice bad">{err}</div> : <video ref={video} playsInline muted />}
+        <div className="row" style={{ justifyContent: 'center', marginTop: '.8rem' }}>
+          <button type="button" className="btn" onClick={onClose}>{t('web_cancel')}</button>
+          {!err && <button type="button" className="shutter" aria-label={t('web_capture')} onClick={shoot} />}
+        </div>
+      </div>
+    </div>, document.body)
+  )
+}
+
+/* Phone photos are often 4-8 MB. Shrink to 1600 px JPEG (~300-600 KB) before upload: much faster on
+   mobile data and Gemini needs no more detail than that. Falls back to the original file. */
+export async function shrinkPhoto(file, maxSide = 1600) {
+  if (!file || !file.type?.startsWith('image/') || file.size < 700 * 1024) return file
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
+    const c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85))
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file
+  } catch { return file }
+}
+
+export function PhotoPicker({ file, onChange: setFile }) {
+  const onChange = async f => setFile(f ? await shrinkPhoto(f) : null)
+  const { t } = useT()
+  const gallery = useRef()
+  const phoneCam = useRef()
   const [url, setUrl] = useState(null)
+  const [camera, setCamera] = useState(false)
   useEffect(() => {
     if (!file) { setUrl(null); return }
     const u = URL.createObjectURL(file)
     setUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [file])
+  const canLive = !!navigator.mediaDevices?.getUserMedia && window.isSecureContext
+  const take = () => (canLive ? setCamera(true) : phoneCam.current.click())
+  const pick = e => { onChange(e.target.files?.[0] || null); e.target.value = '' }
   return (
     <div>
-      <input ref={input} type="file" accept="image/*" capture="environment" hidden
-        onChange={e => { onChange(e.target.files?.[0] || null); e.target.value = '' }} />
+      <input ref={gallery} type="file" accept="image/*" hidden onChange={pick} />
+      <input ref={phoneCam} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
       {url ? (
         <div className="preview">
           <img src={url} alt="" />
-          <button type="button" className="btn" onClick={() => input.current.click()}>{t('web_retake')}</button>
+          <div className="preview-acts">
+            <button type="button" className="btn" onClick={take}>📷 {t('web_take_photo')}</button>
+            <button type="button" className="btn" onClick={() => gallery.current.click()}>🖼️ {t('web_gallery')}</button>
+          </div>
         </div>
       ) : (
-        <button type="button" className="dropzone" onClick={() => input.current.click()}>
-          <span className="cam">📷</span>
-          {t('web_add_photo')}
-        </button>
+        <div className="photo-pick">
+          <button type="button" className="dropzone" data-qa="camera" onClick={take}>
+            <span className="cam">📷</span>{t('web_take_photo')}
+          </button>
+          <button type="button" className="btn gallery-btn" onClick={() => gallery.current.click()}>🖼️ {t('web_gallery')}</button>
+        </div>
       )}
+      {camera && <CameraModal onClose={() => setCamera(false)} onShot={f => { onChange(f); setCamera(false) }} />}
     </div>
+  )
+}
+
+/* Always-visible help: emergency numbers and hospitals near the chosen place. */
+export function HelpStrip({ where }) {
+  const { t } = useT()
+  return (
+    <div className="help-strip">
+      <b>🆘 {t('web_help_title')}</b>
+      <div className="calls">
+        {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}>📞 {n} · {t(`em_${n}`)}</a>)}
+        {where?.lat != null && <a className="btn" href={`https://www.google.com/maps/search/hospital/@${where.lat},${where.lng},13z`}
+          target="_blank" rel="noreferrer">🏥 {t('web_hospitals')} ↗</a>}
+      </div>
+    </div>
+  )
+}
+
+/* The NBRI warning as it applies to where the person is: "you are in a warning area", which DS
+   areas NBRI named in that district, and the person's own DS level. Optional browser notification. */
+function localDate(text, lang) {
+  const d = new Date(text)
+  if (isNaN(d)) return text
+  try { return d.toLocaleString(`${lang}-LK`, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) } catch { return text }
+}
+
+export function NbriAlert({ district, ds }) {
+  const { t, lang } = useT()
+  const [n, setN] = useState(null)
+  const [perm, setPerm] = useState(() => (window.Notification ? Notification.permission : 'unsupported'))
+  useEffect(() => {
+    if (!district) return
+    let live = true
+    const load = () => get('/api/nbri', { lang, district, ds }).then(x => {
+      if (!live) return
+      setN(x)
+      if (x.reading) setTimeout(load, 15000)
+    }).catch(() => live && setN({ reachable: false }))
+    load()
+    return () => { live = false }
+  }, [lang, district, ds])
+
+  const warned = n?.reachable && n.your_district_warned
+  const fill = (k, v) => t(k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '')
+  useEffect(() => {          // one notification per NBRI notice and district
+    if (!warned || perm !== 'granted') return
+    const key = `bimsanna_notified_${n.link}_${district}`
+    if (store.get(key)) return
+    store.set(key, true)
+    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/logo.svg', tag: key }) } catch {}
+  }, [warned, perm, n?.link])
+
+  if (!n) return null
+  if (!n.reachable) return <NbriBanner district={district} ds={ds} />
+  if (!warned) {
+    if (n.no_warning) return <NbriBanner district={district} ds={ds} />
+    return <div className="notice info"><span className="ico">🏛️</span><div>
+      {fill('web_warn_none_here', { list: n.districts.join(', '), d: n.your_district || district })}{' '}
+      <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
+  }
+  const lv = { 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }
+  const col = { 3: 'red', 2: 'amber', 1: 'yellow' }
+  const ask = async () => { try { setPerm(await Notification.requestPermission()) } catch {} }
+  return (
+    <section className={`alert-card${n.ds_level === 3 ? ' l3' : ''}`} role="alert">
+      <div className="alert-head"><span className="alert-ico">⚠️</span><h2>{t('web_warn_title')}</h2></div>
+      <p className="alert-lead">{fill('web_warn_district', { d: n.your_district })}
+        {n.issued && <span className="muted small"> · {t('web_issued')} {localDate(n.issued, lang)}</span>}</p>
+      {n.ds_name && <p className="alert-you">{fill('web_warn_yours', { ds: n.ds_name })}{' '}
+        <b className={`lvl lv-${col[n.ds_level] || 'green'}`}>{n.ds_level ? t(lv[n.ds_level]) : t('nbro_none')}</b></p>}
+      {(n.ds_rows || []).length > 0 && <>
+        <p className="small" style={{ margin: '.6rem 0 .3rem', fontWeight: 700 }}>{fill('web_warn_areas', { d: n.your_district })}</p>
+        <ul className="areas">{n.ds_rows.map(r => <li key={r.level}><Dot level={col[r.level]} /> <b>{t(lv[r.level])}:</b> {r.ds.join(', ')}</li>)}</ul>
+      </>}
+      {n.reading && <p className="small muted"><i>⏳ {t('nbri_reading')}</i></p>}
+      <p className="alert-do">{t('web_warn_do')}</p>
+      <div className="row">
+        <a className="btn" href={n.link} target="_blank" rel="noreferrer">🏛️ {t('nbri_read_link')} ↗</a>
+        {perm === 'default' && <button className="btn" onClick={ask}>🔔 {t('web_notify_on')}</button>}
+        {perm === 'granted' && <span className="small muted">🔔 {t('web_notify_done')}</span>}
+      </div>
+    </section>
   )
 }
 

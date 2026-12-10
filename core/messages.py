@@ -1,4 +1,4 @@
-"""BimSanna - warning messages to residents (owner: Heashalla).
+"""GeoCrack - warning messages to residents (owner: Heashalla).
 
 These are FIXED messages, written once and checked by native speakers.
 The AI never writes safety instructions: they must be exact.

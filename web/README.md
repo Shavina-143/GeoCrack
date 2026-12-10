@@ -1,4 +1,4 @@
-# BimSanna web app (React + Firebase)
+# GeoCrack web app (React + Firebase)
 
 The React app (this folder) is the new front end for residents and GN officers.
 `api.py` in the main folder is a small Python API over the same `core/` code the Streamlit

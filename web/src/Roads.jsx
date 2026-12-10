@@ -1,19 +1,203 @@
-import { useEffect, useState } from 'react'
-import { get } from './api'
-import { HazardItem, Hero } from './common'
+import { useEffect, useMemo, useState } from 'react'
+import { audioUrl, get, photoUrl, post } from './api'
+import { SecureAudio, SecureImg } from './Secure'
+import { Toast } from './common'
 import { useT } from './i18n'
 
-/* Only road problems a GN officer has checked are public. */
-export default function Roads() {
+const COLS = ['reported', 'verified', 'clearing', 'closed']
+const BLK = ['completely_blocked', 'one_lane_blocked', 'passable_with_caution']
+const blkLevel = b => (b === 'completely_blocked' ? 'red' : b === 'one_lane_blocked' ? 'amber' : 'yellow')
+
+export const linkFor = ref => `${location.origin}${location.pathname}#${ref}`
+
+export function CopyLink({ refId }) {
+  const { t } = useT()
+  const [done, setDone] = useState(false)
+  if (!refId) return null
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(linkFor(refId)) } catch { /* old browser: the hash still works */ }
+    setDone(true); setTimeout(() => setDone(false), 1500)
+  }
+  return <button className="btn glass small-btn" onClick={copy}>🔗 {done ? t('web_copied') : t('web_copy_link')}</button>
+}
+
+/* ---------- Road hazards board ---------- */
+export function RoadBoard({ toast }) {
   const { t, lang } = useT()
-  const [items, setItems] = useState(null)
-  useEffect(() => { get('/api/hazards_public', { lang }).then(setItems).catch(() => setItems([])) }, [lang])
+  const [data, setData] = useState(null)
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(null)     // hazard id
+  const load = () => get('/api/officer/road_board', { lang }).then(setData).catch(() => setData({ cards: [] }))
+  useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [lang])
+  const cards = useMemo(() => (data?.cards || []).filter(c => !q || `${c.ref} ${c.title} ${c.place}`.toLowerCase().includes(q.toLowerCase())), [data, q])
+  if (!data) return <p className="muted">{t('web_loading')}</p>
+  // Show the change at once; the server confirms in the background.
+  const moved = (id, col) => setData(d => ({ ...d, cards: d.cards.map(c => (c.id === id ? { ...c, col } : c)) }))
   return (
-    <div className="page">
-      <Hero size="sm" title={t('road_alerts')} sub={t('web_roads_sub')} />
-      {items === null ? <p className="muted">{t('web_loading')}</p>
-        : !items.length ? <div className="empty">{t('no_road_alerts')}</div>
-        : items.map(h => <HazardItem key={h.id} h={h} />)}
+    <div className="board-wrap">
+      <div className="board-tools">
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={`🔎 ${t('board_search')}`} aria-label={t('board_search')} />
+      </div>
+      <p className="small muted" style={{ margin: '.2rem 0 .7rem' }}>{t('rb_hint')}</p>
+      <div className="kanban">
+        {COLS.map(col => {
+          const list = cards.filter(c => c.col === col)
+          return (
+            <section key={col} className="kcol">
+              <header><span>{t(`rb_${col}`)}</span><span className="count">{list.length}</span></header>
+              <div className="kcards">
+                {!list.length && <div className="kempty">{t('board_empty')}</div>}
+                {list.map(c => <RoadCard key={c.id} c={c} onOpen={() => setOpen(c.id)} />)}
+              </div>
+            </section>)
+        })}
+      </div>
+      {open && <HazardPanel id={open} card={data.cards.find(c => c.id === open)} onClose={() => setOpen(null)} onChanged={load} onMoved={moved} toast={toast} />}
     </div>
   )
+}
+
+function RoadCard({ c, onOpen }) {
+  const { t } = useT()
+  const lv = c.col === 'closed' ? 'green' : blkLevel(c.blockage)
+  return (
+    <button className={`kcard lv-${lv}`} onClick={onOpen}>
+      <div className="kc-top"><span className="kc-ref">{c.ref}</span><span className={`kc-lv lv-${lv}`}>{c.col === 'closed' ? c.status_text : c.blockage_text}</span></div>
+      <div className="kc-title">🚧 {c.title}</div>
+      {c.manual_needed && c.col === 'reported' && <div className="kc-manual">⚠ {t('as_ver_PENDING_MANUAL_REVIEW')}</div>}
+      <div className="kc-meta">📍 {c.place}</div>
+      <div className="kc-foot">
+        <span>🕒 {c.at.slice(5)}</span>
+        {c.has_photo && <span>📷</span>}
+        {c.from_news && <span>📰 {t('rb_from_news')}</span>}
+        {c.said && <span>🧑 {t('web_resident_said')}</span>}
+      </div>
+    </button>)
+}
+
+export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
+  const { t, lang } = useT()
+  const [h, setH] = useState(null)
+  const [blk, setBlk] = useState('')
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const load = () => get(`/api/officer/hazard/${id}`, { lang }).then(x => { setH(x); setBlk(b => b || x.blockage || 'completely_blocked') }).catch(() => setH(h0 => h0 || { error: true }))
+  useEffect(() => { load() }, [id, lang])
+  const act = async (action, body, col, status) => {
+    setErr('')
+    const before = h.col
+    onMoved?.(id, col)
+    setH(x => ({ ...x, col, status, status_text: t(`hz_${status}`) }))
+    setText('')
+    toast?.(t(`hz_${status}`))
+    try { await post(`/api/officer/hazards/${id}/${action}`, body) } catch (e) { onMoved?.(id, before); setErr(t(e.code) !== e.code ? t(e.code) : t('web_offline')) }
+    load(); onChanged?.()
+  }
+  const c = h && !h.error ? h : card
+  return (
+    <div className="side-wrap" onClick={onClose}>
+      <aside className="side" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={c?.ref}>
+        <header className="side-head">
+          <div className="grow"><div className="small" style={{ opacity: .8 }}>{c?.ref} · {c?.status_text}</div>
+            <h2>🚧 {c?.title || '…'}</h2></div>
+          <CopyLink refId={c?.ref} />
+          <button className="btn glass" onClick={onClose} aria-label={t('web_close')}>✕</button>
+        </header>
+        {!h ? <p className="muted" style={{ padding: '1rem' }}>{t('web_loading')}</p> : h.error ? <p style={{ padding: '1rem' }}>{t('web_offline')}</p> : (
+          <div className="side-body">
+            <div className="row" style={{ gap: '.4rem' }}>
+              <span className={`kc-lv lv-${blkLevel(h.blockage)}`}>{h.blockage_text}</span>
+              <span className="badge">{h.status_text}</span>
+              {h.from_news && <span className="badge">📰 {t('rb_from_news')}</span>}
+            </div>
+            <p className="small muted" style={{ margin: '.4rem 0' }}>📍 {h.place} · 🕒 {h.created}
+              {h.maps && <> · <a href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} ↗</a></>}</p>
+            {h.has_photo && <figure className="hz-photo"><SecureImg src={photoUrl('hazard', h.id)} alt={t('rb_photo')} /><figcaption>{t('rb_photo')}</figcaption></figure>}
+            {(h.said_type || h.said_blockage) && <p>🧑 <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
+            {h.ai_off && <div className="manual-box"><b>⚠ {t('as_status_text')}</b><p>{t('ai_off')}</p></div>}
+            {h.ai_pending && <p className="small muted">⏳ {t('as_src_PENDING')}</p>}
+            {h.has_audio && <SecureAudio src={audioUrl('hazard', h.id)} transcript={h.voice_text} />}
+            {!h.has_audio && h.voice_text && <p className="small">🎙️ {t('as_voice')}: “{h.voice_text}”</p>}
+            {!h.from_news && !h.ai_off && !h.ai_pending && <div className="ai-box"><p style={{ margin: 0 }}>🤖 <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}
+              {h.confidence != null && <> · {t('rb_conf')}: <b>{Math.round(h.confidence * 100)}%</b></>}</p>
+              {h.evidence && <p className="small" style={{ margin: '.3rem 0 0' }}>{h.evidence}</p>}</div>}
+            {h.note && <p>💬 {h.note}</p>}
+            {h.source_url && <p><a href={h.source_url} target="_blank" rel="noreferrer">{t('roads_source')} ↗</a></p>}
+            {h.gn_note && <p>✅ {h.gn_note}</p>}
+            {h.dismiss_reason && <p>✖ <b>{t('rb_reason')}:</b> {h.dismiss_reason}</p>}
+
+            {h.status === 'reported' && <>
+              <h3 className="side-h">{t('rb_decide')}</h3>
+              <div className="move-box">
+                <label className="field"><span>🚧</span>
+                  <select className="input" value={blk} onChange={e => setBlk(e.target.value)}>
+                    {BLK.map(b => <option key={b} value={b}>{t(`blk_${b}`)}</option>)}
+                  </select></label>
+                <button className="btn primary" onClick={() => act('verify', { blockage: blk }, 'verified', 'verified')}>{t('verify_hazard')}</button>
+                <textarea className="input" value={text} onChange={e => setText(e.target.value)} placeholder={t('rb_reason_ph')} aria-label={t('dismiss_reason')} />
+                <button className="btn" disabled={!text.trim()} onClick={() => act('dismiss', { reason: text }, 'closed', 'dismissed')}>{t('dismiss_alert')}</button>
+              </div></>}
+            {['verified', 'clearing'].includes(h.status) && <>
+              <h3 className="side-h">{t('rb_decide')}</h3>
+              <div className="move-box">
+                {h.status === 'verified' && <button className="btn" onClick={() => act('clearing', {}, 'clearing', 'clearing')}>{t('rb_start_clearing')}</button>}
+                <textarea className="input" value={text} onChange={e => setText(e.target.value)} placeholder={t('rb_cleared_ph')} aria-label={t('clear_note')} />
+                <button className="btn primary" onClick={() => act('cleared', { note: text }, 'closed', 'cleared')}>{t('mark_cleared')}</button>
+              </div></>}
+            {err && <div className="notice bad small" style={{ marginTop: '.6rem' }}>{err}</div>}
+
+            <h3 className="side-h">🕒 {t('board_history')}</h3>
+            <ol className="hist">
+              {(h.history || []).map((x, i) => <li key={i}><span className="tl-at">{x.at.replace('T', ' ').slice(0, 16)}</span> <b>{t(`hz_${x.status}`)}</b> · {x.by === 'resident' ? t('web_resident') : x.by}
+                {x.gn_note ? ` — ${x.gn_note}` : x.dismiss_reason ? ` — ${x.dismiss_reason}` : ''}</li>)}
+            </ol>
+          </div>)}
+      </aside>
+    </div>
+  )
+}
+
+/* ---------- Go to ID (top of the GN pages) ---------- */
+export function GotoId({ onOpen }) {
+  const { t, lang } = useT()
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const go = async e => {
+    e?.preventDefault()
+    if (q.replace(/[^a-z0-9]/gi, '').length < 3) return
+    setBusy(true)
+    try {
+      const r = await get('/api/officer/find', { q, lang })
+      if (r.length === 1) { onOpen(r[0]); setHits(null); setQ('') } else setHits(r)
+    } catch { setHits([]) }
+    setBusy(false)
+  }
+  return (
+    <form className="goto" onSubmit={go} role="search">
+      <input className="input" value={q} onChange={e => { setQ(e.target.value); setHits(null) }} placeholder={`# ${t('goto_ph')}`}
+        aria-label={t('goto_id')} title={t('goto_hint')} />
+      <button className="btn glass" disabled={busy}>{t('goto_id')}</button>
+      {hits && <div className="goto-hits">
+        {!hits.length ? <p className="small" style={{ margin: '.4rem .6rem' }}>{t('goto_none')}</p>
+          : hits.map(x => <button type="button" key={x.id} onClick={() => { onOpen(x); setHits(null); setQ('') }}>
+            <b>{x.ref}</b> {x.kind === 'hazard' ? '🚧' : ''} {x.title}<span className="small muted"> · {x.place}</span></button>)}
+      </div>}
+    </form>
+  )
+}
+
+/* Opens #GC-XXXXXX links (from a copied link or a typed address). */
+export function useHashOpen(onOpen) {
+  const { lang } = useT()
+  useEffect(() => {
+    const check = () => {
+      const m = decodeURIComponent(location.hash || '').match(/^#(GC-?[A-Z0-9]{3,})$/i)
+      if (!m) return
+      get('/api/officer/find', { q: m[1], lang }).then(r => { if (r[0]) onOpen(r[0]) }).catch(() => {})
+    }
+    check()
+    window.addEventListener('hashchange', check)
+    return () => window.removeEventListener('hashchange', check)
+  }, [])
 }

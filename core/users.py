@@ -1,4 +1,4 @@
-"""BimSanna - resident sign-up: once, then stay signed in (owner: Haritha).
+"""GeoCrack - resident sign-up: once, then stay signed in (owner: Haritha).
 
     valid_nic(nic) / valid_phone(phone)         format checks
     register(name, nic, phone, home_gn, home_ds, home_district, language) -> user (with "token")
@@ -17,6 +17,8 @@ Stored in data/users.json (never committed: data/ is in .gitignore).
 
 import hashlib
 import json
+
+from core.safe_json import read_json, write_json
 import os
 import random
 import re
@@ -53,14 +55,14 @@ def _hash(nic: str) -> str:
 
 def _load() -> list[dict]:
     try:
-        return json.loads(USERS_FILE.read_text(encoding="utf-8"))
+        return read_json(USERS_FILE, [])
     except (OSError, ValueError):
         return []
 
 
 def _save(users: list[dict]) -> None:
     USERS_FILE.parent.mkdir(exist_ok=True)
-    USERS_FILE.write_text(json.dumps(users, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(USERS_FILE, users)
 
 
 def send_code(phone: str) -> str:

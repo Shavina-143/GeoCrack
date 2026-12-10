@@ -1,4 +1,4 @@
-"""BimSanna - how good is Gemini at this job? (owner: Haritha)
+"""GeoCrack - how good is Gemini at this job? (owner: Haritha)
 
 Reads eval/labels.csv (what a person says is in each photo), asks Gemini the same
 questions the app asks, and compares. Writes:
@@ -114,7 +114,7 @@ def _pct(a: int, b: int) -> str:
 
 
 def summarise(rows: list[dict]) -> str:
-    lines = ["# BimSanna - Gemini evaluation", ""]
+    lines = ["# GeoCrack - Gemini evaluation", ""]
     groups = [("All photos", rows)]
     for src in ("real", "web", "synthetic"):
         part = [r for r in rows if r.get("source") == src]

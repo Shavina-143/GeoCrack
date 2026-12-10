@@ -1,4 +1,4 @@
-"""BimSanna - emergency numbers, Maps links and safe places (owner: Haritha).
+"""GeoCrack - emergency numbers, Maps links and safe places (owner: Haritha).
 
     EMERGENCY_NUMBERS                     real national numbers (shown on every result)
     hospitals_link(lat, lng)              Google Maps search for hospitals near the report

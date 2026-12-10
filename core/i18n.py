@@ -1,4 +1,4 @@
-"""BimSanna - every word on the app's screens, in 3 languages (owner: Heashalla).
+"""GeoCrack - every word on the app's screens, in 3 languages (owner: Heashalla).
 
 Imara's pages never type words directly. They ask for a word like this:
     from core.i18n import t, LANGS
@@ -17,9 +17,9 @@ CHECKED = {"en": True, "si": False, "ta": False}
 TEXT = {
     # ----- Start and Report page (residents) -----
     "app_title": {
-        "en": "BimSanna - Landslide warning signs",
-        "si": "බිම්සංඥා - නායයෑම් අනතුරු ඇඟවීමේ ලකුණු",
-        "ta": "பிம்சன்னா - மண்சரிவு எச்சரிக்கை அறிகுறிகள்",
+        "en": "GeoCrack - Landslide warning signs",
+        "si": "ජියෝක්‍රැක් - නායයෑම් අනතුරු ඇඟවීමේ ලකුණු",
+        "ta": "ஜியோகிராக் - மண்சரிவு எச்சரிக்கை அறிகுறிகள்",
     },
     "choose_language": {
         "en": "Choose your language",

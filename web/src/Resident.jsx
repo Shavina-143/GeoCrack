@@ -1,34 +1,71 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { get, photoUrl, postForm, store, waitForJob } from './api'
-import { Dot, EmergencyCard, HazardItem, Hero, LEVEL_NUM, NbriBanner, PhotoPicker, Progress, RainBar, StepHead, VoiceNote } from './common'
+import { SecureImg } from './Secure'
+import 'leaflet/dist/leaflet.css'
+import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
+import { Dot, EmergencyCard, HazardItem, HelpStrip, Hero, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
 import { useT } from './i18n'
 
-/* Where is the sign? The phone's location (GN found from Survey Department boundaries) or a demo place. */
+const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
+
+/* Where is the problem? The person's own location (GPS or a point picked on the map) always wins.
+   Demo places are only for the video. The send button waits until the place is confirmed by the
+   server, so a report can never go to the previous (demo) place by mistake. */
+const LOC_KEY = 'geocrack_loc'
+const LOC_MAX_AGE = 30 * 60 * 1000          // reuse a fix for 30 min (tab switches, reloads)
+
 function useWhere(lang) {
+  const saved = store.get(LOC_KEY)
+  const fresh = saved && Date.now() - saved.at < LOC_MAX_AGE ? saved : null
   const [places, setPlaces] = useState([])
-  const [choice, setChoice] = useState(() => store.get('bimsanna_place', 'badulla-01'))
-  const [loc, setLoc] = useState(null)
+  const [loc, setLoc] = useState(fresh)                       // {lat, lng, src: 'gps'|'map', at}
+  const [demo, setDemo] = useState(() => (fresh ? null : store.get('geocrack_demo_place', null)))
   const [locState, setLocState] = useState('')
   const [where, setWhere] = useState(null)
+  const [pending, setPending] = useState(false)
+  const key = loc ? `${loc.lat.toFixed(5)},${loc.lng.toFixed(5)}` : demo ? `demo:${demo}` : ''
+
   useEffect(() => { get('/api/places', { lang }).then(setPlaces).catch(() => {}) }, [lang])
   useEffect(() => {
-    const p = choice === 'here' && loc ? { lat: loc.lat, lng: loc.lng } : { spot_id: choice }
-    if (choice === 'here' && !loc) return
-    get('/api/where', { lang, ...p }).then(setWhere).catch(() => {})
-    store.set('bimsanna_place', choice === 'here' ? 'badulla-01' : choice)
-  }, [choice, loc, lang])
-  const locate = () => {
-    if (!navigator.geolocation) return setLocState('failed')
-    setLocState('wait')
-    navigator.geolocation.getCurrentPosition(
-      p => { setLoc({ lat: p.coords.latitude, lng: p.coords.longitude }); setChoice('here'); setLocState('') },
-      () => setLocState('failed'), { enableHighAccuracy: true, timeout: 15000 })
+    if (!key) { setWhere(null); return }
+    let live = true
+    setPending(true)
+    get('/api/where', { lang, ...(loc ? { lat: loc.lat, lng: loc.lng } : { spot_id: demo }) })
+      .then(w => { if (live) { setWhere({ ...w, key, src: loc ? loc.src : 'demo' }); setPending(false) } })
+      .catch(() => live && setPending(false))
+    return () => { live = false }
+  }, [key, lang])
+
+  const useHere = (lat, lng, src) => {
+    const l = { lat, lng, src, at: Date.now() }
+    store.set(LOC_KEY, l); setLoc(l); setDemo(null); setLocState('')
   }
-  return { places, choice, setChoice, loc, locState, locate, where }
+  const locate = () => {
+    if (!window.isSecureContext) return setLocState('insecure')
+    if (!navigator.geolocation) return setLocState('unavailable')
+    setLocState('wait')
+    const got = p => useHere(p.coords.latitude, p.coords.longitude, 'gps')
+    // GPS first; laptops without GPS often time out, so try once more with Wi-Fi location.
+    navigator.geolocation.getCurrentPosition(got, e => {
+      if (e.code === 1) return setLocState('denied')
+      navigator.geolocation.getCurrentPosition(got, e2 => setLocState(e2.code === 1 ? 'denied' : 'unavailable'),
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 })
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 })
+  }
+  // If the person allowed location before, find it straight away on opening.
+  useEffect(() => {
+    if (fresh || !navigator.permissions) return
+    navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') locate() }).catch(() => {})
+  }, [])
+  const pickDemo = id => { store.set(LOC_KEY, null); store.set('geocrack_demo_place', id); setLoc(null); setDemo(id) }
+  const ready = !!where && where.key === key && !pending
+  return { places, loc, demo, locState, locate, where: ready ? where : null, lastWhere: where, ready, pending,
+    setPoint: (lat, lng) => useHere(lat, lng, 'map'), pickDemo }
 }
 
 /* Hero status chip: is this district in today's NBRI warning? */
-function NbriChip({ district }) {
+export function NbriChip({ district }) {
   const { t, lang } = useT()
   const [n, setN] = useState(null)
   useEffect(() => { if (district) get('/api/nbri', { lang, district }).then(setN).catch(() => setN(null)) }, [district, lang])
@@ -38,24 +75,79 @@ function NbriChip({ district }) {
     : <span className="hero-chip">🏛️ {t('nbri_not_your_district')} ({n.your_district})</span>
 }
 
-function WherePicker({ w }) {
+function ClickToPick({ onPick }) {
+  useMapEvents({ click: e => onPick([e.latlng.lat, e.latlng.lng]) })
+  return null
+}
+
+function MapPicker({ start, onDone, onClose }) {
   const { t } = useT()
+  const [pt, setPt] = useState(start ? [start.lat, start.lng] : null)
+  return (
+    createPortal(<div className="modal" role="dialog" aria-modal="true" aria-label={t('web_pick_map')}>
+      <div className="modal-card">
+        <h3>{t('web_pick_map')}</h3>
+        <p className="small muted" style={{ margin: '.2rem 0 .6rem' }}>{t('web_pick_map_help')}</p>
+        <div className="pick-map">
+          <MapContainer center={pt || [7.0, 80.7]} zoom={pt ? 12 : 8}>
+            <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <ClickToPick onPick={setPt} />
+            {pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#D64534', fillOpacity: 1 }} />}
+          </MapContainer>
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: '.8rem' }}>
+          <button className="btn" onClick={onClose}>{t('web_cancel')}</button>
+          <button className="btn primary" disabled={!pt} onClick={() => onDone(pt)}>{t('web_use_this')}</button>
+        </div>
+      </div>
+    </div>, document.body)
+  )
+}
+
+const LOC_MSG = { denied: 'web_loc_denied', unavailable: 'web_loc_unavailable', insecure: 'web_loc_insecure' }
+
+export function WherePicker({ w, compact }) {
+  const { t } = useT()
+  const [mapOpen, setMapOpen] = useState(false)
   return (
     <div>
       <div className="row">
-        <button className="btn" onClick={w.locate}>📍 {t('use_location')}</button>
+        <button className="btn primary" onClick={w.locate}>📍 {t('use_location')}</button>
+        <button className="btn" onClick={() => setMapOpen(true)}>🗺️ {t('web_pick_map')}</button>
         {w.locState === 'wait' && <span className="small muted">{t('location_wait')}</span>}
-        {w.locState === 'failed' && <span className="small" style={{ color: 'var(--red)' }}>{t('location_failed')}</span>}
       </div>
-      <label className="field" style={{ marginTop: '.8rem', marginBottom: '.5rem' }}><span>{t('or_pick_place')}</span>
-        <select className="input" value={w.choice} onChange={e => w.setChoice(e.target.value)}>
-          {w.loc && <option value="here">{t('my_location')}</option>}
+      {LOC_MSG[w.locState] && <div className="notice warn small" style={{ marginTop: '.6rem' }}><span className="ico">📍</span><div>{t(LOC_MSG[w.locState])}</div></div>}
+      {mapOpen && <MapPicker start={w.where} onClose={() => setMapOpen(false)} onDone={([lat, lng]) => { w.setPoint(lat, lng); setMapOpen(false) }} />}
+      <div className={`here-box${w.where ? ' ok' : ''}`} aria-live="polite">
+        {w.pending || w.locState === 'wait' ? <span className="muted">⏳ {t('location_wait')}</span>
+          : w.where ? <>
+            <span className="here-src">{w.where.src === 'gps' ? '📍 ' + t('web_using_gps') : w.where.src === 'map' ? '🗺️ ' + t('web_using_map') : '🎬 ' + t('web_using_demo')}</span>
+            <b>{w.where.gn_line}</b>
+            <span className="small muted">{t('sent_to_gn')}</span></>
+          : <span className="muted">{t('web_no_place')}</span>}
+      </div>
+      <details className="demo-places">
+        <summary>{t('web_demo_places')}</summary>
+        <select className="input" value={w.demo || ''} onChange={e => e.target.value && w.pickDemo(e.target.value)} aria-label={t('web_demo_places')}>
+          <option value="">—</option>
           {w.places.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-      </label>
-      {w.where && <div className="small muted">{t('sent_to_gn')}: <b style={{ color: 'var(--ink)' }}>{w.where.gn_line}</b></div>}
+      </details>
     </div>
   )
+}
+
+/* One id per submission: pressing "Try again" after a network error resends the SAME report,
+   and the server answers with the saved one instead of making a duplicate. */
+const newRef = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+
+function SavedNote({ saved, err, onRetry, running }) {
+  const { t } = useT()
+  return <>
+    {saved?.ref && <div className="notice ok" style={{ marginTop: '.8rem' }} role="status"><span className="ico">✅</span><div><b>{t('as_saved_ref').replace('{ref}', saved.ref)}</b></div></div>}
+    {err && <div className="notice bad" style={{ marginTop: '.8rem' }} role="alert"><div>{err}</div>
+      {onRetry && !running && <button className="btn" style={{ marginLeft: 'auto' }} onClick={onRetry}>↻ {t('web_retry')}</button>}</div>}
+  </>
 }
 
 function Result({ r }) {
@@ -68,15 +160,18 @@ function Result({ r }) {
       <div className="band">
         <div className="num" aria-hidden="true">{num || '✓'}</div>
         <div>
-          <h2>{rest.length ? rest.join(' - ') : label}</h2>
+          <h2>{rest.length ? rest.join(' - ') : label}{r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? ` (${t('as_temp')})` : ''}</h2>
           <p>{rest.length ? head : ''}{rest.length ? ' · ' : ''}{r.place}</p>
         </div>
       </div>
+      {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && (
+        <div className="manual-box citizen" role="status"><b>⚠ {t('as_status_text')}</b><p>{r.assessment_text}</p></div>)}
       {r.message && <div className="msg"><div className="small muted" style={{ marginBottom: '.2rem' }}>{t('your_message')}</div>{r.message}</div>}
       <div className="body">
         <div>
           {r.reasons?.length > 0 && <><h3>{t('reasons')}</h3><ul>{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
           {r.signs && <p className="small muted">{t('ai_saw')}: {r.signs}</p>}
+          {r.assessment_text && r.assessment_status !== 'AI_UNAVAILABLE' && <p className="small muted">ℹ️ {r.assessment_text}</p>}
         </div>
         <div>
           <RainBar mm={r.rain_24h} />
@@ -94,9 +189,9 @@ function Result({ r }) {
   )
 }
 
-function NoSignal({ where, note }) {
+export function NoSignal({ where, note }) {
   const { t } = useT()
-  const body = `BimSanna: ${t('sms_body')} ${where?.place || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}). ${note || ''}`.trim()
+  const body = `GeoCrack: ${t('sms_body')} ${where?.place || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}). ${note || ''}`.trim()
   return (
     <details className="panel" style={{ marginTop: '1rem' }}>
       <summary style={{ cursor: 'pointer', fontWeight: 600 }}>📶 {t('no_data_title')}</summary>
@@ -109,7 +204,7 @@ function NoSignal({ where, note }) {
   )
 }
 
-function SignForm({ where, demo, onSent }) {
+export function SignForm({ where, demo, onSent }) {
   const { t, lang } = useT()
   const [photo, setPhoto] = useState(null)
   const [note, setNote] = useState('')
@@ -118,6 +213,9 @@ function SignForm({ where, demo, onSent }) {
   const [err, setErr] = useState('')
   const [result, setResult] = useState(null)
   const [fp, setFp] = useState(null)
+  const [saved, setSaved] = useState(null)
+  const ref = useRef(null)
+  useEffect(() => { ref.current = null }, [photo])     // a new photo is a new report
   useEffect(() => {
     if (!where?.spot_id) return
     setResult(null)
@@ -131,18 +229,23 @@ function SignForm({ where, demo, onSent }) {
     form.append('photo', photo)
     if (voice) form.append('audio', voice, 'note.wav')
     form.append('note', note); form.append('lang', lang); form.append('demo', demo ? 'true' : 'false')
-    if (where.spot_id && !where.spot_id.includes(',')) form.append('spot_id', where.spot_id)
+    if (where.src === 'demo') form.append('spot_id', where.spot_id)
     form.append('lat', where.lat); form.append('lng', where.lng)
-    setResult(null)
+    if (!ref.current) ref.current = newRef()
+    form.append('client_ref', ref.current)
+    setResult(null); setSaved(null)
     setJob({ state: 'running', steps: [{ key: 'pstep_received', done: false }] })
+    let stored = null
     try {
-      const { job: id } = await postForm('/api/report', form)
-      const s = await waitForJob(id, setJob)
-      if (s.state === 'done') { setResult(s.result); setPhoto(null); setNote(''); setVoice(null); onSent?.() }
+      const r = await postForm('/api/report', form)
+      stored = r; setSaved(r)                    // saved on the server: never "failed" from here on
+      const s = await waitForJob(r.job, setJob)
+      if (s.state === 'done') { setResult(s.result); ref.current = null; setPhoto(null); setNote(''); setVoice(null); onSent?.() }
       else setErr(t('error_check'))
     } catch (e) {
       setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
-      setErr(e.status ? t('error_check') : t('web_offline'))
+      // Not saved -> say so and offer the same submission again. Saved -> it is safe in My reports.
+      setErr(stored ? t('as_pending') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
     }
   }
   const running = job?.state === 'running'
@@ -151,7 +254,7 @@ function SignForm({ where, demo, onSent }) {
       <StepHead n="2">{t('step_photo2')}</StepHead>
       {fp?.due && (
         <div className="notice warn" style={{ marginBottom: '.8rem' }}>
-          {fp.previous && <img src={photoUrl('report', fp.previous.id)} alt="" style={{ width: 110, borderRadius: 10 }} />}
+          {fp.previous && <SecureImg src={photoUrl('report', fp.previous.id)} alt="" style={{ width: 110, borderRadius: 10 }} />}
           <div><b>{t('followup_needed')}</b>{fp.previous && <div className="small">{t('previous_photo')} · {fp.previous.at}</div>}
             <div className="small">{t('same_angle_hint')}</div></div>
         </div>
@@ -163,8 +266,8 @@ function SignForm({ where, demo, onSent }) {
       <div style={{ marginTop: '1.2rem' }}>
         <button className="btn primary big" onClick={send} disabled={running || !where}>{running ? t('web_sending') : t('check_button')}</button>
       </div>
-      {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}
-      {job && (running || job.state === 'failed') && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_title')} steps={job.steps} state={job.state} /></div>}
+      <SavedNote saved={saved} err={err} running={running} onRetry={saved ? null : send} />
+      {job && running && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_title')} steps={job.steps} state={job.state} /></div>}
       {job?.heard && <p className="small muted">{t('voice_heard')}: “{job.heard}”</p>}
       {result && <Result r={result} />}
       <NoSignal where={where} note={note} />
@@ -172,8 +275,26 @@ function SignForm({ where, demo, onSent }) {
   )
 }
 
-function RoadForm({ where }) {
+function Choice({ name, options, value, onChange, label }) {
+  return (
+    <fieldset className="tick" data-qa={name}>
+      <legend>{label}</legend>
+      {options.map(([v, text]) => (
+        <label key={v} className={value === v ? 'on' : ''}>
+          <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
+          <span className="box" aria-hidden="true">{value === v ? '✓' : ''}</span>{text}
+        </label>))}
+    </fieldset>
+  )
+}
+
+const BLOCKAGES = ['completely_blocked', 'one_lane_blocked', 'passable_with_caution']
+const ROAD_TYPES = ['mud_or_landslide_debris', 'flood_water', 'fallen_tree', 'rocks_or_rockfall', 'road_collapse_or_crack', 'other']
+
+export function RoadForm({ where }) {
   const { t, lang } = useT()
+  const [blockage, setBlockage] = useState('')
+  const [kind, setKind] = useState('')
   const [photo, setPhoto] = useState(null)
   const [road, setRoad] = useState('')
   const [note, setNote] = useState('')
@@ -181,6 +302,9 @@ function RoadForm({ where }) {
   const [job, setJob] = useState(null)
   const [done, setDone] = useState(null)
   const [err, setErr] = useState('')
+  const [saved, setSaved] = useState(null)
+  const ref = useRef(null)
+  useEffect(() => { ref.current = null }, [photo])
   const send = async () => {
     setErr('')
     if (!photo) return setErr(t('need_photo'))
@@ -188,14 +312,22 @@ function RoadForm({ where }) {
     form.append('photo', photo)
     if (voice) form.append('audio', voice, 'note.wav')
     form.append('note', note); form.append('road', road); form.append('lang', lang)
+    form.append('blockage', blockage === 'unsure' ? '' : blockage); form.append('hazard_type', kind)
     form.append('lat', where.lat); form.append('lng', where.lng)
-    setDone(null)
+    if (!ref.current) ref.current = newRef()
+    form.append('client_ref', ref.current)
+    setDone(null); setSaved(null)
     setJob({ state: 'running', steps: [{ key: 'pstep_received', done: false }] })
+    let stored = null
     try {
-      const { job: id } = await postForm('/api/road', form)
-      const s = await waitForJob(id, setJob)
-      if (s.state === 'done') { setDone(s.result); setPhoto(null); setRoad(''); setNote(''); setVoice(null) } else setErr(t('error_check'))
-    } catch (e) { setErr(e.status ? t('error_check') : t('web_offline')) }
+      const r = await postForm('/api/road', form)
+      stored = r; setSaved(r)
+      const s = await waitForJob(r.job, setJob)
+      if (s.state === 'done') { setDone(s.result); ref.current = null; setPhoto(null); setRoad(''); setNote(''); setVoice(null); setBlockage(''); setKind('') } else setErr(t('error_check'))
+    } catch (e) {
+      setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
+      setErr(stored ? t('as_pending') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
+    }
   }
   const running = job?.state === 'running'
   return (
@@ -203,13 +335,17 @@ function RoadForm({ where }) {
       <StepHead n="2">{t('step_photo2')}</StepHead>
       <PhotoPicker file={photo} onChange={setPhoto} />
       <StepHead n="3">{t('step_note')}</StepHead>
+      <Choice name="blockage" label={t('web_q_blocked')} value={blockage} onChange={setBlockage}
+        options={[...BLOCKAGES.map(b => [b, t(`blk_${b}`)]), ['unsure', t('web_not_sure')]]} />
+      <Choice name="kind" label={t('web_q_type')} value={kind} onChange={setKind}
+        options={ROAD_TYPES.map(k => [k, t(`ht_${k}`)])} />
       <label className="field"><span>{t('road_name')}</span><input className="input" value={road} onChange={e => setRoad(e.target.value)} /></label>
       <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={t('describe_note')} aria-label={t('describe_note')} />
       <div style={{ marginTop: '.6rem' }}><VoiceNote value={voice} onChange={setVoice} /></div>
       <div style={{ marginTop: '1.2rem' }}>
         <button className="btn primary big" onClick={send} disabled={running || !where}>{running ? t('web_sending') : t('send_road')}</button>
       </div>
-      {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}
+      <SavedNote saved={saved} err={err} running={running} onRetry={saved ? null : send} />
       {job && running && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_road')} steps={job.steps} state={job.state} /></div>}
       {done && (
         <div className="notice ok" style={{ marginTop: '1rem' }}>
@@ -221,23 +357,91 @@ function RoadForm({ where }) {
   )
 }
 
-function MyReports({ refresh }) {
+function untilText(iso, t) {
+  const ms = new Date(iso) - Date.now()
+  if (ms <= 0) return null
+  const h = Math.floor(ms / 3600000), m = Math.max(1, Math.round((ms % 3600000) / 60000))
+  return h >= 48 ? `${Math.round(h / 24)} ${t('days_short')}` : h ? `${h} ${t('hours_short')} ${m} ${t('min_short')}` : `${m} ${t('min_short')}`
+}
+
+const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
+
+function ReplyBox({ r, onDone }) {
+  const { t, lang } = useT()
+  const [text, setText] = useState('')
+  const [photo, setPhoto] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    setBusy(true)
+    const f = new FormData(); f.append('text', text); f.append('lang', lang)
+    if (photo) f.append('photo', photo)
+    try { await postForm(`/api/reports/${r.id}/reply`, f); onDone() } catch {}
+    setBusy(false)
+  }
+  return (
+    <div className="ask-box">
+      <b>❓ {t('mr_gn_asked')}:</b> “{r.info_request.question}”
+      <textarea className="input" value={text} onChange={e => setText(e.target.value)} placeholder={t('mr_reply_ph')} />
+      <div className="row" style={{ marginTop: '.5rem' }}>
+        <label className="btn">📷 {photo ? '✓' : t('mr_add_photo')}<input type="file" accept="image/*" hidden onChange={async e => setPhoto(e.target.files?.[0] ? await shrinkPhoto(e.target.files[0]) : null)} /></label>
+        <button className="btn primary" disabled={busy || (!text.trim() && !photo)} onClick={send}>{t('mr_reply')}</button>
+      </div>
+    </div>
+  )
+}
+
+function Timeline({ r }) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  if (!r.history?.length) return null
+  return (
+    <details className="timeline" open={open} onToggle={e => setOpen(e.target.open)}>
+      <summary>{t('mr_timeline')} ({r.history.length + 1})</summary>
+      <ol>
+        <li><span className="tl-at">{r.at}</span> {t('act_submitted')}</li>
+        {r.history.map((h, i) => <li key={i}><span className="tl-at">{h.at}</span> {t(ACT(h.action))}{h.by ? ` · ${h.by}` : ''}{h.note ? ` — ${h.note}` : ''}</li>)}
+      </ol>
+    </details>
+  )
+}
+
+export function MyReports({ refresh, onUpdate }) {
   const { t, lang } = useT()
   const [items, setItems] = useState(null)
-  useEffect(() => { get('/api/my_reports', { lang }).then(setItems).catch(() => setItems([])) }, [lang, refresh])
-  if (items === null) return null
+  const [helps, setHelps] = useState([])
+  const [, tick] = useState(0)
+  const [again, setAgain] = useState(0)
+  const [q, setQ] = useState('')
+  useEffect(() => { get('/api/my_reports', { lang }).then(setItems).catch(() => setItems([])) }, [lang, refresh, again])
+  useEffect(() => { get('/api/my_assist', { lang }).then(setHelps).catch(() => setHelps([])) }, [lang, refresh])
+  useEffect(() => { const id = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(id) }, [])
+  if (items === null) return <p className="muted">{t('web_loading')}</p>
+  const key = q.trim().toLowerCase().replace(/^#/, '')
+  const hit = x => !key || `${x.ref} ${x.place || ''}`.toLowerCase().includes(key)
+  const shownHelps = helps.filter(hit)
   return (
-    <div className="section">
-      <h2>{t('my_reports')}</h2>
+    <div className="section" style={{ marginTop: 0 }}>
       {!items.length && <div className="empty">{t('no_my_reports')}</div>}
-      {items.map(r => (
+      {items.length + helps.length > 2 && <input className="input mr-search" value={q} onChange={e => setQ(e.target.value)} placeholder={`🔎 ${t('my_search')} (GC-…)`} aria-label={t('my_search')} />}
+      {items.filter(hit).map(r => (
         <div key={r.id} className={`item lv-${r.level}`}>
           <Dot level={r.level} />
           <div className="grow">
             <h4>{r.place}</h4>
-            <div className="sub">{t(`level_${r.level}`)} · {r.at}</div>
+            <div className="sub">{t(`level_${r.level}`)}{r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? ` (${t('as_temp')})` : ''} · {r.at}</div>
             <div className="lines">
-              <div><span className="badge">{r.status_text}</span></div>
+              {r.assessment_text && <div className={r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? 'manual-box citizen small' : 'small muted'}>
+                {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && <b>⚠ {t('as_status_text')}<br /></b>}
+                {r.assessment_source === 'MANUAL' ? '✅ ' : ''}{r.assessment_text}
+                {r.review_note && <div>💬 “{r.review_note}”</div>}</div>}
+              <div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{r.ref}</span>
+                <span className={`badge cs cs-${r.cs}`}>{t(r.cs)}</span>{r.kind === 'sos' && <span className="badge sos-badge">🆘 {t('tile_sos')}</span>}</div>
+              {r.info_request && !r.info_request.answered && <ReplyBox r={r} onDone={() => setAgain(x => x + 1)} />}
+              {r.info_request?.answered && <div className="small muted">✅ {t('mr_replied')}</div>}
+              {r.next_photo_at && (untilText(r.next_photo_at, t)
+                ? <div className="next-photo">⏰ {fill(t('next_photo_in'), { t: untilText(r.next_photo_at, t) })}</div>
+                : <div className="next-photo due">📷 <b>{t('next_photo_due')}</b>
+                    {onUpdate && <button className="btn primary" onClick={() => onUpdate(r)}>{t('send_update')}</button>}</div>)}
               {r.lines.map((l, i) => <div key={i}>{l.kind === 'warn' ? '⚠️ ' : l.kind === 'alert' ? '📣 ' : l.kind === 'safe' ? '🏫 ' : ''}{l.text}
                 {l.translated && <span className="badge mt" title={l.original}> {t('machine_translated_short')}</span>}</div>)}
               {r.return && (
@@ -248,10 +452,18 @@ function MyReports({ refresh }) {
                     <div className="small">{t('rs_return_watch')}</div></div>
                 </div>
               )}
+              <Timeline r={r} />
             </div>
           </div>
         </div>
       ))}
+      {shownHelps.length > 0 && <>
+        <h3 className="sub-h">🙋 {t('mr_help_title')}</h3>
+        {shownHelps.map(h => <div key={h.id} className="item lv-amber"><Dot level="amber" /><div className="grow">
+          <h4>{t(`as_${h.type}`)} · {h.people} 👤</h4><div className="sub">{h.place} · {h.at}</div>
+          <div className="lines"><div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{h.ref}</span><span className={`badge cs cs-${h.cs}`}>{t(h.cs)}</span></div>
+            <Timeline r={h} /></div></div></div>)}
+      </>}
     </div>
   )
 }
@@ -267,33 +479,6 @@ function RoadsNear({ where }) {
     <div className="section">
       <h2>{t('traffic_ahead')}</h2>
       {!items.length ? <div className="empty">{t('no_road_alerts')}</div> : items.map(h => <HazardItem key={h.id} h={h} />)}
-    </div>
-  )
-}
-
-export default function ResidentReport({ user, demo, w }) {
-  const { t } = useT()
-  const [mode, setMode] = useState('sign')
-  const [sent, setSent] = useState(0)
-  const where = w.where
-  return (
-    <div className="page">
-      <Hero kicker={user?.name ? `${t('hello')}, ${user.name}` : null} title={t('web_h_resident')} sub={t('web_sub_resident')}
-        chip={<NbriChip district={where?.gn?.district} />} />
-      <div className="lift">
-        <div className="mode" role="group">
-          <button aria-pressed={mode === 'sign'} onClick={() => setMode('sign')}>
-            <span className="mi">⛰️</span><span>{t('mode_sign')}</span></button>
-          <button aria-pressed={mode === 'road'} onClick={() => setMode('road')}>
-            <span className="mi">🚧</span><span>{t('mode_road')}</span></button>
-        </div>
-        <StepHead n="1">{t('step_where')}</StepHead>
-        <WherePicker w={w} />
-      </div>
-      <div style={{ marginTop: '1rem' }}><NbriBanner district={where?.gn?.district || 'Badulla'} ds={where?.gn?.ds || ''} /></div>
-      {mode === 'sign' ? <SignForm where={where} demo={demo} onSent={() => setSent(s => s + 1)} /> : <RoadForm where={where} />}
-      {user?.id && <MyReports refresh={sent} />}
-      <RoadsNear where={where} />
     </div>
   )
 }

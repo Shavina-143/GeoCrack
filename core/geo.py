@@ -1,4 +1,4 @@
-"""BimSanna - where is this? GN division from a phone location (owner: Haritha).
+"""GeoCrack - where is this? GN division from a phone location (owner: Haritha).
 
     find_gn(lat, lng)  -> {"gn", "gn_code", "ds", "district", "province", "source"}
     spot_id_for(lat, lng, reports) -> reuse the spot of an earlier report within 30 m,
@@ -23,7 +23,9 @@ from pathlib import Path
 
 from core.spots import SPOTS
 
-GN_FILE = Path("data_static") / "gn_hill.geojson"
+# All-island file when it has been built (tools/build_gn.py), else the 13 hill districts.
+GN_FILE = next((f for f in (Path("data_static") / "gn_lk.geojson", Path("data_static") / "gn_hill.geojson")
+                if f.exists()), Path("data_static") / "gn_hill.geojson")
 SAME_SPOT_M = 30   # two reports closer than this are treated as the same crack
 
 
@@ -104,6 +106,43 @@ def gn_tree() -> dict:
             tree.setdefault(s.get("district", ""), {}).setdefault(s.get("ds", ""), set()).add(s["gn_division"])
     return {d: {ds: sorted(g for g in gns if g) for ds, gns in sorted(dss.items())}
             for d, dss in sorted(tree.items())}
+
+
+_TREE = None
+
+
+def places_tree() -> dict:
+    """Province -> District -> DS, with Sinhala/Tamil names, for the sign-up dropdowns.
+    {provinces: [{en, si, ta, districts: [{en, si, ta, ds: [{en, si, ta}]}]}], all_island: bool}"""
+    global _TREE
+    if _TREE is not None:
+        return _TREE
+    prov: dict = {}
+    for *_, p in _load_gn():
+        pr = prov.setdefault(p.get("province") or "", {"en": p.get("province") or "", "si": p.get("province_si") or "",
+                                                       "ta": p.get("province_ta") or "", "districts": {}})
+        d = pr["districts"].setdefault(p.get("district") or "", {"en": p.get("district") or "",
+                                                                  "si": p.get("district_si") or "",
+                                                                  "ta": p.get("district_ta") or "", "ds": {}})
+        d["ds"].setdefault(p.get("ds") or "", {"en": p.get("ds") or "", "si": p.get("ds_si") or "",
+                                               "ta": p.get("ds_ta") or ""})
+    out = []
+    for pr in sorted(prov.values(), key=lambda x: x["en"]):
+        dists = []
+        for d in sorted(pr["districts"].values(), key=lambda x: x["en"]):
+            dists.append({**{k: d[k] for k in ("en", "si", "ta")}, "ds": sorted(d["ds"].values(), key=lambda x: x["en"])})
+        out.append({**{k: pr[k] for k in ("en", "si", "ta")}, "districts": dists})
+    _TREE = {"provinces": out, "all_island": GN_FILE.name == "gn_lk.geojson"}
+    return _TREE
+
+
+def gn_list(district: str, ds: str) -> list[dict]:
+    """GN divisions of one DS division: [{en, si, ta}] (Tamil GN names are often missing in the source)."""
+    seen = {}
+    for *_, p in _load_gn():
+        if p.get("district") == district and p.get("ds") == ds and p.get("gn"):
+            seen.setdefault(p["gn"], {"en": p["gn"], "si": p.get("gn_si") or "", "ta": p.get("gn_ta") or ""})
+    return sorted(seen.values(), key=lambda x: x["en"])
 
 
 def spot_id_for(lat: float, lng: float, reports: list[dict], gn_code: str = "") -> str:

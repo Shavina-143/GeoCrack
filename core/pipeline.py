@@ -1,4 +1,4 @@
-"""BimSanna - the pipeline that connects everything (owner: Haritha).
+"""GeoCrack - the pipeline that connects everything (owner: Haritha).
 
 analyze_report(...) takes one photo and returns one full report:
     1. ai.check_signs            what Gemini sees in the photo
@@ -91,7 +91,7 @@ try:
 except ImportError:
     STAND_INS.append("storage")
 
-    def last_photo_for_spot(spot_id):
+    def last_photo_for_spot(spot_id, exclude_id=None):
         return None  # no earlier photo until Imara's storage.py exists
 
 
@@ -100,8 +100,12 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    officer_language: str = "si", mime_type: str = "image/jpeg",
                    before: tuple[bytes, str] | None = None,
                    create_alerts: bool = True, note: str | None = None,
-                   user: dict | None = None, gn: dict | None = None, progress=None) -> dict:
-    """Run the full BimSanna check on one photo and return the report dict.
+                   user: dict | None = None, gn: dict | None = None, progress=None,
+                   report_id: str | None = None) -> dict:
+    """Run the full GeoCrack check on one photo and return the report dict.
+
+    report_id: the id of the report that was ALREADY saved (with its photo) before this check.
+            The result belongs to that report; it is never saved as a second one.
 
     before: optional (earlier_photo_bytes, earlier_date). If not given,
             the earlier photo is looked up with storage.last_photo_for_spot.
@@ -120,27 +124,42 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
     _progress = progress
     try:
         return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
-                        officer_language, mime_type, before, create_alerts, note, user, gn)
+                        officer_language, mime_type, before, create_alerts, note, user, gn, report_id)
     finally:
         _progress = None
 
 
+FALLBACK_REASON = ("AI analysis could not be completed. This report has been temporarily assigned Level 2 "
+                   "(Amber) to ensure it is not overlooked. This is not an AI-confirmed risk assessment. "
+                   "Manual verification by the relevant GN officer is required.")
+
+
 def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer_language,
-             mime_type, before, create_alerts, note, user, gn) -> dict:
+             mime_type, before, create_alerts, note, user, gn, report_id=None) -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     place = place or get_spot(spot_id)["place"]
 
     # 1. What does Gemini see?
     step("1/5 Gemini is checking the photo for warning signs")
-    signs = ai.check_signs(image_bytes, mime_type)
+    try:
+        signs = ai.check_signs(image_bytes, mime_type)
+    except Exception as e:
+        # Gemini unreachable (quota, network). Never drop the report and never imply "no danger":
+        # the photo counts as not checked, which the fixed rules treat as Level 2 for the GN to look at.
+        signs = {"image_usable": False, "quality_issue": "ai_unavailable", "signs": [],
+                 "scale_reference_visible": False, "ai_unavailable": True, "ai_error": str(e)[:200]}
 
     # 2. Has the crack changed since the last photo of this spot?
     crack = None
-    earlier = before or last_photo_for_spot(spot_id)
+    # The new photo is already saved, so never compare it with itself.
+    earlier = before if before is not None else last_photo_for_spot(spot_id, exclude_id=report_id)
     if earlier:
         earlier_bytes, earlier_date = earlier
         step("2/5 Gemini is comparing with the earlier photo (can take up to a minute)")
-        crack = ai.compare_crack(earlier_bytes, image_bytes, earlier_date, now, mime_type)
+        try:
+            crack = ai.compare_crack(earlier_bytes, image_bytes, earlier_date, now, mime_type)
+        except Exception:
+            crack = None    # comparison not available; the GN compares the photos on the board
 
     # 3. Rainfall
     step("3/5 Getting rainfall")
@@ -176,8 +195,16 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
     except TypeError:   # stand-in rules without nbro_level
         decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
 
+    from core import assessment as A
+    if signs.get("ai_unavailable"):
+        # Fallback: always Level 2, marked as NOT an AI assessment. The GN decides.
+        status = A.fallback(signs.get("ai_error", ""))
+        decision = {"level": status.pop("level"), "reasons": [FALLBACK_REASON]}
+    else:
+        status = A.from_ai()
+
     report = {
-        "id": "r-" + uuid.uuid4().hex[:6],
+        "id": report_id or "r-" + uuid.uuid4().hex[:6],
         "spot_id": spot_id,
         "place": place,
         "lat": lat,
@@ -200,34 +227,51 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
         "reporter_home_gn": (user or {}).get("home_gn"),
         "demo_mode": demo_mode,
         "stand_ins": list(STAND_INS),
+        **status,
     }
+    report["level_history"] = A.first_history(report)
 
     # 5. What the resident is told
     report["resident_message"] = resident_message(decision["level"], language, place)
 
     # 6. Summary for the officer (if Gemini is unavailable, fall back to plain reasons)
     step("5/5 Gemini is writing the officer summary")
-    # Written in officer_language now; views.officer_view() makes other languages on demand.
-    try:
+    if signs.get("ai_unavailable"):
+        report["officer_summary"] = A.STATUS_TEXT + ". " + FALLBACK_REASON
+        report["officer_summary_by_lang"] = {}
+    else:
+      # Written in officer_language now; views.officer_view() makes other languages on demand.
+      try:
         report["officer_summary"] = ai.summarise(report, officer_language)
         report["officer_summary_by_lang"] = {officer_language: report["officer_summary"]}
-    except Exception as e:  # keep the report even if the summary fails
+      except Exception as e:  # keep the report even if the summary fails
         report["officer_summary"] = "; ".join(decision["reasons"])
         report["officer_summary_by_lang"] = {}
         report["summary_error"] = str(e)
 
-    # 7. Follow-up and GN alert
+    # 7. Follow-up and GN alert. Heavy rain forecast for tomorrow -> ask for the next photo sooner.
+    try:
+        from core.rainfall import get_forecast_24h
+        report["forecast_24h"] = get_forecast_24h(lat, lng) if not demo_mode else 90.0
+    except Exception:
+        report["forecast_24h"] = None
     report["follow_up_due_at"] = next_check_due(report)
     if create_alerts:
-        alert = raise_gn_alert(report)
-        report["gn_alert_id"] = alert["id"] if alert else None
+        try:
+            alert = raise_gn_alert(report)
+            report["gn_alert_id"] = alert["id"] if alert else None
+        except Exception as e:
+            # The alert could not be written: queue it and retry. The report and its level stay.
+            report["gn_alert_id"] = None
+            report["gn_alert_pending"] = True
+            A.queue_red_alert(report, str(e))
 
     return report
 
 
 # ---------- Run from the terminal ----------
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="Run the BimSanna pipeline on one photo.")
+    p = argparse.ArgumentParser(description="Run the GeoCrack pipeline on one photo.")
     p.add_argument("photo", help="the new photo")
     p.add_argument("--before", help="an earlier photo of the same spot (optional)")
     p.add_argument("--demo", action="store_true", help="use Ditwah rainfall instead of live")

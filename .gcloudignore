@@ -1,0 +1,32 @@
+# What NOT to upload to Google Cloud Run (web/dist IS uploaded: it is the built app)
+# Secrets and private data
+.env
+data/
+firebase-key.json
+*firebase-adminsdk*.json
+eval/
+# Big or rebuilt files
+*.zip
+*.tgz
+lka_admin_boundaries.geojson.zip
+web/node_modules/
+web/src/
+_old_builds/
+backups/
+docs/
+.git/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+# Not used by the web app on Cloud Run (old Streamlit pages, tests, one-off tools)
+pages/
+app.py
+tests/
+tools/
+hello_gemini.py
+.streamlit/
+firebase.json
+.firebaserc
+firestore.rules
+pytest.ini

@@ -1,4 +1,4 @@
-"""BimSanna - urgent alerts to the Grama Niladhari and the area (owner: Haritha).
+"""GeoCrack - urgent alerts to the Grama Niladhari and the area (owner: Haritha).
 
 Feature 4, with a human in the loop:
     1. A RED report automatically creates an urgent alert for the GN officer.
@@ -17,6 +17,8 @@ For Imara (Officer page):
 """
 
 import json
+
+from core.safe_json import read_json, write_json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -51,13 +53,13 @@ except ImportError:
 
 def _load() -> list[dict]:
     if ALERTS_FILE.exists():
-        return json.loads(ALERTS_FILE.read_text(encoding="utf-8"))
+        return read_json(ALERTS_FILE, [])
     return []
 
 
 def _save(alerts: list[dict]) -> None:
     DATA_DIR.mkdir(exist_ok=True)
-    ALERTS_FILE.write_text(json.dumps(alerts, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_json(ALERTS_FILE, alerts)
 
 
 def _now() -> str:
@@ -87,6 +89,30 @@ def raise_gn_alert(report: dict) -> dict | None:
         "officer_summary": report.get("officer_summary", ""),
         "report_ids": [report["id"]],
         "status": "awaiting_gn",          # -> "confirmed" or "dismissed"
+        "created_at": _now(),
+        "updated_at": _now(),
+        "notifications": [],
+    }
+    alerts.append(alert)
+    _save(alerts)
+    return alert
+
+
+def raise_sos(report: dict) -> dict:
+    """Emergency from a resident ("it is happening now"): an urgent GN alert straight away,
+    before any AI check. The GN still decides whether residents are warned."""
+    alerts = _load()
+    alert = {
+        "id": "a-" + uuid.uuid4().hex[:6],
+        "kind": "sos",
+        "spot_id": report["spot_id"],
+        "place": report.get("place", ""),
+        "gn_division": report.get("gn", ""),
+        "level": "red",
+        "reasons": report.get("reasons", []),
+        "officer_summary": report.get("officer_summary", ""),
+        "report_ids": [report["id"]],
+        "status": "awaiting_gn",
         "created_at": _now(),
         "updated_at": _now(),
         "notifications": [],

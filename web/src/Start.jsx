@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { get, post } from './api'
 import { Hero } from './common'
 import { useT } from './i18n'
@@ -8,7 +8,7 @@ const LANGS = [['si', 'සිංහල'], ['ta', 'தமிழ்'], ['en', 'Eng
 export function LanguageScreen({ onPick }) {
   return (
     <div className="page">
-      <Hero size="lg" kicker="ආයුබෝවන් · வணக்கம் · Welcome" title="BimSanna"
+      <Hero size="lg" kicker="ආයුබෝවන් · வணக்கம் · Welcome" title="GeoCrack"
         sub="නායයෑමේ අනතුරු ලකුණු · மண்சரிவு எச்சரிக்கை அறிகுறிகள் · Landslide warning signs" />
       <div className="lift narrow">
         <p className="lift-title">භාෂාව තෝරන්න · மொழியைத் தேர்ந்தெடுக்கவும் · Choose your language</p>
@@ -29,7 +29,7 @@ export function RoleScreen({ onResident, onOfficer }) {
   const { t } = useT()
   return (
     <div className="page">
-      <Hero size="lg" title="BimSanna" sub={t('app_subtitle')} />
+      <Hero size="lg" title="GeoCrack" sub={t('app_subtitle')} />
       <div className="lift narrow">
         <p className="lift-title">{t('web_choose_role')}</p>
         <div className="choices">
@@ -49,41 +49,61 @@ export function RoleScreen({ onResident, onOfficer }) {
   )
 }
 
-/* District -> DS -> GN dropdowns from the Survey Department boundaries. */
-export function GnPicker({ value, onChange, homeLabels = true }) {
-  const { t } = useT()
+/* Province -> District -> DS -> GN dropdowns (Survey Department boundaries), labels in the reader's
+   language, values kept in English. The GN list loads one DS at a time so phones stay fast. */
+export function GnPicker({ value, onChange, home = true }) {
+  // home: sign-up wording ("District you live in"); otherwise plain area names for GN forms
+  const { t, lang } = useT()
   const [tree, setTree] = useState(null)
-  useEffect(() => { get('/api/gn_tree').then(setTree).catch(() => setTree({})) }, [])
-  const districts = useMemo(() => Object.keys(tree || {}), [tree])
-  useEffect(() => {
-    if (!tree || value.district) return
-    const d = districts.includes('Badulla') ? 'Badulla' : districts[0]
-    const ds = Object.keys(tree[d] || {})[0] || ''
-    onChange({ district: d, ds, gn: (tree[d]?.[ds] || [])[0] || '' })
+  const [gns, setGns] = useState(null)
+  useEffect(() => { get('/api/places_tree', { lang }).then(setTree).catch(() => setTree({ provinces: [] })) }, [lang])
+  const provinces = tree?.provinces || []
+  const prov = provinces.find(p => p.value === value.province) || provinces.find(p => p.districts.some(d => d.value === value.district))
+  const dist = prov?.districts.find(d => d.value === value.district)
+  useEffect(() => {                     // first load: Uva / Badulla / first DS
+    if (!provinces.length || dist) return
+    const p = provinces.find(x => x.value === 'Uva') || provinces[0]
+    const d = p.districts.find(x => x.value === 'Badulla') || p.districts[0]
+    onChange({ province: p.value, district: d.value, ds: d.ds[0]?.value || '', gn: '' })
   }, [tree])
+  useEffect(() => {
+    if (!value.district || !value.ds) return
+    let live = true
+    setGns(null)
+    get('/api/gn_list', { district: value.district, ds: value.ds, lang }).then(list => {
+      if (!live) return
+      setGns(list)
+      if (!list.some(g => g.value === value.gn)) onChange({ ...value, gn: list[0]?.value || '' })
+    }).catch(() => live && setGns([]))
+    return () => { live = false }
+  }, [value.district, value.ds, lang])
   if (!tree) return <p className="muted">{t('web_loading')}</p>
-  const dsList = Object.keys(tree[value.district] || {})
-  const gnList = tree[value.district]?.[value.ds] || []
+  const setProv = pv => {
+    const p = provinces.find(x => x.value === pv); const d = p.districts[0]
+    onChange({ province: pv, district: d.value, ds: d.ds[0]?.value || '', gn: '' })
+  }
+  const setDist = dv => { const d = prov.districts.find(x => x.value === dv); onChange({ ...value, district: dv, ds: d.ds[0]?.value || '', gn: '' }) }
   return (
-    <>
-      <label className="field"><span>{t(homeLabels ? 'home_district' : 'nbri_districts')}</span>
-        <select className="input" value={value.district} onChange={e => {
-          const d = e.target.value, ds = Object.keys(tree[d] || {})[0] || ''
-          onChange({ district: d, ds, gn: (tree[d]?.[ds] || [])[0] || '' })
-        }}>{districts.map(d => <option key={d}>{d}</option>)}</select>
-      </label>
-      <label className="field"><span>{t('home_ds')}</span>
-        <select className="input" value={value.ds} onChange={e => {
-          const ds = e.target.value
-          onChange({ ...value, ds, gn: (tree[value.district]?.[ds] || [])[0] || '' })
-        }}>{dsList.map(d => <option key={d}>{d}</option>)}</select>
-      </label>
-      <label className="field"><span>{t('home_gn')}</span>
-        <select className="input" value={value.gn} onChange={e => onChange({ ...value, gn: e.target.value })}>
-          {gnList.map(g => <option key={g}>{g}</option>)}
-        </select>
-      </label>
-    </>
+    <div className="picker-grid">
+      <label className="field"><span>{t('province')}</span>
+        <select className="input" value={prov?.value || ''} onChange={e => setProv(e.target.value)}>
+          {provinces.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+        </select></label>
+      <label className="field"><span>{t(home ? 'home_district' : 'area_district')}</span>
+        <select className="input" value={value.district} onChange={e => setDist(e.target.value)}>
+          {(prov?.districts || []).map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+        </select></label>
+      <label className="field"><span>{t(home ? 'home_ds' : 'area_ds')}</span>
+        <select className="input" value={value.ds} onChange={e => onChange({ ...value, ds: e.target.value, gn: '' })}>
+          {(dist?.ds || []).map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+        </select></label>
+      <label className="field"><span>{t(home ? 'home_gn' : 'area_gn')}</span>
+        <select className="input" value={value.gn} disabled={!gns} onChange={e => onChange({ ...value, gn: e.target.value })}>
+          {!gns && <option>{t('web_loading')}</option>}
+          {(gns || []).map(g => <option key={g.value} value={g.value}>{g.label}</option>)}
+        </select></label>
+      {!tree.all_island && <p className="small muted" style={{ gridColumn: '1 / -1' }}>{t('web_hill_only')}</p>}
+    </div>
   )
 }
 
@@ -93,7 +113,7 @@ const PHONE_OK = s => /^(\+94|0)7\d{8}$/.test(s.replace(/[\s-]/g, ''))
 export function SignupScreen({ onDone, onBack }) {
   const { t, lang } = useT()
   const [f, setF] = useState({ name: '', nic: '', phone: '', agree: false, code: '' })
-  const [place, setPlace] = useState({ district: '', ds: '', gn: '' })
+  const [place, setPlace] = useState({ province: '', district: '', ds: '', gn: '' })
   const [shown, setShown] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -148,7 +168,7 @@ export function OfficerLogin({ onDone, onBack, pinRequired }) {
   const { t } = useT()
   const [name, setName] = useState('')
   const [all, setAll] = useState(true)
-  const [place, setPlace] = useState({ district: '', ds: '', gn: '' })
+  const [place, setPlace] = useState({ province: '', district: '', ds: '', gn: '' })
   const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
   const go = async () => {
@@ -164,7 +184,7 @@ export function OfficerLogin({ onDone, onBack, pinRequired }) {
         <div className="panel lift">
           <label className="field"><span>{t('officer_name')}</span><input className="input" value={name} onChange={e => setName(e.target.value)} /></label>
           <label className="switch" style={{ marginBottom: '.9rem' }}><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />{t('all_divisions')}</label>
-          {!all && <GnPicker value={place} onChange={setPlace} homeLabels={false} />}
+          {!all && <GnPicker value={place} onChange={setPlace} home={false} />}
           {pinRequired && <label className="field"><span>{t('officer_pin')}</span><input className="input" type="password" value={pin} onChange={e => setPin(e.target.value)} /></label>}
           <button className="btn primary big" onClick={go}>{t('continue')}</button>
           {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}

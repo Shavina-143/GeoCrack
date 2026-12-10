@@ -1,4 +1,4 @@
-"""BimSanna - official NBRI (NBRO) landslide early warnings (owner: Haritha).
+"""GeoCrack - official NBRI (NBRO) landslide early warnings (owner: Haritha).
 
 NBRI publishes a "Landslide Early Warning Message" (LEWM) PDF, usually several times a
 day in bad weather. It lists, per district, the DS divisions at:
@@ -28,6 +28,8 @@ Try it:   python -m core.nbro_feed path\\to\\LEWM.pdf
 
 import html
 import json
+
+from core.safe_json import read_json, write_json
 import re
 import sys
 from datetime import datetime
@@ -98,7 +100,7 @@ def latest_notice(max_age_s: int = 1800) -> dict:
     except (OSError, ValueError):
         saved = {}
     try:
-        r = requests.get(NBRI_RSS, timeout=20, headers={"User-Agent": "BimSanna/1.0 (DevFest prototype)"})
+        r = requests.get(NBRI_RSS, timeout=20, headers={"User-Agent": "GeoCrack/1.0 (DevFest prototype)"})
         r.raise_for_status()
         text = r.content.decode("utf-8", "replace").strip()   # NBRI's feed starts with blank lines
         try:
@@ -131,7 +133,7 @@ def latest_notice(max_age_s: int = 1800) -> dict:
             "_at": time.time(),
         }
         NOTICE_CACHE.parent.mkdir(parents=True, exist_ok=True)
-        NOTICE_CACHE.write_text(json.dumps(notice, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_json(NOTICE_CACHE, notice)
         return notice
     except Exception as e:
         print(f"nbri notice: {type(e).__name__}: {e}", file=sys.stderr)
@@ -141,7 +143,7 @@ def latest_notice(max_age_s: int = 1800) -> dict:
 def pdf_link_from_notice(article_url: str) -> str | None:
     """The bulletin PDF link inside an NBRI notice page (it points to NBRI's OneDrive)."""
     try:
-        html = requests.get(article_url, timeout=20, headers={"User-Agent": "BimSanna/1.0"}).text
+        html = requests.get(article_url, timeout=20, headers={"User-Agent": "GeoCrack/1.0"}).text
     except requests.RequestException:
         return None
     m = re.search(r'href="(https://[^"]*(?:sharepoint\.com|\.pdf)[^"]*)"', html)
@@ -193,12 +195,11 @@ def refresh_in_background(retry_after_s: int = 1800) -> str:
             ok = read_latest_automatically() is not None
         except Exception as e:
             print(f"nbri auto-read: {type(e).__name__}: {e}", file=sys.stderr)
-        AUTO_FILE.write_text(json.dumps({"link": notice.get("link"), "at": time.time(), "running": False,
-                                         "ok": ok}), encoding="utf-8")
+        write_json(AUTO_FILE, {"link": notice.get("link"), "at": time.time(), "running": False,
+                                         "ok": ok})
 
     AUTO_FILE.parent.mkdir(parents=True, exist_ok=True)
-    AUTO_FILE.write_text(json.dumps({"link": notice.get("link"), "at": time.time(), "running": True}),
-                         encoding="utf-8")
+    write_json(AUTO_FILE, {"link": notice.get("link"), "at": time.time(), "running": True})
     threading.Thread(target=work, daemon=True).start()
     return "reading"
 
@@ -226,7 +227,7 @@ def fetch_pdf(url: str) -> bytes | None:
     OneDrive first sets a guest cookie when the share link is opened, then the same link
     with download=1 returns the PDF itself - so both requests use one session.
     """
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BimSanna/1.0"}
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeoCrack/1.0"}
     try:
         with requests.Session() as s:
             s.headers.update(headers)
@@ -243,7 +244,7 @@ def fetch_pdf(url: str) -> bytes | None:
 
 def save_bulletin(b: dict) -> None:
     BULLETIN_FILE.parent.mkdir(exist_ok=True)
-    BULLETIN_FILE.write_text(json.dumps(b, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json(BULLETIN_FILE, b)
 
 
 def load_bulletin() -> dict | None:

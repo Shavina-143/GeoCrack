@@ -6,7 +6,7 @@ Layers (each can be switched on/off):
     NBRI warning  — DS divisions shaded by today's NBRI level (yellow / orange / red)
     Rain          — blue circles: rain in the last 24 h at the middle of each DS division
                     (live from Open-Meteo, or the Cyclone Ditwah replay in demo mode)
-    Reports       — BimSanna reports, coloured by level (officers only, or the resident's own area)
+    Reports       — GeoCrack reports, coloured by level (officers only, or the resident's own area)
     Road hazards  — checked road blocks
 Boundaries: Survey Department of Sri Lanka (COD-AB), via data_static/ds_hill.geojson.
 """
@@ -23,7 +23,8 @@ import streamlit as st
 
 from core.ui import tr
 
-DS_FILE = Path("data_static") / "ds_hill.geojson"
+DS_FILE = next((f for f in (Path("data_static") / "ds_lk.geojson", Path("data_static") / "ds_hill.geojson")
+                if f.exists()), Path("data_static") / "ds_hill.geojson")
 LEVEL_RGBA = {3: [211, 47, 47, 120], 2: [230, 138, 0, 110], 1: [230, 200, 0, 100], 0: [0, 0, 0, 0]}
 REPORT_RGB = {"red": [198, 40, 40], "amber": [224, 142, 11], "yellow": [212, 176, 0], "green": [46, 125, 79]}
 HAZARD_RGB = {"completely_blocked": [90, 14, 36], "one_lane_blocked": [160, 60, 20],

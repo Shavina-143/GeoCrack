@@ -1,4 +1,4 @@
-"""BimSanna - how much rain has fallen (owner: Heashalla).
+"""GeoCrack - how much rain has fallen (owner: Heashalla).
 
 We ask Open-Meteo, a free weather service (no key needed), how much rain fell
 at a spot. Two versions:

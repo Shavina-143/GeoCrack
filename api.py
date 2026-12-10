@@ -1,4 +1,4 @@
-"""api.py — BimSanna web API for the React app (owner: Haritha).
+"""api.py — GeoCrack web API for the React app (owner: Haritha).
 
 The React app (web/) never talks to Gemini directly: the API key stays on this machine.
 Every rule, check and message is the same Python code the Streamlit app uses (core/).
@@ -25,7 +25,8 @@ import threading
 import time
 import traceback
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
+import re
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -40,23 +41,36 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from core import hazards as hz  # noqa: E402
 from core import ui  # noqa: E402  (labels only; no Streamlit page is drawn)
 from core import ui_extra  # noqa: E402,F401  (adds its words to the label lists)
-from core.alerts import allow_return, confirm_alert, dismiss_alert, list_alerts, residents_in  # noqa: E402
+from core.alerts import allow_return, confirm_alert, dismiss_alert, list_alerts, raise_gn_alert, residents_in  # noqa: E402
 from core.emergency import EMERGENCY_NUMBERS, hospitals_link, safe_places  # noqa: E402
-from core.followups import follow_up_prompt, spots_needing_update, spots_needing_visit  # noqa: E402
+from core.followups import follow_up_prompt, latest_by_spot, next_check_due, spots_needing_update, spots_needing_visit  # noqa: E402
 from core.geo import find_gn, gn_tree, spot_id_for  # noqa: E402
 from core.localize import district_name, place_name, place_of, translate_text  # noqa: E402
 from core.spots import SPOTS  # noqa: E402
 from core.storage import load_reports, read_photo, save_photo, save_report, update_report  # noqa: E402
 from core.ui import LEVEL_ORDER, STATUSES, tr  # noqa: E402
+from core import assessment as A  # noqa: E402
+from core.safe_json import update_json  # noqa: E402
 from core.views import LANG_NAMES, officer_view, resident_view  # noqa: E402
 from core import users as U  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
 WEB_DIST = (Path("web") / "dist").resolve()
 
-app = FastAPI(title="BimSanna API")
+app = FastAPI(title="GeoCrack API")
 # The React app on Firebase Hosting calls this API through the tunnel, so allow other origins.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def fast_screens(request: Request, call_next):
+    """Screens (GET) never wait for Gemini: slow translations/searches run in the background."""
+    from core import bg
+    token = bg.FAST.set(request.method == "GET")
+    try:
+        return await call_next(request)
+    finally:
+        bg.FAST.reset(token)
 
 
 # ---------- words for the React screens ----------
@@ -64,15 +78,31 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 # Words only the React app uses (the rest come from core/ui.py, core/ui_extra.py, core/i18n.py).
 REACT_TEXT = {
     "en": {
+        "web_take_photo": "Take a photo", "web_gallery": "Choose from gallery", "web_capture": "Capture",
+        "web_camera_failed": "The camera could not open. Allow camera access, or choose a photo from the gallery.",
+        "web_loc_denied": "Location is blocked. Allow location for this site in the browser (and turn on Location in Windows or phone settings), or pick the place on the map.",
+        "web_loc_unavailable": "Your device could not find its location. Turn on GPS / Location, or pick the place on the map.",
+        "web_loc_insecure": "Location needs a secure (https) link. Use the trycloudflare link, or pick the place on the map.",
+        "web_pick_map": "Pick on the map", "web_pick_map_help": "Tap the place where you saw the problem.", "web_use_this": "Use this place",
+        "web_warn_title": "Warning: you are in a landslide warning area",
+        "web_warn_district": "NBRI has issued a landslide early warning for {d} district.",
+        "web_warn_areas": "Areas alerted in {d}:", "web_warn_yours": "Your area ({ds}):",
+        "web_warn_do": "Watch for new cracks, tilting trees or muddy water. If you see them, report here at once. At Level 3, leave for a safe place now.",
+        "web_warn_none_here": "NBRI warnings today: {list}. {d} district is not on the list. Keep watching for warning signs in heavy rain.",
+        "web_issued": "Issued", "web_notify_on": "Turn on warning notifications", "web_notify_done": "Warning notifications are on",
+        "web_q_blocked": "Is the road blocked?", "web_q_type": "What is on the road?", "web_not_sure": "Not sure",
+        "web_resident_said": "Resident said", "web_ai_saw": "AI saw",
+        "web_help_title": "Emergency help", "web_hospitals": "Hospitals near this place",
+        "web_more_questions": "More questions",
         "web_h_resident": "Seen a crack, a tilting tree or muddy water?",
-        "web_sub_resident": "Send one photo. BimSanna checks it against today's rain and NBRI warnings, and your GN officer sees it at once.",
+        "web_sub_resident": "Send one photo. GeoCrack checks it against today's rain and NBRI warnings, and your GN officer sees it at once.",
         "web_roads_sub": "Road problems near you that a GN officer has checked.",
         "web_map_sub": "NBRI warnings by DS division, rain in the last 24 hours, and reports near you.",
-        "web_choose_role": "How will you use BimSanna?",
+        "web_choose_role": "How will you use GeoCrack?",
         "web_sending": "Sending…", "web_open": "Open", "web_close": "Close", "web_cancel": "Cancel",
         "web_retake": "Choose another photo", "web_add_photo": "Take or choose a photo",
         "web_record": "Record a voice note", "web_stop": "Stop recording", "web_recorded": "Voice note added",
-        "web_offline": "No connection to BimSanna. Use the SMS button below or call 117.",
+        "web_offline": "No connection to GeoCrack. Use the SMS button below or call 117.",
         "web_layers": "Show on map", "web_loading": "Loading…", "web_refresh": "Refresh",
         "web_households": "households", "web_reports_title": "Reports", "web_sent": "Messages sent",
         "web_home_tab": "Report", "web_map_tab": "Map", "web_roads_tab": "Roads", "web_dash_tab": "Dashboard",
@@ -81,15 +111,31 @@ REACT_TEXT = {
         "web_hero_officer": "Everything waiting for you in your division, most urgent first.",
     },
     "si": {
+        "web_take_photo": "ඡායාරූපයක් ගන්න", "web_gallery": "ගැලරියෙන් තෝරන්න", "web_capture": "ගන්න",
+        "web_camera_failed": "කැමරාව විවෘත කළ නොහැක. කැමරා අවසරය දෙන්න, නැතහොත් ගැලරියෙන් ඡායාරූපයක් තෝරන්න.",
+        "web_loc_denied": "ස්ථානය අවහිර කර ඇත. බ්‍රවුසරයේ මෙම අඩවියට ස්ථාන අවසරය දෙන්න (Windows හෝ දුරකථන සැකසුම්වල Location සක්‍රිය කරන්න), නැතහොත් සිතියමෙන් ස්ථානය තෝරන්න.",
+        "web_loc_unavailable": "ඔබේ උපාංගයට ස්ථානය සොයාගත නොහැකි විය. GPS / Location සක්‍රිය කරන්න, නැතහොත් සිතියමෙන් ස්ථානය තෝරන්න.",
+        "web_loc_insecure": "ස්ථානය සඳහා ආරක්ෂිත (https) සබැඳියක් අවශ්‍යයි. trycloudflare සබැඳිය භාවිත කරන්න, නැතහොත් සිතියමෙන් ස්ථානය තෝරන්න.",
+        "web_pick_map": "සිතියමෙන් තෝරන්න", "web_pick_map_help": "ඔබ ගැටලුව දුටු ස්ථානය මත තට්ටු කරන්න.", "web_use_this": "මෙම ස්ථානය භාවිත කරන්න",
+        "web_warn_title": "අනතුරු ඇඟවීම: ඔබ සිටින්නේ නායයෑම් අනතුරු ඇඟවීම් ප්‍රදේශයක",
+        "web_warn_district": "NBRI ආයතනය {d} දිස්ත්‍රික්කයට නායයෑම් පූර්ව අනතුරු ඇඟවීමක් නිකුත් කර ඇත.",
+        "web_warn_areas": "{d} හි අනතුරු ඇඟවූ ප්‍රදේශ:", "web_warn_yours": "ඔබේ ප්‍රදේශය ({ds}):",
+        "web_warn_do": "නව ඉරිතැලීම්, ඇලවන ගස් හෝ මඩ වතුර ගැන අවධානයෙන් සිටින්න. ඒවා දුටුවොත් වහාම මෙහි වාර්තා කරන්න. 3 වන මට්ටමේදී දැන්ම ආරක්ෂිත ස්ථානයකට යන්න.",
+        "web_warn_none_here": "අද NBRI අනතුරු ඇඟවීම්: {list}. {d} දිස්ත්‍රික්කය ලැයිස්තුවේ නැත. තද වැසි ඇති විට අනතුරු ලකුණු ගැන අවධානයෙන් සිටින්න.",
+        "web_issued": "නිකුත් කළේ", "web_notify_on": "අනතුරු ඇඟවීම් දැනුම්දීම් සක්‍රිය කරන්න", "web_notify_done": "අනතුරු ඇඟවීම් දැනුම්දීම් සක්‍රියයි",
+        "web_q_blocked": "මාර්ගය අවහිර වී තිබේද?", "web_q_type": "මාර්ගයේ ඇත්තේ කුමක්ද?", "web_not_sure": "විශ්වාස නැත",
+        "web_resident_said": "පදිංචිකරු කීවේ", "web_ai_saw": "AI දුටුවේ",
+        "web_help_title": "හදිසි උදව්", "web_hospitals": "මෙම ස්ථානය අසල රෝහල්",
+        "web_more_questions": "තවත් ප්‍රශ්න",
         "web_h_resident": "ඉරිතැලීමක්, ඇලවන ගසක් හෝ මඩ වතුරක් දුටුවාද?",
-        "web_sub_resident": "එක් ඡායාරූපයක් යවන්න. බිම්සංඥා එය අද වර්ෂාපතනය සහ NBRI අනතුරු ඇඟවීම් සමඟ පරීක්ෂා කරයි. ඔබේ ග්‍රාම නිලධාරී එය වහාම දකී.",
+        "web_sub_resident": "එක් ඡායාරූපයක් යවන්න. ජියෝක්‍රැක් එය අද වර්ෂාපතනය සහ NBRI අනතුරු ඇඟවීම් සමඟ පරීක්ෂා කරයි. ඔබේ ග්‍රාම නිලධාරී එය වහාම දකී.",
         "web_roads_sub": "ග්‍රාම නිලධාරී පරීක්ෂා කළ, ඔබ අසල මාර්ග ගැටලු.",
         "web_map_sub": "ප්‍රාදේශීය ලේකම් කොට්ඨාස අනුව NBRI අනතුරු ඇඟවීම්, පසුගිය පැය 24 වර්ෂාපතනය සහ ඔබ අසල වාර්තා.",
-        "web_choose_role": "ඔබ බිම්සංඥා භාවිත කරන්නේ කෙසේද?",
+        "web_choose_role": "ඔබ ජියෝක්‍රැක් භාවිත කරන්නේ කෙසේද?",
         "web_sending": "යවමින්…", "web_open": "විවෘත කරන්න", "web_close": "වසන්න", "web_cancel": "අවලංගු කරන්න",
         "web_retake": "වෙනත් ඡායාරූපයක් තෝරන්න", "web_add_photo": "ඡායාරූපයක් ගන්න හෝ තෝරන්න",
         "web_record": "හඬ සටහනක් පටිගත කරන්න", "web_stop": "පටිගත කිරීම නවත්වන්න", "web_recorded": "හඬ සටහන එක් කළා",
-        "web_offline": "බිම්සංඥා වෙත සම්බන්ධ විය නොහැක. පහත SMS බොත්තම භාවිත කරන්න හෝ 117 අමතන්න.",
+        "web_offline": "ජියෝක්‍රැක් වෙත සම්බන්ධ විය නොහැක. පහත SMS බොත්තම භාවිත කරන්න හෝ 117 අමතන්න.",
         "web_layers": "සිතියමේ පෙන්වන්න", "web_loading": "පූරණය වෙමින්…", "web_refresh": "නැවුම් කරන්න",
         "web_households": "නිවාස", "web_reports_title": "වාර්තා", "web_sent": "යැවූ පණිවිඩ",
         "web_home_tab": "වාර්තා කරන්න", "web_map_tab": "සිතියම", "web_roads_tab": "මාර්ග", "web_dash_tab": "පුවරුව",
@@ -98,15 +144,31 @@ REACT_TEXT = {
         "web_hero_officer": "ඔබේ වසමේ ඔබ බලාපොරොත්තුවෙන් සිටින සියල්ල, වඩාත් හදිසි ඒවා මුලින්.",
     },
     "ta": {
+        "web_take_photo": "புகைப்படம் எடு", "web_gallery": "கேலரியிலிருந்து தேர்ந்தெடு", "web_capture": "எடு",
+        "web_camera_failed": "கேமராவைத் திறக்க முடியவில்லை. கேமரா அனுமதியை வழங்கவும் அல்லது கேலரியிலிருந்து புகைப்படத்தைத் தேர்ந்தெடுக்கவும்.",
+        "web_loc_denied": "இருப்பிடம் தடுக்கப்பட்டுள்ளது. உலாவியில் இந்தத் தளத்திற்கு இருப்பிட அனுமதி வழங்கவும் (Windows அல்லது தொலைபேசி அமைப்புகளில் Location ஐ இயக்கவும்), அல்லது வரைபடத்தில் இடத்தைத் தேர்ந்தெடுக்கவும்.",
+        "web_loc_unavailable": "உங்கள் சாதனத்தால் இருப்பிடத்தைக் கண்டறிய முடியவில்லை. GPS / Location ஐ இயக்கவும் அல்லது வரைபடத்தில் இடத்தைத் தேர்ந்தெடுக்கவும்.",
+        "web_loc_insecure": "இருப்பிடத்திற்கு பாதுகாப்பான (https) இணைப்பு தேவை. trycloudflare இணைப்பைப் பயன்படுத்தவும் அல்லது வரைபடத்தில் இடத்தைத் தேர்ந்தெடுக்கவும்.",
+        "web_pick_map": "வரைபடத்தில் தேர்ந்தெடு", "web_pick_map_help": "பிரச்சினையைக் கண்ட இடத்தைத் தட்டவும்.", "web_use_this": "இந்த இடத்தைப் பயன்படுத்து",
+        "web_warn_title": "எச்சரிக்கை: நீங்கள் மண்சரிவு எச்சரிக்கைப் பகுதியில் உள்ளீர்கள்",
+        "web_warn_district": "NBRI {d} மாவட்டத்திற்கு மண்சரிவு முன்னெச்சரிக்கை விடுத்துள்ளது.",
+        "web_warn_areas": "{d} இல் எச்சரிக்கப்பட்ட பகுதிகள்:", "web_warn_yours": "உங்கள் பகுதி ({ds}):",
+        "web_warn_do": "புதிய வெடிப்புகள், சாயும் மரங்கள் அல்லது சேற்று நீரைக் கவனியுங்கள். கண்டால் உடனே இங்கே அறிவியுங்கள். நிலை 3 இல் இப்போதே பாதுகாப்பான இடத்திற்குச் செல்லுங்கள்.",
+        "web_warn_none_here": "இன்றைய NBRI எச்சரிக்கைகள்: {list}. {d} மாவட்டம் பட்டியலில் இல்லை. கனமழையின் போது எச்சரிக்கை அறிகுறிகளைக் கவனியுங்கள்.",
+        "web_issued": "வெளியிடப்பட்டது", "web_notify_on": "எச்சரிக்கை அறிவிப்புகளை இயக்கு", "web_notify_done": "எச்சரிக்கை அறிவிப்புகள் இயக்கத்தில் உள்ளன",
+        "web_q_blocked": "வீதி தடைப்பட்டுள்ளதா?", "web_q_type": "வீதியில் என்ன உள்ளது?", "web_not_sure": "உறுதியாகத் தெரியவில்லை",
+        "web_resident_said": "குடியிருப்பாளர் கூறியது", "web_ai_saw": "AI கண்டது",
+        "web_help_title": "அவசர உதவி", "web_hospitals": "இந்த இடத்திற்கு அருகிலுள்ள மருத்துவமனைகள்",
+        "web_more_questions": "மேலும் கேள்விகள்",
         "web_h_resident": "வெடிப்பு, சாயும் மரம் அல்லது சேற்று நீரைக் கண்டீர்களா?",
-        "web_sub_resident": "ஒரு புகைப்படத்தை அனுப்புங்கள். பிம்சன்னா அதை இன்றைய மழை மற்றும் NBRI எச்சரிக்கைகளுடன் சரிபார்க்கும். உங்கள் கிராம உத்தியோகத்தர் உடனே பார்ப்பார்.",
+        "web_sub_resident": "ஒரு புகைப்படத்தை அனுப்புங்கள். ஜியோகிராக் அதை இன்றைய மழை மற்றும் NBRI எச்சரிக்கைகளுடன் சரிபார்க்கும். உங்கள் கிராம உத்தியோகத்தர் உடனே பார்ப்பார்.",
         "web_roads_sub": "கிராம உத்தியோகத்தர் சரிபார்த்த, உங்களுக்கு அருகிலுள்ள வீதிப் பிரச்சினைகள்.",
         "web_map_sub": "பிரதேச செயலகப் பிரிவுவாரியாக NBRI எச்சரிக்கைகள், கடந்த 24 மணிநேர மழை, உங்களுக்கு அருகிலுள்ள அறிக்கைகள்.",
-        "web_choose_role": "பிம்சன்னாவை எப்படிப் பயன்படுத்துவீர்கள்?",
+        "web_choose_role": "ஜியோகிராக்கை எப்படிப் பயன்படுத்துவீர்கள்?",
         "web_sending": "அனுப்புகிறது…", "web_open": "திற", "web_close": "மூடு", "web_cancel": "ரத்துசெய்",
         "web_retake": "வேறு புகைப்படத்தைத் தேர்ந்தெடுக்கவும்", "web_add_photo": "புகைப்படம் எடுக்கவும் அல்லது தேர்ந்தெடுக்கவும்",
         "web_record": "குரல் குறிப்பைப் பதிவுசெய்", "web_stop": "பதிவை நிறுத்து", "web_recorded": "குரல் குறிப்பு சேர்க்கப்பட்டது",
-        "web_offline": "பிம்சன்னாவுடன் இணைப்பு இல்லை. கீழே உள்ள SMS பொத்தானைப் பயன்படுத்தவும் அல்லது 117 ஐ அழைக்கவும்.",
+        "web_offline": "ஜியோகிராக்குடன் இணைப்பு இல்லை. கீழே உள்ள SMS பொத்தானைப் பயன்படுத்தவும் அல்லது 117 ஐ அழைக்கவும்.",
         "web_layers": "வரைபடத்தில் காட்டு", "web_loading": "ஏற்றுகிறது…", "web_refresh": "புதுப்பி",
         "web_households": "வீடுகள்", "web_reports_title": "அறிக்கைகள்", "web_sent": "அனுப்பிய செய்திகள்",
         "web_home_tab": "அறிவி", "web_map_tab": "வரைபடம்", "web_roads_tab": "வீதிகள்", "web_dash_tab": "பலகை",
@@ -135,8 +197,12 @@ _LABELS: dict[str, dict] = {}
 def labels(lang: str = "en"):
     if lang not in _LABELS:
         out = {k: tr(k, lang) for k in _all_keys()}
-        out.update(REACT_TEXT["en"])
-        out.update(REACT_TEXT.get(lang, {}))
+        from core.web_text import WEB_TEXT
+        from core.web_text2 import WEB_TEXT2
+        from core.web_text3 import WEB_TEXT3
+        for table in (REACT_TEXT, WEB_TEXT, WEB_TEXT2, WEB_TEXT3):
+            out.update(table["en"])
+            out.update(table.get(lang, {}))
         for code in ("red", "amber", "yellow", "green"):
             out.setdefault(f"level_{code}", tr(f"level_{code}", lang))
         _LABELS[lang] = out
@@ -153,6 +219,7 @@ def meta():
         "officer_questions": [k for k, _ in OFFICER_QUESTIONS],
         "main_questions": {"resident": ["R1", "R3", "R5"], "officer": ["G1", "G2", "G4"]},
         "officer_pin_required": bool(os.getenv("OFFICER_PIN", "").strip()),
+        "road_blockages": list(hz_BLOCKAGES), "road_types": list(hz_TYPES),
         "emergency": [{"number": n["number"]} for n in EMERGENCY_NUMBERS],
     }
 
@@ -160,6 +227,8 @@ def meta():
 # ---------- who is calling ----------
 
 def _secret() -> bytes:
+    if os.environ.get("API_SECRET"):          # production: from Secret Manager / env, not a file
+        return os.environ["API_SECRET"].strip().encode()
     f = DATA / "api_secret"
     if not f.exists():
         DATA.mkdir(parents=True, exist_ok=True)
@@ -202,6 +271,49 @@ def _public_user(u: dict) -> dict:
 @app.get("/api/gn_tree")
 def api_gn_tree():
     return gn_tree()
+
+
+def _label(item: dict, lang: str) -> str:
+    return (item.get(lang) if lang != "en" else "") or item["en"]
+
+
+@app.get("/api/places_tree")
+def api_places_tree(lang: str = "en"):
+    """Province -> District -> DS for the dropdowns, each with value (English, stored) and label (reader's language)."""
+    from core.geo import places_tree
+    t = places_tree()
+    return {"all_island": t["all_island"], "provinces": [
+        {"value": p["en"], "label": _label(p, lang), "districts": [
+            {"value": d["en"], "label": _label(d, lang), "ds": [{"value": x["en"], "label": _label(x, lang)} for x in d["ds"]]}
+            for d in p["districts"]]} for p in t["provinces"]]}
+
+
+@app.get("/api/gn_list")
+def api_gn_list(district: str, ds: str, lang: str = "en"):
+    """GN divisions of one DS (loaded one DS at a time so phones stay fast)."""
+    from core.geo import gn_list
+    from core.localize import place_names_batch
+    items = gn_list(district, ds)
+    missing = [i["en"] for i in items if lang != "en" and not i.get(lang)]
+    extra = {}
+    if missing:
+        # The source data has no Tamil GN names. Use the saved list / cache; if names are missing,
+        # ask Gemini now (one call for the whole DS, saved for everyone after) but never wait more than 8 s.
+        from concurrent.futures import TimeoutError as _TO
+        from core import bg
+        fut = bg._pool.submit(place_names_batch, missing, lang)    # pool threads are not in FAST mode
+        try:
+            extra = fut.result(timeout=8)
+        except _TO:
+            extra = {}             # Gemini is slow: fall back for now; its answer is still saved for next time
+    if lang == "ta":
+        # Last resort (no Gemini key / offline): plain words translated, names spelled from Sinhala.
+        from core.si2ta import gn_name_ta
+        for i in items:
+            if not i.get("ta") and not extra.get(i["en"]):
+                extra[i["en"]] = gn_name_ta(i["en"], i.get("si", ""))
+    return [{"value": i["en"], "label": (i.get(lang) if lang != "en" else "") or extra.get(i["en"]) or i["en"],
+             "transliterated": bool(lang != "en" and not i.get(lang) and extra.get(i["en"]))} for i in items]
 
 
 @app.post("/api/signup/code")
@@ -309,7 +421,8 @@ def nbri(lang: str = "en", district: str = "", ds: str = ""):
         n, b, state, NBRI_WARNINGS_PAGE = {}, None, "", "https://nbri.gov.lk"
     if not n:
         return {"reachable": False, "page": NBRI_WARNINGS_PAGE}
-    out = {"reachable": True, "title": n.get("title"), "link": n.get("link"), "issued": n.get("issued"),
+    out = {"reachable": True, "title": n.get("title"), "link": n.get("link"),
+           "issued": n.get("issued") or (n.get("published") or "")[:22],
            "no_warning": bool(n.get("no_warning")),
            "districts": [district_name(d, lang) for d in n.get("districts") or []],
            "reading": state == "reading" and not b}
@@ -334,18 +447,56 @@ def _photo_response(path: str | None):
     data = read_photo(path)
     if not data:
         raise HTTPException(404, "no photo")
-    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+def _may_see_photo(item: dict | None, header: str | None) -> None:
+    """Photos and voice notes are private: only a GN officer of that division, or the resident
+    who sent it. The app fetches them with its normal sign-in header (never a token in the link)."""
+    if not item:
+        raise HTTPException(404, "no photo")
+    token = header
+    if (token or "").removeprefix("Bearer ").strip().startswith("o."):
+        _officer_for(token, item)
+        return
+    u = _resident(token)
+    if not u or item.get("reported_by") != u["id"]:
+        raise HTTPException(403, "not_allowed")
+
+
+def _audio_response(item: dict | None):
+    p = Path((item or {}).get("audio_path") or "")
+    if not item or not item.get("audio_path") or not p.exists():
+        raise HTTPException(404, "no_audio")
+    return Response(p.read_bytes(), media_type=item.get("audio_mime") or "audio/wav",
+                    headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/api/audio/report/{rid}")
+def report_audio(rid: str, authorization: str | None = Header(None)):
+    r = next((x for x in load_reports() if x.get("id") == rid), None)
+    _may_see_photo(r, authorization)
+    return _audio_response(r)
+
+
+@app.get("/api/audio/hazard/{hid}")
+def hazard_audio(hid: str, authorization: str | None = Header(None)):
+    h = next((x for x in hz.list_hazards() if x.get("id") == hid), None)
+    _may_see_photo(h, authorization)
+    return _audio_response(h)
 
 
 @app.get("/api/photo/report/{rid}")
-def report_photo(rid: str):
+def report_photo(rid: str, authorization: str | None = Header(None)):
     r = next((x for x in load_reports() if x.get("id") == rid), None)
+    _may_see_photo(r, authorization)
     return _photo_response((r or {}).get("photo_path"))
 
 
 @app.get("/api/photo/hazard/{hid}")
-def hazard_photo(hid: str):
+def hazard_photo(hid: str, authorization: str | None = Header(None)):
     h = next((x for x in hz.list_hazards() if x.get("id") == hid), None)
+    _may_see_photo(h, authorization)
     return _photo_response((h or {}).get("photo_path"))
 
 
@@ -403,6 +554,38 @@ def _voice(job: dict, audio: bytes | None, mime: str) -> str:
 
 # ---------- resident: report a warning sign ----------
 
+def _assessment_part(r: dict, lang: str) -> dict:
+    """Where the level came from, with fixed hand-written texts (never machine-translated)."""
+    st, src, ver = r.get("assessment_status"), r.get("assessment_source"), r.get("verification_status")
+    out = {"ref": INC.ref_of(r) if r.get("id") else "", "assessment_status": st, "assessment_source": src,
+           "verification_status": ver}
+    if src == A.MANUAL:
+        out["assessment_text"] = tr_fill("as_reviewed", lang, by=r.get("reviewed_by", ""), at=ui.nice_time(r.get("reviewed_at")))
+        if r.get("review_note"):
+            out["review_note"] = translate_text(r["review_note"], lang)["text"]
+    elif st == A.AI_UNAVAILABLE:
+        out["assessment_text"] = tw("as_fallback_citizen", lang)
+    elif st == A.PENDING:
+        out["assessment_text"] = tw("as_pending", lang)
+    elif st == A.COMPLETED:
+        out["assessment_text"] = tw("as_ai_done", lang)
+    elif st == A.LEGACY_UNCLASSIFIED:
+        out["assessment_text"] = tw("as_legacy_citizen", lang)
+    return out
+
+
+def tw(key: str, lang: str) -> str:
+    """A web label (incl. the hand-written assessment texts) in this language."""
+    return labels(lang).get(key) or labels("en").get(key) or key
+
+
+def tr_fill(key: str, lang: str, **v) -> str:
+    text = tw(key, lang)
+    for k, x in v.items():
+        text = text.replace("{" + k + "}", str(x))
+    return text
+
+
 def _resident_result(r: dict, lang: str) -> dict:
     """Everything the result card shows, already in the resident's language."""
     rv = {}
@@ -413,6 +596,8 @@ def _resident_result(r: dict, lang: str) -> dict:
     rain = r.get("rain") or {}
     signs = (r.get("signs") or {}).get("signs") or []
     nb = (r.get("nbro") or {}).get("level") or 0
+    if A.is_fallback(r) and r.get("assessment_source") != A.MANUAL:
+        rv = {**rv, "reasons": [tw("as_fallback_explain", lang)]}
     return {
         "id": r.get("id"), "spot_id": r.get("spot_id"), "level": (r.get("level") or "amber").lower(),
         "place": place_of(r, lang), "message": rv.get("message") or r.get("resident_message"),
@@ -424,14 +609,50 @@ def _resident_result(r: dict, lang: str) -> dict:
         "follow_up_due_at": ui.nice_time(r.get("follow_up_due_at")),
         "lat": r.get("lat"), "lng": r.get("lng"),
         "hospitals": hospitals_link(r["lat"], r["lng"]) if r.get("lat") is not None else None,
+        **_assessment_part(r, lang),
     }
 
 
-def _run_report(job, image, mime, audio, audio_mime, note, where_, lang, demo, user):
+def _apply_fallback(rid: str, error: str) -> dict | None:
+    """Gemini (or the check itself) failed: temporary Level 2, marked as not AI-assessed,
+    and the GN is told. The saved report and photo are untouched."""
+    r = next((x for x in load_reports() if x.get("id") == rid), None)
+    if not r:
+        return None
+    fb = A.fallback(error)
+    from core.pipeline import FALLBACK_REASON
+    upd = update_report(rid, **fb, reasons=[FALLBACK_REASON],
+                        signs={"image_usable": False, "quality_issue": "ai_unavailable", "signs": [],
+                               "ai_unavailable": True, "ai_error": error[:200]},
+                        officer_summary=A.STATUS_TEXT + ". " + FALLBACK_REASON,
+                        level_history=A.first_history({**r, **fb}))
+    A.notify_gn(upd)
+    return upd
+
+
+def _run_report(job, rid, image, mime, audio, audio_mime, note, where_, lang, demo, user):
     from core.pipeline import analyze_report
     _step(job, "pstep_received")
-    spoken = _voice(job, audio, audio_mime)
+    try:
+        spoken = _voice(job, audio, audio_mime)
+    except Exception:
+        spoken = ""
+    if spoken:
+        update_report(rid, voice_text=spoken)   # the transcript sits next to the original recording
     full = " ".join(x for x in [note, spoken] if x)
+    try:
+        return _check_report(job, rid, image, mime, full, where_, lang, demo, user)
+    except Exception as e:     # anything went wrong in the check: the report is already saved
+        traceback.print_exc()
+        upd = _apply_fallback(rid, f"{type(e).__name__}: {e}")
+        _step(job, "pstep_saved")
+        for s_ in job["steps"]:
+            s_["done"] = True
+        return _resident_result(upd or {"id": rid}, lang)
+
+
+def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
+    from core.pipeline import analyze_report
 
     def progress(msg: str):
         key = STEP_KEYS.get(msg.split(" ", 1)[0])
@@ -441,34 +662,98 @@ def _run_report(job, image, mime, audio, audio_mime, note, where_, lang, demo, u
     with _pipeline_lock:
         report = analyze_report(image, where_["spot_id"], where_["lat"], where_["lng"], lang, demo,
                                 place=where_["place"], mime_type=mime, note=full or None,
-                                user=user, gn=where_["gn"], progress=progress)
-    report.setdefault("taken_at", datetime.now().isoformat(timespec="seconds"))
-    if not report.get("photo_path") or not Path(report["photo_path"]).exists():
-        report["photo_path"] = save_photo(image, where_["spot_id"])
-    if report.get("id") in {r.get("id") for r in load_reports()}:
-        update_report(report["id"], photo_path=report["photo_path"])
-    else:
-        save_report(report)
+                                user=user, gn=where_["gn"], progress=progress, report_id=rid)
+    # Merge into the saved report: what the resident sent (photo, note, time, client_ref) stays as saved.
+    keep = {"taken_at", "photo_path", "photo_mime", "audio_path", "audio_mime", "client_ref", "status", "reported_by",
+            "reporter_home_gn", "history", "info_request", "assigned_to"}
+    saved = next((x for x in load_reports() if x.get("id") == rid), {})
+    if saved.get("assessment_source") == A.MANUAL:
+        # The GN already reviewed it while the check was running: never overwrite that decision.
+        keep |= {"level", "reasons", "assessment_status", "assessment_source", "verification_status",
+                 "level_history", "resident_message", "gn_alert_id", "fallback"}
+        update_report(rid, ai_after_review={"level": report.get("level"), "at": datetime.now().isoformat(timespec="seconds"),
+                                            "signs": report.get("signs")})
+    update_report(rid, **{k: v for k, v in report.items() if k not in keep and k != "id"})
+    report = next((x for x in load_reports() if x.get("id") == rid), report)
+    if A.is_fallback(report):
+        A.notify_gn(report)
     _step(job, "pstep_saved")
     for s in job["steps"]:
         s["done"] = True
     return _resident_result(report, lang)
 
 
+REF_JOBS: dict[str, str] = {}      # client_ref -> job id (a resent form finds its first job)
+
+
+def _save_audio(voice: bytes | None, rid: str) -> str | None:
+    if not voice:
+        return None
+    folder = Path("data") / "audio"
+    folder.mkdir(parents=True, exist_ok=True)
+    p = folder / f"{rid}.audio"
+    p.write_bytes(voice)
+    return p.as_posix()
+
+
+def _done_job(result: dict) -> str:
+    jid = uuid.uuid4().hex[:10]
+    JOBS[jid] = {"id": jid, "state": "done", "steps": [{"key": "pstep_saved", "done": True}],
+                 "result": result, "error": None, "started": time.time()}
+    return jid
+
+
+def _duplicate(items: list[dict], client_ref: str, user: dict | None) -> dict | None:
+    if not client_ref:
+        return None
+    return next((x for x in items if x.get("client_ref") == client_ref
+                 and (not user or x.get("reported_by") in (None, user["id"]))), None)
+
+
 @app.post("/api/report")
 async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(None),
                  note: str = Form(""), lang: str = Form("si"), demo: bool = Form(False),
                  spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-                 authorization: str | None = Header(None)):
+                 client_ref: str = Form(""), authorization: str | None = Header(None)):
+    """1. Save the original photo and the report. 2. Reply. 3. Check it (AI or fallback) in the background.
+    The report never depends on Gemini answering."""
     image = await photo.read()
     if not image:
         raise HTTPException(400, "need_photo")
     voice = await audio.read() if audio else None
     w = _where(lat, lng, spot_id, lang)
     user = _resident(authorization)
-    jid = _job(_run_report, image, photo.content_type or "image/jpeg", voice,
+    client_ref = (client_ref or "").strip()[:64]
+    dup = _duplicate(load_reports(), client_ref, user)
+    if dup:   # the same form sent again (e.g. after a network error): never a second report
+        jid = REF_JOBS.get(client_ref)
+        if not (jid and jid in JOBS):
+            jid = _done_job(_resident_result(dup, lang))
+        return {"job": jid, "report_id": dup["id"], "ref": INC.ref_of(dup), "duplicate": True}
+    rid = "r-" + uuid.uuid4().hex[:6]
+    try:
+        photo_path = save_photo(image, w["spot_id"])          # original bytes, unchanged
+        audio_path = _save_audio(voice, rid)
+        gn = w["gn"] or {}
+        save_report({
+            "id": rid, "kind": "report", "spot_id": w["spot_id"], "place": w["place"],
+            "lat": w["lat"], "lng": w["lng"], "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
+            "taken_at": datetime.now().isoformat(timespec="seconds"), "language": lang,
+            "note": {"text": note.strip(), "language": lang} if note.strip() else None,
+            "photo_path": photo_path, "photo_mime": photo.content_type or "image/jpeg", "audio_path": audio_path,
+            "audio_mime": (audio.content_type if audio else None) or None,
+            "reported_by": (user or {}).get("id"), "reporter_home_gn": (user or {}).get("home_gn"),
+            "client_ref": client_ref or None, "demo_mode": demo, "status": "new",
+            "level": A.FALLBACK_LEVEL, **A.pending(),    # placeholder until the check finishes
+        })
+    except Exception:
+        traceback.print_exc()
+        raise HTTPException(503, "save_failed")   # nothing was saved: the app says so and offers to retry
+    jid = _job(_run_report, rid, image, photo.content_type or "image/jpeg", voice,
                audio.content_type if audio else "", note.strip(), w, lang, demo, user)
-    return {"job": jid}
+    if client_ref:
+        REF_JOBS[client_ref] = jid
+    return {"job": jid, "report_id": rid, "ref": INC.ref_of({"id": rid})}
 
 
 @app.get("/api/followup")
@@ -486,9 +771,21 @@ def followup(spot_id: str, lang: str = "en"):
 
 # ---------- resident: report a road problem ----------
 
+def _type_label(kind: str | None, lang: str) -> str:
+    label = tr(f"ht_{kind or 'other'}", lang)
+    return tr("ht_other", lang) if label.startswith("ht_") else label
+
+
+def _blk_label(b: str | None, lang: str) -> str:
+    label = tr(f"blk_{b}", lang) if b else ""
+    return "" if not b or label.startswith("blk_") else label
+
+
 def _hazard_card(h: dict, lang: str) -> dict:
-    return {"id": h["id"], "type": tr(f"ht_{h.get('hazard_type') or 'other'}", lang),
-            "blockage": h.get("blockage"), "blockage_text": tr("blk_" + str(h.get("blockage")), lang),
+    return {"id": h["id"], "type": _type_label(h.get("hazard_type"), lang),
+            "said_type": _type_label(h["resident_type"], lang) if h.get("resident_type") else "",
+            "said_blockage": _blk_label(h.get("resident_blockage"), lang),
+            "blockage": h.get("blockage"), "blockage_text": _blk_label(h.get("blockage"), lang) or tr("ht_other", lang),
             "status": h.get("status"), "status_text": tr("hz_" + str(h.get("status")), lang),
             "road": translate_text(h.get("road"), lang)["text"] if h.get("road") else "",
             "place": place_of(h, lang), "lat": h.get("lat"), "lng": h.get("lng"),
@@ -498,33 +795,84 @@ def _hazard_card(h: dict, lang: str) -> dict:
             "has_photo": bool(h.get("photo_path"))}
 
 
-def _run_road(job, image, mime, audio, audio_mime, note, road, where_, lang, user):
+def _run_road(job, hid, image, mime, audio, audio_mime, lang):
+    """The road report is already saved; add the voice note and the AI check (or the fallback)."""
     _step(job, "pstep_received")
-    spoken = _voice(job, audio, audio_mime)
-    path = save_photo(image, "road")
+    try:
+        spoken = _voice(job, audio, audio_mime)
+        if spoken:
+            cur = next((x for x in hz.list_hazards() if x["id"] == hid), {})
+            _patch_hazard(hid, {"note": " ".join(x for x in [cur.get("note"), spoken] if x),
+                                "voice_text": spoken})
+    except Exception:
+        pass
     _step(job, "pstep_road")
-    h = hz.report_hazard(image, where_["lat"], where_["lng"], user=user,
-                         note=" ".join(x for x in [note, spoken] if x) or None,
-                         mime_type=mime, photo_path=path, road=road)
+    try:
+        h = hz.assess_hazard(hid, image, mime)
+    except Exception as e:
+        traceback.print_exc()
+        fb = A.fallback(f"{type(e).__name__}: {e}")
+        fb.pop("level")
+        h = _patch_hazard(hid, fb)
+    h = h or next((x for x in hz.list_hazards() if x["id"] == hid), {"id": hid})
     _step(job, "pstep_saved")
     for s in job["steps"]:
         s["done"] = True
     return {**_hazard_card(h, lang), "gn": h.get("gn", "")}
 
 
+hz_BLOCKAGES = ("completely_blocked", "one_lane_blocked", "passable_with_caution")
+hz_TYPES = ("mud_or_landslide_debris", "fallen_tree", "rocks_or_rockfall", "flood_water", "road_collapse_or_crack", "other")
+
+
+def _patch_hazard(hid: str, extra: dict) -> dict:
+    out = {}
+
+    def apply(items):
+        for h in items or []:
+            if h["id"] == hid:
+                h.update(extra)
+                out.update(h)
+        return items or []
+    update_json(hz.HAZARDS_FILE, [], apply)
+    return out
+
+
 @app.post("/api/road")
 async def road(photo: UploadFile = File(...), audio: UploadFile | None = File(None),
                note: str = Form(""), road: str = Form(""), lang: str = Form("si"),
+               blockage: str = Form(""), hazard_type: str = Form(""),
                spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-               authorization: str | None = Header(None)):
+               client_ref: str = Form(""), authorization: str | None = Header(None)):
     image = await photo.read()
     if not image:
         raise HTTPException(400, "need_photo")
     voice = await audio.read() if audio else None
     w = _where(lat, lng, spot_id, lang)
-    jid = _job(_run_road, image, photo.content_type or "image/jpeg", voice,
-               audio.content_type if audio else "", note.strip(), road.strip(), w, lang, _resident(authorization))
-    return {"job": jid}
+    user = _resident(authorization)
+    client_ref = (client_ref or "").strip()[:64]
+    dup = _duplicate(hz.list_hazards(), client_ref, user)
+    if dup:
+        jid = REF_JOBS.get(client_ref)
+        if not (jid and jid in JOBS):
+            jid = _done_job({**_hazard_card(dup, lang), "gn": dup.get("gn", "")})
+        return {"job": jid, "hazard_id": dup["id"], "duplicate": True}
+    try:
+        path = save_photo(image, "road")
+        h = hz.create_hazard(w["lat"], w["lng"], user=user, note=note.strip() or None, photo_path=path,
+                             road=road.strip(), resident_type=hazard_type if hazard_type in hz_TYPES else "",
+                             resident_blockage=blockage if blockage in hz_BLOCKAGES else "", client_ref=client_ref)
+        if voice:
+            hz_audio = _save_audio(voice, h["id"])
+            _patch_hazard(h["id"], {"audio_path": hz_audio, "audio_mime": audio.content_type or "audio/wav"})
+    except Exception:
+        traceback.print_exc()
+        raise HTTPException(503, "save_failed")
+    jid = _job(_run_road, h["id"], image, photo.content_type or "image/jpeg", voice,
+               audio.content_type if audio else "", lang)
+    if client_ref:
+        REF_JOBS[client_ref] = jid
+    return {"job": jid, "hazard_id": h["id"], "ref": INC.ref_of(h)}
 
 
 @app.get("/api/hazards_near")
@@ -550,13 +898,23 @@ def my_reports(lang: str = "en", authorization: str | None = Header(None)):
         return []
     mine = sorted([r for r in load_reports() if r.get("reported_by") == u["id"]],
                   key=lambda r: r.get("taken_at", ""), reverse=True)[:8]
+    latest_of = latest_by_spot(load_reports())
     alerts = {a["id"]: a for a in list_alerts()}
     out = []
     for r in mine:
         status = r.get("status", "new")
-        item = {"id": r["id"], "level": r.get("level"), "place": place_of(r, lang),
-                "at": ui.nice_time(r.get("taken_at")), "status": status,
-                "status_text": tr("rs_" + status, lang), "lines": []}
+        item = {"id": r["id"], "ref": INC.ref_of(r), "cs": INC.citizen_status(r), "info_request": r.get("info_request"),
+                "history": [{"at": ui.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
+                             "note": translate_text(h.get("note"), lang)["text"] if h.get("note") and h["action"] != "info_answered" else h.get("note", "")}
+                            for h in r.get("history", [])],
+                "level": r.get("level"), "place": place_of(r, lang),
+                "at": ui.nice_time(r.get("taken_at")), "status": status, "kind": r.get("kind", "report"),
+                "status_text": tr("rs_" + status, lang), "lines": [], **_assessment_part(r, lang),
+                "lat": r.get("lat"), "lng": r.get("lng"), "spot_id": r.get("spot_id")}
+        due = next_check_due(r) if (latest_of.get(r.get("spot_id")) or {}).get("id") == r.get("id") else None
+        if due:
+            item["next_photo_at"] = due
+            item["next_photo_text"] = ui.nice_time(due)
         a = alerts.get(r.get("gn_alert_id"))
         if a and a.get("status") == "confirmed":
             item["lines"].append({"kind": "alert", "text": tr("rs_alert_confirmed", lang)})
@@ -689,7 +1047,231 @@ def map_points(lang: str = "en", demo: bool = False, lat: float | None = None, l
     }
 
 
+# ---------- emergency: "it is happening now" ----------
+
+def _run_sos_check(job, report_id, image, mime):
+    """After the GN has already been alerted: let Gemini describe the photo for the GN.
+    This never changes the level (the resident's emergency stays Level 3 until the GN decides)."""
+    _step(job, "pstep_received")
+    if image:
+        try:
+            from core import ai
+            signs = ai.check_signs(image, mime)
+            update_report(report_id, signs=signs)
+        except Exception:
+            pass
+    for s_ in job["steps"]:
+        s_["done"] = True
+    return {"id": report_id}
+
+
+@app.post("/api/sos")
+async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang: str = Form("si"),
+              lat: float | None = Form(None), lng: float | None = Form(None), spot_id: str | None = Form(None),
+              authorization: str | None = Header(None)):
+    """Emergency: the GN is alerted at once, before any AI check. Fixed rule, not AI:
+    a resident saying the ground is moving now = Level 3 until the GN decides."""
+    from core.alerts import raise_sos
+    w = _where(lat, lng, spot_id, lang)
+    user = _resident(authorization)
+    image = await photo.read() if photo else b""
+    now = datetime.now().isoformat(timespec="seconds")
+    gn = w["gn"] or {}
+    report = {
+        "id": "r-" + uuid.uuid4().hex[:6], "kind": "sos", "spot_id": w["spot_id"], "place": w["place"],
+        "lat": w["lat"], "lng": w["lng"], "taken_at": now, "level": "red",
+        "reasons": ["Resident reported an emergency: ground moving / slope failing now"],
+        "officer_summary": "EMERGENCY from resident. " + (note.strip() or ""),
+        "note": note.strip(), "language": lang, "status": "new",
+        "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
+        "names_local": {k: gn.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")},
+        "reported_by": (user or {}).get("id"), "reporter_home_gn": (user or {}).get("home_gn"),
+        "photo_path": save_photo(image, w["spot_id"]) if image else None,
+        # Not an AI result: an emergency is Level 3 by a fixed rule until the GN decides.
+        "assessment_status": A.EMERGENCY, "assessment_source": A.RESIDENT_SOS,
+        "verification_status": A.PENDING_REVIEW,
+    }
+    report["level_history"] = A.first_history(report)
+    save_report(report)                       # saved first: a failed alert can never lose the SOS
+    try:
+        alert = raise_sos(report)
+        update_report(report["id"], gn_alert_id=alert["id"])
+    except Exception as e:
+        alert = {"id": None}
+        A.queue_red_alert(report, str(e), kind="sos_alert")
+    jid = _job(_run_sos_check, report["id"], image, photo.content_type if photo else "") if image else None
+    safe = safe_places(gn.get("gn", ""))
+    return {"id": report["id"], "ref": INC.ref_of(report), "alert": alert["id"], "gn_line": w["gn_line"], "place": place_of(report, lang),
+            "safe_places": safe, "hospitals": hospitals_link(w["lat"], w["lng"]), "job": jid}
+
+
+# ---------- conditions: rain, wind, river flood, cyclone (free forecasts, not official warnings) ----------
+
+@app.get("/api/conditions")
+def conditions(lat: float, lng: float, lang: str = "en", demo: bool = False):
+    from core import conditions as C
+    rw = C.rain_and_wind(lat, lng)
+    if demo and not rw:          # the video works without internet
+        rw = {"rain_past_24h": 160.0, "rain_next_24h": 95.0, "rain_next_48h": 140.0, "gust_max_24h": 62,
+              "hourly_next": [2, 3, 6, 8, 9, 7, 5, 4, 4, 3, 3, 4, 5, 6, 5, 4, 3, 2, 2, 1, 1, 1, 2, 2]}
+    fl = C.flood(lat, lng)
+    tc = C.cyclone()
+    return {"rain": rw, "flood": fl, "cyclone": tc, "official": C.OFFICIAL,
+            "rain_level": (3 if rw and rw["rain_past_24h"] >= 150 else 2 if rw and rw["rain_past_24h"] >= 100
+                           else 1 if rw and rw["rain_past_24h"] >= 75 else 0) if rw else None}
+
+
+# ---------- warnings in effect: official (Met Dept, Irrigation, DMC) + GeoCrack forecast alerts ----------
+
+def _forecast_alerts(c: dict, lang: str, L: dict) -> list[dict]:
+    """Alerts GeoCrack works out itself from the free forecasts. Always labelled 'not official'."""
+    out = []
+    rw, fl = c.get("rain"), c.get("flood")
+    if rw and rw.get("rain_next_24h", 0) >= 100:
+        out.append({"id": "f-rain", "hazard": "heavy_rain", "level": "red" if rw["rain_next_24h"] >= 150 else "amber",
+                    "official": False, "title": L["haz_heavy_rain"],
+                    "summary": L["fc_heavy_rain"].replace("{mm}", str(round(rw["rain_next_24h"])))})
+    if fl and fl.get("level") in ("high", "raised"):
+        out.append({"id": "f-flood", "hazard": "flood", "level": "red" if fl["level"] == "high" else "amber",
+                    "official": False, "title": L["haz_flood"],
+                    "summary": L[f"flood_{fl['level']}"].replace("{x}", str(fl["ratio"])).replace("{day}", fl["peak_day"])})
+    if rw and rw.get("gust_max_24h", 0) >= 60:
+        out.append({"id": "f-wind", "hazard": "strong_wind", "level": "red" if rw["gust_max_24h"] >= 80 else "amber",
+                    "official": False, "title": L["haz_strong_wind"],
+                    "summary": L["fc_wind"].replace("{kmh}", str(round(rw["gust_max_24h"])))})
+    for e in (c.get("cyclone") or {}).get("events", []):
+        out.append({"id": f"f-tc-{e['name']}", "hazard": "cyclone", "level": {"Red": "red", "Orange": "amber"}.get(e["alert"], "yellow"),
+                    "official": False, "title": f"{L['haz_cyclone']}: {e['name']}", "summary": e["title"],
+                    "source": "GDACS", "source_url": e["link"]})
+    return out
+
+
+_NAMES: dict = {}
+
+
+def _official_names(lang: str) -> dict:
+    """Official Sinhala/Tamil names of provinces, districts and DS divisions (Survey Department)."""
+    if lang == "en":
+        return {}
+    if lang not in _NAMES:
+        from core.geo import places_tree
+        m = {}
+        for p in places_tree()["provinces"]:
+            m[("p", p["en"].lower())] = p.get(lang) or p["en"]
+            for d in p["districts"]:
+                m[("d", d["en"].lower())] = d.get(lang) or d["en"]
+                for x in d["ds"]:
+                    m[("s", x["en"].lower())] = x.get(lang) or x["en"]
+        _NAMES[lang] = m
+    return _NAMES[lang]
+
+
+@app.get("/api/warnings")
+def warnings(lat: float, lng: float, lang: str = "en", demo: bool = False, fresh: bool = False):
+    """Warnings for this place (official first, then GeoCrack forecast alerts) and all official ones in Sri Lanka."""
+    from core import official_warnings as OW
+    L = labels(lang)
+    place = find_gn(lat, lng)
+    res = OW.current(fresh=fresh, demo=demo)
+    local = _official_names(lang)
+    def card(it):
+        a = it.get("areas") or {}
+        names = [local.get(("p", x.lower()), x) for x in a.get("provinces", [])] + \
+                [local.get(("d", x.lower()), x) for x in a.get("districts", [])] + \
+                [local.get(("s", x.lower()), x) for x in a.get("ds", [])] + a.get("river_basins", [])
+        return {**it, "official": True, "title": translate_text(it["title"], lang)["text"],
+                "summary": translate_text(it["summary"], lang)["text"], "areas_text": ", ".join(names),
+                "translated": lang != "en"}
+    all_ = [card(it) for it in res["items"]]
+    here = [w for w, it in zip(all_, res["items"]) if OW.applies(it, place)]
+    c = conditions(lat, lng, lang, demo)
+    order = {"red": 0, "amber": 1, "yellow": 2, "advisory": 3}
+    here.sort(key=lambda w: order.get(w["level"], 4))
+    return {"here": here, "forecast": _forecast_alerts(c, lang, L), "all": sorted(all_, key=lambda w: order.get(w["level"], 4)),
+            "ok": res["ok"], "checked": time.strftime("%H:%M", time.localtime(res["checked_at"])) if res.get("checked_at") else "",
+            "place": {k: place.get(k) for k in ("province", "district", "ds", "gn")}}
+
+
+# ---------- closed roads: GN-verified reports + roads in the news (not verified) ----------
+
+@app.get("/api/closed_roads")
+def closed_roads(lang: str = "en", district: str = "", lat: float | None = None, lng: float | None = None,
+                 news: bool = True):
+    verified = hz.public_hazards()
+    if lat is not None:
+        from core.geo import distance_km
+        for h in verified:
+            h["km"] = distance_km(lat, lng, h["lat"], h["lng"]) if h.get("lat") is not None else None
+        verified.sort(key=lambda h: h["km"] if h.get("km") is not None else 1e9)
+    out = {"verified": [_hazard_card(h, lang) for h in verified], "news": [], "news_ok": True}
+    if news and os.getenv("GEOCRACK_ROAD_NEWS", "1") == "1":
+        from core.road_news import road_news
+        r = road_news("Sri Lanka")          # whole island; the person's own district first
+        out["news_ok"] = r["ok"]
+        out["news_checked"] = time.strftime("%H:%M", time.localtime(r["checked_at"])) if r.get("checked_at") else ""
+        for it in r["items"]:
+            if it.get("gn_decision") == "not_true" or it.get("status") == "reopened":
+                continue
+            if it.get("gn_decision") == "confirmed":
+                continue      # it is already in the verified list
+            out["news"].append({**it, "here": bool(district) and district.lower() in (it.get("district", "") + " " + it.get("place", "") + " " + it.get("road", "")).lower(),
+                                "title": translate_text(it["title"], lang)["text"],
+                                "cause_text": _type_label({"landslide": "mud_or_landslide_debris", "flood": "flood_water",
+                                                           "fallen_tree": "fallen_tree", "rockfall": "rocks_or_rockfall"}
+                                                          .get(it.get("cause")), lang),
+                                "status_text": _blk_label("completely_blocked" if it.get("status") == "closed"
+                                                          else "one_lane_blocked", lang)})
+    out["news"].sort(key=lambda n: not n["here"])
+    return out
+
+
+@app.get("/api/officer/road_news")
+def officer_road_news_list(district: str, lang: str = "en", fresh: bool = False, authorization: str | None = Header(None)):
+    _officer(authorization)
+    from core.road_news import road_news
+    r = road_news(district, fresh=fresh)
+    return {"ok": r["ok"], "items": [{**it, "title": translate_text(it["title"], lang)["text"]} for it in r["items"]
+                                     if not it.get("gn_decision")]}
+
+
+@app.post("/api/officer/road_news/{item_id}/{decision}")
+async def officer_road_news(item_id: str, decision: str, req: Request, authorization: str | None = Header(None)):
+    """GN: 'confirm' a news item (it becomes a verified road hazard) or mark it 'not_true'."""
+    o = _officer(authorization)
+    b = await req.json()
+    from core.road_news import mark
+    if decision not in ("confirm", "not_true"):
+        raise HTTPException(404, "unknown decision")
+    it = mark(b.get("district", ""), item_id, "confirmed" if decision == "confirm" else "not_true", o["name"])
+    if not it:
+        raise HTTPException(404, "no item")
+    if decision == "confirm":
+        items = hz._load()
+        now = datetime.now().isoformat(timespec="seconds")
+        cause = {"landslide": "mud_or_landslide_debris", "flood": "flood_water", "fallen_tree": "fallen_tree",
+                 "rockfall": "rocks_or_rockfall"}.get(it.get("cause"), "other")
+        items.append({"id": "h-" + uuid.uuid4().hex[:6], "lat": b.get("lat"), "lng": b.get("lng"), "road": it["road"],
+                      "gn": None, "ds": None, "district": it.get("district"), "hazard_type": cause,
+                      "place": ", ".join(x for x in [it.get("place"), it.get("district")] if x),
+                      "blockage": "completely_blocked" if it.get("status") == "closed" else "one_lane_blocked",
+                      "ai": {}, "note": f"{it['title']} ({it.get('source')})", "source_url": it.get("source_url"),
+                      "from_news": it["id"], "status": "verified", "verified_by": o["name"],
+                      "history": [{"at": now, "status": "verified", "by": o["name"]}],
+                      "created_at": now, "updated_at": now})
+        hz._save(items)
+    return {"ok": True}
+
+
 # ---------- GN officer ----------
+
+def _officer_for(authorization: str | None, item: dict | None) -> dict:
+    """An officer may only open or change items in their own GN division."""
+    o = _officer(authorization)
+    mine = item is None or _in_gn(item, o["gn"]) or (not item.get("gn") and item.get("verified_by") == o["name"])
+    if not mine:
+        raise HTTPException(403, "not_your_gn")
+    return o
+
 
 def _in_gn(item: dict, officer_gn: str | None) -> bool:
     if officer_gn in (None, "", ui_extra.ALL):
@@ -728,12 +1310,23 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     active = [r for r in reports if r.get("status", "new") not in ("closed", "fixed")]
 
     todo = []
+    A.retry_queue()      # deliver anything that was queued while delivery was down
+    seen = set()
+    for n in A.inbox(lambda n: _in_gn(n, o["gn"])):
+        r = by_id.get(n["report_id"])
+        if n.get("done_at") or not r or not A.needs_manual(r) or r["id"] in seen:
+            continue
+        seen.add(r["id"])
+        todo.append({"kind": "manual", "id": r["id"], "level": r.get("level") or "amber",
+                     "ref": INC.ref_of(r), "title": f"{tw('as_new_manual', lang)} · {place_of(r, lang)}",
+                     "sub": " · ".join(x for x in [tw('as_status_text', lang), INC.ref_of(r), ui.nice_time(r.get("taken_at"))] if x)})
     for a in open_alerts:
         ids = a.get("report_ids") or [a.get("report_id")]
         rep = by_id.get(ids[-1], {}) if ids else {}
         people = residents_in(a.get("gn_division", ""))
-        todo.append({"kind": "alert", "id": a["id"], "level": "red",
-                     "title": f"{tr('level_red', lang)} · {place_of(rep or a, lang)}",
+        todo.append({"kind": "alert", "id": a["id"], "level": "red", "sos": a.get("kind") == "sos",
+                     "title": (f"🆘 {labels(lang)['web_sos_alert']} · " if a.get("kind") == "sos" else f"{tr('level_red', lang)} · ")
+                              + place_of(rep or a, lang),
                      "sub": " · ".join(x for x in [_first_reason(rep, a, lang),
                                                      f"{(rep.get('rain') or {}).get('rain_24h', 0):.0f} mm",
                                                      f"{len(people)} {tr('households', lang)}",
@@ -744,7 +1337,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         c = _hazard_card(h, lang)
         note = translate_text(h.get("note"), lang)["text"] if h.get("note") else ""
         ev = translate_text((h.get("ai") or {}).get("evidence"), lang)["text"] if (h.get("ai") or {}).get("evidence") else ""
-        todo.append({"kind": "road", "id": h["id"], "level": "road",
+        todo.append({"kind": "road", "id": h["id"], "level": "road", "manual_needed": A.needs_manual(h),
                      "title": f"{c['type']} · {c['road'] or c['place']}",
                      "sub": f"{c['blockage_text']} · {tr('hz_reported', lang)} · {c['created']}",
                      "hazard": c, "note": note, "evidence": ev})
@@ -784,7 +1377,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     return {
         "officer": o,
         "gn_label": tr("all_divisions", lang) if o["gn"] in (None, "", ui_extra.ALL) else o["gn"],
-        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns),
+        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen),
                     "red": sum(r.get("level") == "red" for r in active),
                     "amber": sum(r.get("level") == "amber" for r in active),
                     "yellow": sum(r.get("level") == "yellow" for r in active),
@@ -815,7 +1408,7 @@ def _sent_lines(msgs: list[dict]) -> list[dict]:
 
 @app.post("/api/officer/alerts/{aid}/confirm")
 async def api_confirm(aid: str, req: Request, authorization: str | None = Header(None)):
-    o = _officer(authorization)
+    o = _officer_for(authorization, next((a for a in list_alerts() if a["id"] == aid), None))
     b = await req.json()
     a = next((x for x in list_alerts() if x["id"] == aid), {})
     sent = confirm_alert(aid, o["name"], safe_place=str(b.get("safe_place", "")).strip()) or []
@@ -825,7 +1418,7 @@ async def api_confirm(aid: str, req: Request, authorization: str | None = Header
 
 @app.post("/api/officer/alerts/{aid}/dismiss")
 async def api_dismiss(aid: str, req: Request, authorization: str | None = Header(None)):
-    o = _officer(authorization)
+    o = _officer_for(authorization, next((a for a in list_alerts() if a["id"] == aid), None))
     b = await req.json()
     why = str(b.get("reason", "")).strip()
     if not why:
@@ -836,7 +1429,7 @@ async def api_dismiss(aid: str, req: Request, authorization: str | None = Header
 
 @app.post("/api/officer/hazards/{hid}/{action}")
 async def api_hazard(hid: str, action: str, req: Request, authorization: str | None = Header(None)):
-    o = _officer(authorization)
+    o = _officer_for(authorization, next((h for h in hz.list_hazards() if h["id"] == hid), None))
     b = await req.json()
     if action == "verify":
         hz.verify_hazard(hid, o["name"], b.get("blockage"))
@@ -855,7 +1448,7 @@ async def api_hazard(hid: str, action: str, req: Request, authorization: str | N
 
 @app.post("/api/officer/reports/{rid}/status")
 async def api_status(rid: str, req: Request, authorization: str | None = Header(None)):
-    _officer(authorization)
+    o = _officer_for(authorization, next((r for r in load_reports() if r.get("id") == rid), None))
     b = await req.json()
     if b.get("status") not in STATUSES:
         raise HTTPException(400, "bad status")
@@ -865,7 +1458,7 @@ async def api_status(rid: str, req: Request, authorization: str | None = Header(
 
 @app.post("/api/officer/reports/{rid}/allow_return")
 async def api_return(rid: str, req: Request, authorization: str | None = Header(None)):
-    o = _officer(authorization)
+    o = _officer_for(authorization, next((r for r in load_reports() if r.get("id") == rid), None))
     b = await req.json()
     note = str(b.get("note", "")).strip()
     if not (note and b.get("sure")):
@@ -887,7 +1480,7 @@ def api_remind(spot_id: str, authorization: str | None = Header(None)):
 
 @app.get("/api/officer/reports/{rid}")
 def api_report_details(rid: str, lang: str = "en", authorization: str | None = Header(None)):
-    _officer(authorization)
+    o = _officer_for(authorization, next((r for r in load_reports() if r.get("id") == rid), None))
     reports = load_reports()
     r = next((x for x in reports if x.get("id") == rid), None)
     if not r:
@@ -953,6 +1546,588 @@ async def api_bulletin(pdf: UploadFile | None = File(None), link: str = Form("")
     return {"ok": True}
 
 
+# ================= GeoCrack v2: incident board, citizen timeline, help, notices, shelters, trip =================
+from core import incidents as INC  # noqa: E402
+
+CATEGORY_OF = {"sos": "cat_sos", "assist": "cat_assist", "report": "cat_crack"}
+
+
+def _incident_card(item: dict, lang: str, kind: str) -> dict:
+    """One card for the GN board (report, emergency or help request)."""
+    rain = (item.get("rain") or {}).get("rain_24h")
+    signs = (item.get("signs") or {}).get("signs") or []
+    title_key = {"sos": "web_sos_alert", "assist": f"as_{item.get('assist_type', 'other')}"}.get(kind)
+    L = labels(lang)
+    title = L.get(title_key, "") if title_key else (ui_extra.signs_text(signs[:2], lang) if signs else L["cat_crack"])
+    people = item.get("people") if kind == "assist" else None
+    if kind != "assist" and item.get("gn"):
+        try:
+            people = len(residents_in(item["gn"]))
+        except Exception:
+            people = None
+    return {"id": item["id"], "ref": INC.ref_of(item), "kind": kind, "category": L[CATEGORY_OF[kind]],
+            "title": title or L[CATEGORY_OF[kind]], "level": item.get("level") or "amber",
+            "place": place_of(item, lang), "gn": item.get("gn") or "", "district": item.get("district") or "",
+            "stage": INC.stage_of(item), "at": ui.nice_time(item.get("taken_at")), "at_iso": item.get("taken_at"),
+            "has_photo": bool(item.get("photo_path")), "households": people,
+            "assigned": item.get("assigned_to"), "info_pending": bool(item.get("info_request") and not item["info_request"].get("answered")),
+            "rain_24h": rain, "lat": item.get("lat"), "lng": item.get("lng"),
+            "alert_id": item.get("gn_alert_id"), "return_allowed": bool(item.get("return_allowed")),
+            "assessment_status": item.get("assessment_status"), "assessment_source": item.get("assessment_source"),
+            "verification_status": item.get("verification_status"), "manual_needed": A.needs_manual(item)}
+
+
+def _board_items(officer_gn: str) -> list[tuple[dict, str]]:
+    items = [(r, "sos" if r.get("kind") == "sos" else "report") for r in load_reports() if _in_gn(r, officer_gn)]
+    items += [(a, "assist") for a in INC.list_assist() if _in_gn(a, officer_gn)]
+    return items
+
+
+# ---------- Overview: every report in one list (same records the boards use) ----------
+
+@app.get("/api/officer/all_reports")
+def all_reports(lang: str = "en", authorization: str | None = Header(None)):
+    """Crack reports, SOS, help requests AND road reports in one list. Nothing is copied:
+    each row is the original record, so a GN change shows everywhere at once."""
+    o = _officer(authorization)
+    rows = []
+    for it, kind in _board_items(o["gn"]):
+        c = _incident_card(it, lang, kind)
+        rows.append({"id": it["id"], "open": "incident", "ref": c["ref"], "category": kind,
+                     "category_text": c["category"], "title": c["title"], "level": c["level"],
+                     "place": c["place"], "gn": c["gn"], "district": c["district"],
+                     "at": c["at"], "at_iso": c["at_iso"] or "", "state_text": c["stage"],
+                     "assessment_status": it.get("assessment_status"), "assessment_source": it.get("assessment_source"),
+                     "verification_status": it.get("verification_status"), "manual_needed": A.needs_manual(it)})
+    for h in _my_hazards(o):
+        c = _road_card(h, lang)
+        rows.append({"id": h["id"], "open": "hazard", "ref": c["ref"], "category": "road",
+                     "category_text": tw("cat_road", lang), "title": c["title"], "level": None,
+                     "severity_text": c.get("blockage_text") or "", "blockage": h.get("blockage"),
+                     "place": c["place"], "gn": h.get("gn") or "", "district": h.get("district") or "",
+                     "at": ui.nice_time(h.get("created_at")), "at_iso": h.get("created_at") or "",
+                     "state_text": c["col"], "road_status": h.get("status"),
+                     "assessment_status": h.get("assessment_status"), "assessment_source": h.get("assessment_source"),
+                     "verification_status": h.get("verification_status"), "manual_needed": A.needs_manual(h)})
+    rows.sort(key=lambda r: r["at_iso"], reverse=True)
+    return {"rows": rows}
+
+
+# ---------- Road hazards board (same idea as the incident board) ----------
+ROAD_COLS = ["reported", "verified", "clearing", "closed"]   # news items stay on the residents' closed-roads page only
+
+
+def _my_hazards(o: dict) -> list[dict]:
+    # A hazard made from a news item has no GN; the officer who confirmed it still sees it.
+    return [h for h in hz.list_hazards() if _in_gn(h, o["gn"]) or (not h.get("gn") and h.get("verified_by") == o["name"])]
+
+
+def _road_card(h: dict, lang: str) -> dict:
+    c = _hazard_card(h, lang)
+    col = "closed" if h.get("status") in ("cleared", "dismissed") else h.get("status", "reported")
+    return {**c, "kind": "hazard", "ref": INC.ref_of(h), "col": col,
+            "title": f"{c['type']}{' · ' + c['road'] if c['road'] else ''}",
+            "at": (h.get("updated_at") or "")[:16].replace("T", " "), "from_news": bool(h.get("from_news")),
+            "said": bool(h.get("resident_blockage") or h.get("resident_type")),
+            "manual_needed": A.needs_manual(h), "assessment_status": h.get("assessment_status")}
+
+
+@app.get("/api/officer/road_board")
+def road_board(lang: str = "en", authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    week = (datetime.now() - timedelta(days=7)).isoformat()
+    cards = [_road_card(h, lang) for h in _my_hazards(o)
+             if h.get("status") not in ("cleared", "dismissed") or (h.get("updated_at") or "") >= week]
+    order = {"completely_blocked": 0, "one_lane_blocked": 1, "passable_with_caution": 2}
+    cards.sort(key=lambda c: (order.get(c.get("blockage"), 3), c.get("at") or ""))
+    return {"cols": ROAD_COLS, "cards": cards}
+
+
+@app.get("/api/officer/hazard/{hid}")
+def hazard_details(hid: str, lang: str = "en", authorization: str | None = Header(None)):
+    o = _officer_for(authorization, next((h for h in hz.list_hazards() if h["id"] == hid), None))
+    h = next((x for x in hz.list_hazards() if x["id"] == hid), None)
+    if not h:
+        raise HTTPException(404, "no hazard")
+    ai_ = h.get("ai") or {}
+    tx = lambda v: translate_text(v, lang)["text"] if v else ""
+    return {**_road_card(h, lang), "note": tx(h.get("note")), "evidence": tx(ai_.get("evidence")),
+            "confidence": ai_.get("confidence"), "dismiss_reason": h.get("dismiss_reason", ""),
+            "ai_off": bool(ai_.get("ai_unavailable")), "ai_pending": h.get("assessment_status") == A.PENDING,
+            "reviewed_by": h.get("reviewed_by"), "voice_text": h.get("voice_text") or "",
+            "has_audio": bool(h.get("audio_path")),
+            "source_url": h.get("source_url", ""), "district": h.get("district") or "", "ds": h.get("ds") or "",
+            "gn": h.get("gn") or "", "history": h.get("history", [])}
+
+
+def _norm_ref(q: str) -> str:
+    q = re.sub(r"[^A-Za-z0-9]", "", q or "").upper()
+    return q[2:] if q.startswith("GC") and len(q) > 6 else q
+
+
+@app.get("/api/officer/find")
+def find_id(q: str, lang: str = "en", authorization: str | None = Header(None)):
+    """Find a report, SOS, help request or road hazard by its GC- number (or part of it)."""
+    o = _officer(authorization)
+    key = _norm_ref(q)
+    if len(key) < 3:
+        return []
+    out = []
+    pools = [(it, k) for it, k in _board_items(o["gn"])] + [(h, "hazard") for h in _my_hazards(o)]
+    for it, k in pools:
+        ref = INC.ref_of(it)[3:]
+        rid = re.sub(r"[^A-Za-z0-9]", "", it.get("id", "")).upper()
+        if ref.startswith(key) or key in rid:
+            if k == "hazard":
+                c = _road_card(it, lang)
+                out.append({"kind": "hazard", "id": it["id"], "ref": c["ref"], "title": c["title"], "place": c["place"], "where": c["col"]})
+            else:
+                c = _incident_card(it, lang, k)
+                out.append({"kind": "incident", "id": it["id"], "ref": c["ref"], "title": c["title"], "place": c["place"], "where": c["stage"]})
+    out.sort(key=lambda x: x["ref"] != "GC-" + key)
+    return out[:8]
+
+
+@app.get("/api/officer/board")
+def board(lang: str = "en", authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    cards = [_incident_card(it, lang, k) for it, k in _board_items(o["gn"])]
+    order = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
+    cards.sort(key=lambda c: (order.get(c["level"], 4), -(datetime.fromisoformat(c["at_iso"]).timestamp() if c.get("at_iso") else 0)))
+    return {"stages": INC.STAGES, "cards": cards}
+
+
+def _find_incident(iid: str):
+    if iid.startswith("as-"):
+        a = next((x for x in INC.list_assist() if x["id"] == iid), None)
+        return a, "assist"
+    r = next((x for x in load_reports() if x.get("id") == iid), None)
+    return r, ("sos" if r and r.get("kind") == "sos" else "report")
+
+
+def _save_incident(item: dict, kind: str, **changes) -> dict:
+    if kind == "assist":
+        return INC.update_assist(item["id"], **changes)
+    return update_report(item["id"], **changes)
+
+
+@app.get("/api/officer/incident/{iid}")
+def incident(iid: str, lang: str = "en", authorization: str | None = Header(None)):
+    o = _officer_for(authorization, _find_incident(iid)[0])
+    item, kind = _find_incident(iid)
+    if not item:
+        raise HTTPException(404, "no incident")
+    card = _incident_card(item, lang, kind)
+    details = api_report_details(iid, lang, authorization) if kind != "assist" else {}
+    ai_part = None
+    if item.get("signs"):
+        sg = item["signs"]
+        ai_part = {"signs": ui_extra.signs_text(sg.get("signs") or [], lang), "usable": sg.get("image_usable"),
+                   "confidence": max([s.get("confidence", 0) for s in sg.get("signs") or []] or [0]),
+                   "quality": "" if sg.get("ai_unavailable") else sg.get("quality_issue"),
+                   "off": bool(sg.get("ai_unavailable"))}
+    alert = next((a for a in list_alerts() if a["id"] == item.get("gn_alert_id")), None)
+    alert_part = {"id": alert["id"], "status": alert["status"], "safe_places": safe_places(alert.get("gn_division", "")),
+                  "households": len(residents_in(alert.get("gn_division", "")))} if alert else None
+    answer_photo = next((i for i, h in reversed(list(enumerate(item.get("history", [])))) if h.get("photo_path")), None)
+    asm = {"status": item.get("assessment_status"), "source": item.get("assessment_source"),
+           "verification": item.get("verification_status"), "manual_needed": A.needs_manual(item),
+           "fallback": item.get("fallback"), "reviewed_by": item.get("reviewed_by"),
+           "reviewed_at": ui.nice_time(item.get("reviewed_at")) if item.get("reviewed_at") else "",
+           "review_note": item.get("review_note"), "submitted_at": ui.nice_time(item.get("taken_at")),
+           "has_audio": bool(item.get("audio_path")), "voice_text": item.get("voice_text") or "",
+           "level_history": [{**h, "at": ui.nice_time(h.get("at"))} for h in item.get("level_history") or []]}
+    return {**card, **details, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"),
+            "people": item.get("people"), "history": item.get("history", []), "info_request": item.get("info_request"),
+            "ai": ai_part, "next": [s for s in INC.STAGES if INC.can_move(item, s)]}
+
+
+@app.post("/api/officer/incident/{iid}/move")
+async def move_incident(iid: str, req: Request, authorization: str | None = Header(None)):
+    """Move a card one stage forward (or close it). Needs a note. Recorded in the history."""
+    o = _officer_for(authorization, _find_incident(iid)[0])
+    b = await req.json()
+    to, note = b.get("to"), str(b.get("note", "")).strip()
+    item, kind = _find_incident(iid)
+    if not item:
+        raise HTTPException(404, "no incident")
+    if not INC.can_move(item, to):
+        raise HTTPException(400, "bad_move")
+    if not note:
+        raise HTTPException(400, "need_note")
+    INC.add_history(item, o["name"], f"moved:{INC.stage_of(item)}->{to}", note)
+    changes = {"stage": to, "history": item["history"]}
+    if kind != "assist":
+        changes["status"] = INC.STAGE_TO_STATUS[to]
+        if to == "resolved" and b.get("dismissed"):
+            changes["dismissed"] = True
+    _save_incident(item, kind, **changes)
+    return {"ok": True}
+
+
+@app.post("/api/officer/incident/{iid}/assign")
+async def assign_incident(iid: str, authorization: str | None = Header(None)):
+    o = _officer_for(authorization, _find_incident(iid)[0])
+    item, kind = _find_incident(iid)
+    if not item:
+        raise HTTPException(404, "no incident")
+    INC.add_history(item, o["name"], "assigned", f"Assigned to {o['name']}")
+    _save_incident(item, kind, assigned_to=o["name"], history=item["history"])
+    return {"ok": True}
+
+
+@app.post("/api/officer/incident/{iid}/ask")
+async def ask_info(iid: str, req: Request, authorization: str | None = Header(None)):
+    """GN asks the citizen for more information (a closer photo, how wide, ...)."""
+    o = _officer_for(authorization, _find_incident(iid)[0])
+    b = await req.json()
+    q = str(b.get("question", "")).strip()
+    if not q:
+        raise HTTPException(400, "need_note")
+    item, kind = _find_incident(iid)
+    if not item:
+        raise HTTPException(404, "no incident")
+    INC.add_history(item, o["name"], "info_requested", q)
+    _save_incident(item, kind, info_request={"question": q, "by": o["name"], "at": INC._now(), "answered": False},
+                   history=item["history"])
+    return {"ok": True}
+
+
+@app.post("/api/officer/reports/{rid}/review")
+async def review_report(rid: str, req: Request, authorization: str | None = Header(None)):
+    """The GN looks at the photo and sets the level. The AI / fallback record is kept; every
+    change goes into level_history (who, when, from what to what, note)."""
+    r = next((x for x in load_reports() if x.get("id") == rid), None)
+    if not r:
+        raise HTTPException(404, "no report")
+    o = _officer_for(authorization, r)
+    b = await req.json()
+    level, note = str(b.get("level", "")), str(b.get("note", "")).strip()[:1000]
+    if level not in A.LEVELS:
+        raise HTTPException(400, "bad_level")
+    if not note:
+        raise HTTPException(400, "note_required")
+    changes = A.manual_review(r, level, o["name"], note)
+    if not r.get("level_history"):
+        changes["level_history"] = A.first_history(r) + changes["level_history"]
+    INC.add_history(r, o["name"], "reviewed", f"{tr('level_' + level, 'en')}: {note}")
+    changes["history"] = r["history"]
+    upd = update_report(rid, **changes)
+    A.mark_done(rid)
+    if level == "red" and not upd.get("gn_alert_id"):
+        # A GN-set Level 3 starts the usual alert flow (the GN then decides who is warned).
+        try:
+            a = raise_gn_alert(upd)
+            upd = update_report(rid, gn_alert_id=a["id"] if a else None)
+        except Exception as e:
+            A.queue_red_alert(upd, str(e))
+    return {"ok": True, "level": upd.get("level"), "assessment_source": upd.get("assessment_source"),
+            "verification_status": upd.get("verification_status")}
+
+
+@app.post("/api/reports/{rid}/reply")
+async def reply_info(rid: str, text: str = Form(""), lang: str = Form("en"), photo: UploadFile | None = File(None),
+                     authorization: str | None = Header(None)):
+    """Citizen answers the GN's question (text and/or a photo)."""
+    u = _resident(authorization)
+    item, kind = _find_incident(rid)
+    if not item or not u or item.get("reported_by") != u["id"]:
+        raise HTTPException(404, "no report")
+    extra = {}
+    if photo:
+        data = await photo.read()
+        if data:
+            extra["photo_path"] = save_photo(data, item.get("spot_id") or "replies")
+    INC.add_history(item, u.get("name", "resident"), "info_answered", text.strip(), **extra)
+    ir = dict(item.get("info_request") or {})
+    ir.update({"answered": True, "answer": text.strip(), "answered_at": INC._now(), **extra})
+    _save_incident(item, kind, info_request=ir, history=item["history"])
+    return {"ok": True}
+
+
+@app.get("/api/photo/history/{iid}/{n}")
+def history_photo(iid: str, n: int, authorization: str | None = Header(None)):
+    item, _ = _find_incident(iid)
+    _may_see_photo(item, authorization)
+    h = (item or {}).get("history", [])
+    return _photo_response(h[n].get("photo_path") if 0 <= n < len(h) else None)
+
+
+@app.get("/api/officer/analytics")
+def analytics(lang: str = "en", authorization: str | None = Header(None)):
+    """Numbers for the analytics tab, from the same records as the board."""
+    from collections import Counter
+    from datetime import timedelta
+    o = _officer(authorization)
+    items = _board_items(o["gn"])
+    local = _official_names(lang)
+    by_district = Counter(local.get(("d", (it.get("district") or "?").lower()), it.get("district") or "?") for it, _ in items)
+    by_level = Counter(it.get("level") or "amber" for it, k in items if k != "assist")
+    by_stage = Counter(INC.stage_of(it) for it, _ in items)
+    by_kind = Counter(k for _, k in items)
+    today = datetime.now().date()
+    days = [(today - timedelta(days=i)).isoformat() for i in range(13, -1, -1)]
+    per_day = Counter((it.get("taken_at") or "")[:10] for it, _ in items)
+    waits = []
+    for it, _ in items:
+        moves = [h for h in it.get("history", []) if h["action"].startswith("moved:") or h["action"] in ("info_requested", "assigned")]
+        if moves and it.get("taken_at"):
+            waits.append((datetime.fromisoformat(moves[0]["at"]) - datetime.fromisoformat(it["taken_at"])).total_seconds() / 3600)
+    activity = sorted([{**h, "ref": INC.ref_of(it), "id": it["id"], "kind": "incident", "at_text": ui.nice_time(h["at"])} for it, _ in items for h in it.get("history", [])],
+                      key=lambda h: h["at"], reverse=True)[:15]
+    return {"total": len(items), "by_district": by_district.most_common(10), "by_level": dict(by_level),
+            "by_stage": {s_: by_stage.get(s_, 0) for s_ in INC.STAGES}, "by_kind": dict(by_kind),
+            "per_day": [{"day": d[5:], "n": per_day.get(d, 0)} for d in days],
+            "avg_first_action_h": round(sum(waits) / len(waits), 1) if waits else None, "activity": activity,
+            "people_in_shelters_note": True}
+
+
+@app.get("/api/my_assist")
+def my_assist(lang: str = "en", authorization: str | None = Header(None)):
+    u = _resident(authorization)
+    if not u:
+        return []
+    return [{"id": a["id"], "ref": INC.ref_of(a), "type": a["assist_type"], "people": a["people"], "cs": INC.citizen_status(a),
+             "at": ui.nice_time(a["taken_at"]), "place": place_of(a, lang),
+             "history": [{"at": ui.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
+                          "note": translate_text(h.get("note"), lang)["text"] if h.get("note") else ""} for h in a.get("history", [])]}
+            for a in reversed(INC.list_assist()) if a.get("reported_by") == u["id"]]
+
+
+# ---------- help requests (citizen) ----------
+
+@app.post("/api/assist")
+async def assist(req: Request, authorization: str | None = Header(None)):
+    b = await req.json()
+    if b.get("lat") is None:
+        raise HTTPException(400, "location needed")
+    place = find_gn(b["lat"], b["lng"])
+    a = INC.add_assist(b.get("type", "other"), b.get("people", 1), str(b.get("note", ""))[:500], place,
+                       b["lat"], b["lng"], _resident(authorization))
+    return {"id": a["id"], "ref": INC.ref_of(a), "gn": place.get("gn")}
+
+
+# ---------- shelters ----------
+
+@app.get("/api/shelters")
+def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
+    from core.geo import distance_km
+    out = []
+    for s in INC.list_shelters():
+        if not (s.get("verified") and s.get("open")):
+            continue
+        km = round(distance_km(lat, lng, s["lat"], s["lng"]), 1) if lat is not None else None
+        out.append({**s, "place": place_of(s, lang), "km": km,
+                    "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"})
+    out.sort(key=lambda s: s["km"] if s["km"] is not None else 1e9)
+    return out
+
+
+@app.post("/api/officer/shelters")
+async def add_shelter(req: Request, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    b = await req.json()
+    if not str(b.get("name", "")).strip() or b.get("lat") is None:
+        raise HTTPException(400, "need_note")
+    s = INC.add_shelter(b["name"].strip(), b["lat"], b["lng"], b.get("capacity", 0), find_gn(b["lat"], b["lng"]), o["name"])
+    return s
+
+
+@app.post("/api/officer/shelters/{sid}/{state}")
+def shelter_state(sid: str, state: str, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    INC.set_shelter_open(sid, state == "open", o["name"])
+    return {"ok": True}
+
+
+@app.get("/api/officer/shelters")
+def officer_shelters(authorization: str | None = Header(None)):
+    _officer(authorization)
+    return INC.list_shelters()
+
+
+# ---------- GN notices (local warnings) ----------
+
+def _notice_card(n: dict, lang: str) -> dict:
+    tt, mt = translate_text(n["title"], lang), translate_text(n["message"], lang)
+    a = n.get("area") or {}
+    local = _official_names(lang)
+    key = {"province": "p", "district": "d", "ds": "s"}.get(a.get("level"))
+    area = local.get((key, (a.get("name") or "").lower()), a.get("name")) if key else place_name(a.get("name"), lang)
+    return {**n, "title": tt["text"], "message": mt["text"], "translated": tt["translated"] or mt["translated"],
+            "original": f"{n['title']} - {n['message']}", "area_text": area, "at_text": ui.nice_time(n["at"])}
+
+
+@app.get("/api/notices")
+def notices(lat: float, lng: float, lang: str = "en"):
+    place = find_gn(lat, lng)
+    return [_notice_card(n, lang) for n in reversed(INC.list_notices()) if INC.notice_applies(n, place)]
+
+
+@app.post("/api/officer/notices")
+async def add_notice(req: Request, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    b = await req.json()
+    if not (str(b.get("title", "")).strip() and str(b.get("message", "")).strip() and (b.get("area") or {}).get("name")):
+        raise HTTPException(400, "need_note")
+    n = INC.add_notice(b.get("kind", "general"), b.get("level", "advisory"), b["title"], b["message"], b["area"], o["name"])
+    return n
+
+
+@app.get("/api/officer/notices")
+def officer_notices(lang: str = "en", authorization: str | None = Header(None)):
+    _officer(authorization)
+    return [_notice_card(n, lang) for n in reversed(INC.list_notices(active_only=False))]
+
+
+@app.post("/api/officer/notices/{nid}/end")
+def end_notice(nid: str, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    INC.end_notice(nid, o["name"])
+    return {"ok": True}
+
+
+# ---------- DMC situation report ----------
+
+@app.get("/api/situation")
+def situation(lang: str = "en", district: str = "", demo: bool = False):
+    s = INC.situation(demo=demo)
+    if not s:
+        return {"available": False}
+    local = _official_names(lang)
+    return {"available": True, **s, "districts_text": [local.get(("d", d.lower()), d) for d in s.get("districts") or []],
+            "yours": bool(district) and district.lower() in [d.lower() for d in s.get("districts") or []],
+            "event_text": translate_text(s.get("event"), lang)["text"] if s.get("event") else ""}
+
+
+# ---------- tile badges (one call for the home screen) ----------
+
+@app.get("/api/tile_status")
+def tile_status(lat: float, lng: float, lang: str = "en", demo: bool = False):
+    w = warnings(lat, lng, lang, demo)
+    by = {}
+    for x in w["here"] + w["forecast"]:
+        cur = by.get(x["hazard"])
+        rank = {"red": 0, "amber": 1, "yellow": 2, "advisory": 3}
+        if not cur or rank.get(x["level"], 4) < rank.get(cur, 4):
+            by[x["hazard"]] = x["level"]
+    roads = len([h for h in hz.public_hazards() if h["status"] != "cleared"])
+    n_notices = len(notices(lat, lng, lang))
+    sit = situation(lang, find_gn(lat, lng).get("district", ""), demo)
+    return {"levels": by, "roads": roads, "notices": n_notices,
+            "cyclone_name": sit.get("event") if sit.get("available") and "cyclone" in (sit.get("event") or "").lower() else "",
+            "situation_yours": sit.get("yours", False)}
+
+
+# ---------- trip check ----------
+
+@app.get("/api/trip")
+def trip(from_lat: float, from_lng: float, to_lat: float, to_lng: float, lang: str = "en", demo: bool = False,
+         corridor_km: float = 8.0):
+    """Closed roads and warnings along a trip. Never says the trip is safe."""
+    from core import official_warnings as OW
+    from core.geo import distance_km
+    a, b_ = (from_lat, from_lng), (to_lat, to_lng)
+    places = INC.route_places(a, b_)
+    local = _official_names(lang)
+    districts = []
+    for g in places:
+        if g["district"] not in districts:
+            districts.append(g["district"])
+    # closed roads: GN-verified ones near the line, plus news ones in the districts passed
+    roads = []
+    for h in hz.public_hazards():
+        if h.get("status") == "cleared":
+            continue
+        if h.get("lat") is not None and INC.dist_to_segment_km((h["lat"], h["lng"]), a, b_) <= corridor_km:
+            roads.append({**_hazard_card(h, lang), "verified": True})
+        elif h.get("lat") is None and (h.get("district") or "") in districts:
+            roads.append({**_hazard_card(h, lang), "verified": True})
+    try:
+        from core.road_news import road_news
+        for it in road_news("Sri Lanka")["items"]:
+            if it.get("gn_decision") or it.get("status") == "reopened":
+                continue
+            if (it.get("district") or "") in districts:
+                roads.append({"id": it["id"], "type": it.get("cause", ""), "road": it["road"], "place": it.get("place", ""),
+                              "title": translate_text(it["title"], lang)["text"], "source_url": it["source_url"],
+                              "source": it.get("source"), "verified": False})
+    except Exception:
+        pass
+    # warnings for every district / DS on the way
+    res = OW.current(demo=demo)
+    warns, seen = [], set()
+    for it in res["items"]:
+        if any(OW.applies(it, g) for g in places) and it["id"] not in seen:
+            seen.add(it["id"])
+            warns.append({**it, "title": translate_text(it["title"], lang)["text"], "summary": translate_text(it["summary"], lang)["text"],
+                          "official": True})
+    nbri = []
+    try:
+        from core.nbro_feed import is_valid, latest_notice, load_bulletin, nbro_level
+        n = latest_notice() or {}
+        bl = load_bulletin()
+        ok = bl and is_valid(bl)
+        for g in places:
+            lvl = nbro_level(g["district"], g["ds"], bl) if ok else 0
+            if lvl or g["district"] in (n.get("districts") or []):
+                nbri.append({"district": local.get(("d", g["district"].lower()), g["district"]),
+                             "ds": local.get(("s", g["ds"].lower()), g["ds"]), "level": lvl})
+    except Exception:
+        pass
+    notices_ = [_notice_card(x, lang) for x in INC.list_notices() if any(INC.notice_applies(x, g) for g in places)]
+    return {"km": round(distance_km(*a, *b_), 1), "districts": [local.get(("d", d.lower()), d) for d in districts],
+            "roads": roads, "warnings": warns, "nbri": nbri, "notices": notices_, "ok": res["ok"],
+            "maps": f"https://www.google.com/maps/dir/?api=1&origin={from_lat},{from_lng}&destination={to_lat},{to_lng}&travelmode=driving",
+            "to": find_gn(to_lat, to_lng)}
+
+
+@app.get("/api/place_search")
+def place_search(q: str, lang: str = "en", limit: int = 8):
+    """Find a district, DS division, town or GN by name (English, Sinhala or Tamil) for trip check.
+    Exact names first, then names that start with the text, then the rest."""
+    from core.geo import _load_gn
+    ql = q.strip().lower()
+    if len(ql) < 2:
+        return []
+    def rank(names):
+        names = [n.lower() for n in names if n]
+        if ql in names:
+            return 0
+        if any(n.startswith(ql) for n in names):
+            return 1
+        if any(ql in n for n in names):
+            return 2
+        return None
+    groups = {}          # key -> [rank, label, xs, ys]
+    for x0, y0, x1, y1, polys, p in _load_gn():
+        for level, names, label in (
+                ("district", [p.get("district"), p.get("district_si"), p.get("district_ta")], local_or(p, "district", lang)),
+                ("ds", [p.get("ds"), p.get("ds_si"), p.get("ds_ta")], f"{local_or(p, 'ds', lang)} · {local_or(p, 'district', lang)}"),
+                ("gn", [p.get("gn"), p.get("gn_si"), p.get("gn_ta")],
+                 f"{place_name(p.get('gn'), lang, p.get(f'gn_{lang}'))} · {local_or(p, 'ds', lang)} · {local_or(p, 'district', lang)}")):
+            r = rank(names)
+            if r is None:
+                continue
+            key = (level, label)
+            g = groups.setdefault(key, [r + {"district": 0, "ds": 0.1, "gn": 0.2}[level], label, [], []])
+            g[2].append((x0 + x1) / 2)
+            g[3].append((y0 + y1) / 2)
+    if not groups and lang in ("si", "ta"):
+        # GN names missing in the official file: search the names Gemini already wrote in this script
+        from core.views import _load_cache
+        english = [k.split("|", 2)[2] for k, v in _load_cache().items()
+                   if k.startswith(f"place|{lang}|") and isinstance(v, str) and ql in v.lower()]
+        if english:
+            return place_search(english[0], lang, limit)
+    out = sorted(groups.values(), key=lambda g: g[0])[:limit]
+    return [{"label": g[1], "lat": round(sum(g[3]) / len(g[3]), 5), "lng": round(sum(g[2]) / len(g[2]), 5)} for g in out]
+
+
+def local_or(p: dict, key: str, lang: str) -> str:
+    return (p.get(f"{key}_{lang}") if lang != "en" else "") or p.get(key) or ""
+
+
 # ---------- the React app itself (after `npm run build` in web/) ----------
 
 from core import cloud_sync  # noqa: E402
@@ -960,9 +2135,82 @@ from core import cloud_sync  # noqa: E402
 cloud_sync.start()
 
 
+def _sweep_pending(minutes: int = 10) -> int:
+    """Reports still 'checking' long after they were saved (the server restarted mid-check)
+    get the fallback, so no report is ever left without a level or hidden from the GN."""
+    n = 0
+    for r in A.stale_pending(load_reports(), minutes):
+        if not any(j.get("state") == "running" for j in JOBS.values()):
+            _apply_fallback(r["id"], "check did not finish (server restarted?)")
+            n += 1
+    return n
+
+
+def _housekeeping():
+    while True:
+        try:
+            A.retry_queue()
+            _sweep_pending()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(30)
+
+
+def _mark_legacy() -> dict:
+    """Once at start-up (safe to repeat): old reports/road reports get LEGACY_UNCLASSIFIED."""
+    from core import storage as ST
+    with ST._lock:
+        reps = ST._read_all()
+        n_r = A.mark_legacy(reps)
+        if n_r:
+            ST._write_all(reps)
+    counts = {"reports": n_r, "hazards": 0}
+
+    def f(items):
+        counts["hazards"] = A.mark_legacy(items)
+        return items or []
+    update_json(hz.HAZARDS_FILE, [], f)
+    if n_r or counts["hazards"]:
+        print(f"legacy records marked: {counts}")
+    return counts
+
+
+try:
+    _mark_legacy()
+except Exception:
+    traceback.print_exc()
+threading.Thread(target=_housekeeping, daemon=True, name="housekeeping").start()
+
+
+@app.get("/api/officer/storage_check")
+def storage_check(authorization: str | None = Header(None)):
+    """Is the data on persistent storage, and can every photo / voice note be read back?"""
+    _officer(authorization)
+    data = Path("data").resolve()
+    persistent = os.path.ismount(data) or os.environ.get("GEOCRACK_PERSISTENT") == "1"
+    reps, hzs = load_reports(), hz.list_hazards()
+    links, missing = 0, []
+    for it in reps + hzs:
+        for key in ("photo_path", "audio_path"):
+            if it.get(key):
+                links += 1
+                p = Path(it[key])
+                try:
+                    with open(p, "rb") as f:
+                        f.read(16)
+                except OSError:
+                    missing.append({"id": it["id"], "field": key})
+    files = [p for p in Path("data").rglob("*") if p.is_file()] if Path("data").exists() else []
+    return {"data_dir": str(data), "persistent_mount": bool(persistent), "reports": len(reps), "road_reports": len(hzs),
+            "files": len(files), "photo_audio_links": links, "readable": links - len(missing), "missing": missing[:50],
+            "notifications_waiting": A.queue_size()}
+
+
 @app.get("/api/health")
 def health():
-    return {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status()}
+    return {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status(),
+            "notifications_waiting": A.queue_size(),
+            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1"}
 
 
 if WEB_DIST.exists():

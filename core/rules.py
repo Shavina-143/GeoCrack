@@ -1,4 +1,4 @@
-"""BimSanna - the safety rules: RED, AMBER, YELLOW or GREEN (owner: Heashalla).
+"""GeoCrack - the safety rules: RED, AMBER, YELLOW or GREEN (owner: Heashalla).
 
 In plain words: Gemini tells us what it SEES in the photo. These rules DECIDE
 how serious it is. The rules are fixed and written here, so anyone can read
