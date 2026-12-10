@@ -32,20 +32,20 @@ function useWhere(lang) {
     let live = true
     setPending(true)
     get('/api/where', { lang, ...(loc ? { lat: loc.lat, lng: loc.lng } : { spot_id: demo }) })
-      .then(w => { if (live) { setWhere({ ...w, key, src: loc ? loc.src : 'demo' }); setPending(false) } })
+      .then(w => { if (live) { setWhere({ ...w, key, src: loc ? loc.src : 'demo', acc: loc ? loc.acc : null }); setPending(false) } })
       .catch(() => live && setPending(false))
     return () => { live = false }
   }, [key, lang])
 
-  const useHere = (lat, lng, src) => {
-    const l = { lat, lng, src, at: Date.now() }
+  const useHere = (lat, lng, src, acc = null) => {
+    const l = { lat, lng, src, acc, at: Date.now() }
     store.set(LOC_KEY, l); setLoc(l); setDemo(null); setLocState('')
   }
   const locate = () => {
     if (!window.isSecureContext) return setLocState('insecure')
     if (!navigator.geolocation) return setLocState('unavailable')
     setLocState('wait')
-    const got = p => useHere(p.coords.latitude, p.coords.longitude, 'gps')
+    const got = p => useHere(p.coords.latitude, p.coords.longitude, 'gps', p.coords.accuracy)
     // GPS first; laptops without GPS often time out, so try once more with Wi-Fi location.
     navigator.geolocation.getCurrentPosition(got, e => {
       if (e.code === 1) return setLocState('denied')
@@ -123,7 +123,8 @@ export function WherePicker({ w, compact }) {
           : w.where ? <>
             <span className="here-src">{w.where.src === 'gps' ? '📍 ' + t('web_using_gps') : w.where.src === 'map' ? '🗺️ ' + t('web_using_map') : '🎬 ' + t('web_using_demo')}</span>
             <b>{w.where.gn_line}</b>
-            <span className="small muted">{t('sent_to_gn')}</span></>
+            <span className="small muted">{t('sent_to_gn')}: <b>{(w.where.gn_line || '').split(' · ')[0]}</b></span>
+            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}>⚠️ {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}</>
           : <span className="muted">{t('web_no_place')}</span>}
       </div>
       <details className="demo-places">
