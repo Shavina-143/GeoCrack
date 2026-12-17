@@ -24,9 +24,14 @@ export class ApiError extends Error {
   constructor(code, status) { super(code); this.code = code; this.status = status }
 }
 
-async function handle(res) {
+async function handle(res, path = '') {
   let body = null
   try { body = await res.json() } catch {}
+  // An officer session that has ended (12 hours, or the account changed): back to the sign-in screen.
+  if (res.status === 401 && path.startsWith('/api/officer/') && store.get('bimsanna_officer')) {
+    store.set('bimsanna_officer', null)
+    location.reload()
+  }
   if (!res.ok) throw new ApiError(body?.error || `http_${res.status}`, res.status)
   return body
 }
@@ -34,19 +39,19 @@ async function handle(res) {
 export async function get(path, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''))
   const res = await fetch(`${API_BASE}${path}${q.toString() ? `?${q}` : ''}`, { headers: authHeader() })
-  return handle(res)
+  return handle(res, path)
 }
 
 export async function post(path, body = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(body),
   })
-  return handle(res)
+  return handle(res, path)
 }
 
 export async function postForm(path, form) {
   const res = await fetch(`${API_BASE}${path}`, { method: 'POST', headers: authHeader(), body: form })
-  return handle(res)
+  return handle(res, path)
 }
 
 // Private files: plain URL; Secure.jsx fetches it with the sign-in header (no token in the link).

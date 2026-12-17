@@ -199,3 +199,28 @@ def spot_id_for(lat: float, lng: float, reports: list[dict], gn_code: str = "") 
 if __name__ == "__main__":
     lat, lng = (float(sys.argv[1]), float(sys.argv[2])) if len(sys.argv) > 2 else (6.98, 81.05)
     print(json.dumps(find_gn(lat, lng), ensure_ascii=False, indent=2))
+
+
+# ---------- DS division outlines (for the rain map); moved here from the old Streamlit map view ----------
+
+DS_FILE = next((f for f in (Path("data_static") / "ds_lk.geojson", Path("data_static") / "ds_hill.geojson")
+                if f.exists()), Path("data_static") / "ds_hill.geojson")
+
+
+@lru_cache(maxsize=1)
+def _ds_shapes() -> dict:
+    if not DS_FILE.exists():
+        return {"type": "FeatureCollection", "features": []}
+    return json.loads(DS_FILE.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=1)
+def ds_centres() -> list[dict]:
+    """Middle point of each DS division (average of its outline points)."""
+    out = []
+    for f in _ds_shapes()["features"]:
+        pts = [pt for poly in f["geometry"]["coordinates"] for pt in poly[0]]
+        if pts:
+            out.append({"ds": f["properties"]["ds"], "district": f["properties"]["district"],
+                        "lng": sum(p[0] for p in pts) / len(pts), "lat": sum(p[1] for p in pts) / len(pts)})
+    return out

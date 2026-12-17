@@ -50,7 +50,7 @@ npm run build        # writes web/dist, which api.py serves
 **Firestore** (a cloud copy of reports, alerts, road hazards and residents):
 1. Go to Console → Build → Firestore Database → Create database (production mode).
 2. Go to Project settings → Service accounts → Generate new private key. Save the file as
-   `firebase-key.json` in the bimsanna folder. It is gitignored, so never commit it.
+   `firebase-key.json` in the project folder. It is gitignored, so never commit it.
 3. Add `FIREBASE_CREDENTIALS=firebase-key.json` to `.env`, then restart `uvicorn`.
 4. Check http://localhost:8000/api/health, which shows `"firestore": {"enabled": true, ...}`.
 5. Deploy the rules: `firebase deploy --only firestore:rules`. Browsers can't read the data;

@@ -31,8 +31,34 @@ FALLBACK_MODELS = [
 TIMEOUT_MS = 90_000
 
 
+# Optional backup key (GEMINI_API_KEY_BACKUP), ideally from another Google Cloud project, so a used-up
+# daily allowance or a rejected key doesn't stop the app. A key that fails that way is rested for a while
+# instead of being retried on every request.
+API_KEYS = [k for k in dict.fromkeys(
+    (os.getenv("GEMINI_API_KEY", "").strip(), os.getenv("GEMINI_API_KEY_BACKUP", "").strip())) if k]
+KEY_REST_SECONDS = 15 * 60          # longest rest; a short per-minute limit rests 2 min, then 4, 8, 15
+_key_idx = 0
+_key_rest_until: dict[int, float] = {}
+_key_fails: dict[int, int] = {}
+
+
 def _new_client() -> genai.Client:
-    return genai.Client(http_options=types.HttpOptions(timeout=TIMEOUT_MS))
+    opts = types.HttpOptions(timeout=TIMEOUT_MS)
+    if API_KEYS:
+        return genai.Client(api_key=API_KEYS[_key_idx], http_options=opts)
+    return genai.Client(http_options=opts)
+
+
+def _key_problem(e: Exception) -> bool:
+    """Used-up allowance (429 RESOURCE_EXHAUSTED) or a rejected key (401/403): another key may help."""
+    if not isinstance(e, errors.APIError):
+        return False
+    code = getattr(e, "code", None)
+    return code in (401, 403) or (code == 429 and "RESOURCE_EXHAUSTED" in str(e))
+
+
+class KeysResting(RuntimeError):
+    """Every Gemini key is resting after a quota/key error; callers use their no-AI fallback."""
 
 
 client = _new_client()
@@ -142,6 +168,35 @@ _active_model = MODEL
 
 
 def _call_gemini(contents, config=None, tries=2):
+    """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while."""
+    global client, _key_idx
+    keys = max(1, len(API_KEYS))
+    last = None
+    for _ in range(keys):
+        now = time.time()
+        if _key_rest_until.get(_key_idx, 0) > now:
+            ready = [i for i in range(keys) if _key_rest_until.get(i, 0) <= now]
+            if not ready:
+                raise last or KeysResting("all Gemini API keys are resting after quota or key errors")
+            _key_idx = ready[0]
+            client = _new_client()
+        try:
+            response = _call_gemini_models(contents, config, tries)
+            _key_fails[_key_idx] = 0
+            return response
+        except Exception as e:
+            if not _key_problem(e):
+                raise
+            last = e
+            n = _key_fails[_key_idx] = _key_fails.get(_key_idx, 0) + 1
+            rest = KEY_REST_SECONDS if getattr(e, "code", None) in (401, 403) else min(KEY_REST_SECONDS, 120 * 2 ** (n - 1))
+            _key_rest_until[_key_idx] = time.time() + rest
+            print(f"Gemini key {_key_idx + 1} of {keys} rests for {rest // 60} min "
+                  f"({getattr(e, 'code', '')})", flush=True)
+    raise last
+
+
+def _call_gemini_models(contents, config=None, tries=2):
     """Call Gemini with retries on 429/5xx or dropped connections (e.g. WinError 10053).
 
     If the current model stays overloaded (503/504/429), automatically falls back to
@@ -171,6 +226,9 @@ def _call_gemini(contents, config=None, tries=2):
                 # If a fallback model name doesn't exist (404), skip straight to the next one.
                 if idx > 0 and code == 404:
                     break
+                # Used-up allowance or rejected key: other models share it, so let the key loop decide.
+                if _key_problem(e):
+                    raise
                 if not _retryable(e):
                     raise
                 if not isinstance(e, errors.APIError):

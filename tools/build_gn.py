@@ -2,8 +2,8 @@
 
 1. Download lka_admin_boundaries.geojson.zip from
    https://data.humdata.org/dataset/cod-ab-lka  (Survey Department of Sri Lanka, COD-AB)
-2. Put the zip next to the bimsanna folder (NOT inside it - it is too big for GitHub)
-3. From the bimsanna folder run:
+2. Put the zip next to the project folder (NOT inside it - it is too big for GitHub)
+3. From the project folder run:
        python tools/build_gn.py ..\\lka_admin_boundaries.geojson.zip
    -> writes data_static/gn_lk.geojson (all GN divisions, simplified) and data_static/ds_lk.geojson (map)
    Add --hill to keep only the 13 NBRI landslide districts (old gn_hill/ds_hill files).

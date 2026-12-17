@@ -50,7 +50,10 @@ export function useWarnings(where, demo) {
   return w
 }
 
-const HAZ_ICON = { heavy_rain: '🌧️', flood: '🌊', cyclone: '🌀', strong_wind: '💨', lightning: '⚡', landslide: '⛰️' }
+const ISSUER_KEY = { 'Department of Meteorology': 'src_met', 'Irrigation Department': 'src_irrigation',
+  'Disaster Management Centre': 'src_dmc' }
+const issuerName = (issuer, t) => (ISSUER_KEY[issuer] ? t(ISSUER_KEY[issuer]) : issuer)
+const HAZ_ICON = { heavy_rain: '🌧️', flood: '🌊', cyclone: '🌀', strong_wind: '💨', lightning: '⚡', landslide: '⛰️', marine: '⚓' }
 
 export function WarningCard({ w }) {
   const { t } = useT()
@@ -63,9 +66,11 @@ export function WarningCard({ w }) {
           <span className="warn-kind">{w.official ? (w.demo ? t('warn_demo_tag') : `✔ ${t('warn_official_tag')}`) : w.source === 'GDACS' ? t('warn_gdacs_tag') : t('warn_forecast_tag')}</span>
         </div>
         <h3>{w.title}</h3>
-        <p>{w.summary}</p>
+        <p className="warn-summary">{w.summary}</p>
+        {w.advice?.length > 0 && <details className="warn-advice"><summary>{t('warn_advice')}</summary>
+          <ul>{w.advice.map((a, i) => <li key={i}>{a}</li>)}</ul></details>}
         <div className="warn-meta small">
-          {w.issuer && <span>🏛️ {w.issuer}</span>}
+          {w.issuer && <span>🏛️ {issuerName(w.issuer, t)}</span>}
           {w.areas_text && <span>📍 {w.areas_text}</span>}
           {w.valid_until && <span>⏱ {t('warn_valid_until')} {w.valid_until}</span>}
           {w.source_url && <a href={w.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {w.source || 'link'} ↗</a>}
@@ -266,6 +271,129 @@ function SosScreen({ w, onBack }) {
   )
 }
 
+/* ---------- Hazard Hub: landslide & rain, flood, storm & cyclone on one screen ----------
+   The highest active level is shown first. Levels come only from official warnings, NBRI and NBRO's
+   rain lines (75 / 100 / 150 mm); the hub never raises a level on its own. */
+const LV_RANK = { advisory: 0, yellow: 1, amber: 2, red: 3 }
+const LV_NAME = ['green', 'yellow', 'amber', 'red']
+const HUB_TABS = [
+  ['landslide', '⛰️', 'hub_tab_landslide', ['landslide', 'heavy_rain']],
+  ['flood', '🌊', 'hub_tab_flood', ['flood']],
+  ['storm', '🌀', 'hub_tab_storm', ['cyclone', 'strong_wind', 'lightning']],
+]
+
+function HourlyChart({ rain = [], gust = [] }) {
+  const { t } = useT()
+  if (!rain.length) return null
+  const W = 480, H = 140, pad = 22, n = rain.length, bw = (W - pad * 2) / n
+  const rMax = Math.max(10, ...rain), gMax = Math.max(80, ...gust)
+  const y = (v, m) => H - pad - (v / m) * (H - pad * 2)
+  const line = gust.map((g, i) => `${i ? 'L' : 'M'}${pad + bw * i + bw / 2},${y(g, gMax)}`).join(' ')
+  return (
+    <div className="panel">
+      <h3>{t('hub_hourly')}</h3>
+      <svg viewBox={`0 0 ${W} ${H}`} className="hourly" role="img" aria-label={t('hub_hourly')}>
+        <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
+        {rain.map((mm, i) => <rect key={i} x={pad + bw * i + 1} y={y(mm, rMax)} width={bw - 2} height={H - pad - y(mm, rMax)}
+          className="rain-bar"><title>{`+${i + 1} h: ${mm} mm`}</title></rect>)}
+        {gust.length > 0 && <path d={line} className="gust-line" />}
+        <text x={pad} y={H - 6} className="tick">{t('now')}</text>
+        <text x={W / 2} y={H - 6} className="tick" textAnchor="middle">+12 h</text>
+        <text x={W - pad} y={H - 6} className="tick" textAnchor="end">+24 h</text>
+        <text x={pad} y={14} className="tick">{Math.round(rMax)} mm</text>
+        {gust.length > 0 && <text x={W - pad} y={14} className="tick gust" textAnchor="end">{Math.round(gMax)} km/h</text>}
+      </svg>
+      <div className="legend small muted"><span><i className="sw rain" /> {t('hub_legend_rain')}</span>
+        {gust.length > 0 && <span><i className="sw gust" /> {t('hub_legend_wind')}</span>}</div>
+    </div>
+  )
+}
+
+function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
+  const { t } = useT()
+  const c = useConditions(w.where, demo)
+  const n = useNbri(w.where)
+  const wr = useWarnings(w.where, demo)
+  const st = useTileStatus(w.where, demo)
+  const [tab, setTab] = useState(initial)
+  const r = c?.rain
+  const here = wr?.here || []
+  const rainLv = !r ? 0 : r.rain_past_24h >= 150 ? 3 : r.rain_past_24h >= 100 ? 2 : r.rain_past_24h >= 75 ? 1 : 0
+  const nbriLv = n?.your_district_warned ? Math.min(3, n.ds_level || 1) : 0
+  const officialLv = kinds => Math.max(0, ...here.filter(x => kinds.includes(x.hazard)).map(x => LV_RANK[x.level] || 0))
+  const lv = {
+    landslide: Math.max(nbriLv, rainLv, officialLv(HUB_TABS[0][3])),
+    flood: officialLv(HUB_TABS[1][3]),
+    storm: officialLv(HUB_TABS[2][3]),
+  }
+  const overall = Math.max(lv.landslide, lv.flood, lv.storm)
+  const top = overall ? HUB_TABS.find(([k]) => lv[k] === overall)[0] : null
+  const line = [null, 75, 100, 150][rainLv]
+  const reasons = [
+    ...here.map(x => `${HAZ_ICON[x.hazard] || '⚠️'} ${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}`),
+    nbriLv ? `🏛️ ${fill(t('hub_r_nbri'), { d: n.your_district })}` : null,
+    rainLv ? `🌧️ ${fill(t('hub_r_rain'), { mm: Math.round(r.rain_past_24h), n: rainLv, line })}` : null,
+  ].filter(Boolean)
+  const compound = overall > 0 && (rainLv || nbriLv || here.some(x => ['heavy_rain', 'cyclone', 'flood', 'strong_wind', 'lightning'].includes(x.hazard)))
+  const sea = (wr?.all || []).filter(x => x.hazard === 'marine')
+  const [, , , kinds] = HUB_TABS.find(([k]) => k === tab)
+  const sub = [w.where?.gn_line, wr?.checked ? fill(t('warn_checked'), { t: wr.checked }) : ''].filter(Boolean).join(' · ')
+  return (
+    <Shell title={t('hub_title')} sub={sub} onBack={onBack}>
+      <section className={`hub-status lv-${LV_NAME[overall]}`} role="status" aria-live="polite">
+        <div className="hub-status-head"><span className="hub-dot" />
+          <h2>{t(`hub_lv_${overall}`)}</h2></div>
+        {reasons.length > 0 && <ul className="hub-reasons">{reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+        {wr && !wr.ok && <OfficialStatus w={wr} />}
+        {compound && <p className="hub-compound">{t('hub_compound')}{' '}
+          <button className="btn small" onClick={() => go('crack')}>⛰️ {t('tile_crack')}</button></p>}
+      </section>
+
+      <div className="hub-tabs" role="tablist">
+        {HUB_TABS.map(([k, icon, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${LV_NAME[lv[k]]}${tab === k ? ' on' : ''}`}
+            onClick={() => setTab(k)}>
+            <span aria-hidden="true">{icon}</span> {t(label)} <i className="hub-pip" />
+            {top === k && <span className="hub-top">▲ {t('hub_highest')}</span>}
+          </button>))}
+      </div>
+
+      <div className="hub-grid">
+        <div className="hub-tile"><div className="k">🌧️ {t('hub_t_rain')}</div>
+          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} · {Math.round(r.rain_next_24h)} <small>mm</small></> : '–'}</div>
+          <div className="s">{t('hub_past_next')}</div></div>
+        <div className="hub-tile"><div className="k">💨 {t('wind_gust')}</div>
+          <div className="v">{r ? <>{Math.round(r.gust_max_24h)} <small>km/h</small></> : '–'}</div>
+          <div className="s">{t('rain_next')}</div></div>
+        <div className="hub-tile"><div className="k">🏛️ {t('hub_t_official')}</div>
+          <div className="v">{wr ? here.length : '–'}</div>
+          <div className="s">{(w.where?.gn_line || '').split(' · ').pop()}</div></div>
+        <button className="hub-tile link" onClick={() => go('closed')}><div className="k">⛰️ {t('hub_t_ground')}</div>
+          <div className="v">{st ? <>{st.cracks_here ?? 0} · {st.roads}</> : '–'}</div>
+          <div className="s">{t('hub_ground_sub')}</div></button>
+      </div>
+
+      {tab === 'landslide' && <>
+        {r ? <div className="panel"><RainBar mm={r.rain_past_24h} /><div className="small muted">{t('rain_past')}</div></div>
+          : c && <div className="empty">{t('map_rain_unavailable')}</div>}
+        <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />
+      </>}
+      <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast />
+      {tab === 'flood' && <>
+        <div className="notice info"><span className="ico">🌊</span><div>{t('hub_rivers')}{' '}
+          <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} ↗</a></div></div>
+        <SituationCard where={w.where} demo={demo} />
+      </>}
+      {tab === 'storm' && <>
+        <SituationCard where={w.where} demo={demo} />
+        {sea.length > 0 && <section className="warnings"><h2>⚓ {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
+      </>}
+      {r && <HourlyChart rain={r.hourly_next || []} gust={r.gust_hourly_next || []} />}
+      <OfficialNote which={tab === 'flood' ? ['irrigation', 'dmc', 'met'] : tab === 'storm' ? ['met', 'dmc'] : ['met', 'dmc']} gov />
+    </Shell>
+  )
+}
+
 /* ---------- Rain ---------- */
 function RainScreen({ w, demo, onBack }) {
   const { t } = useT()
@@ -380,9 +508,9 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
       </Shell>)
     case 'warnings': return <AllWarnings w={w.where} demo={demo} onBack={back} />
     case 'closed': return <ClosedRoadsScreen w={w} onBack={back} />
-    case 'rain': return <RainScreen w={w} demo={demo} onBack={back} />
-    case 'flood': return <FloodScreen w={w} demo={demo} onBack={back} />
-    case 'cyclone': return <CycloneScreen w={w} demo={demo} onBack={back} />
+    case 'rain': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="landslide" />
+    case 'flood': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="flood" />
+    case 'cyclone': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="storm" />
     case 'nbri': return (
       <Shell title={t('tile_nbri')} sub={w.where?.gn_line} onBack={back}>
         <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />

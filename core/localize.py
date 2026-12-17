@@ -181,7 +181,7 @@ def place_of(item: dict, lang: str) -> str:
         parts.append(place_name(item["ds"], lang, names.get(f"ds_{lang}")))
     text = ", ".join(p for p in parts if p)
     if item.get("spot_id") in SPOTS:
-        from core.ui import tr
+        from core.labels import tr
         text += f" ({tr('demo_spot', lang)})"
     return text
 

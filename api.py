@@ -21,6 +21,7 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 import traceback
@@ -39,8 +40,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from core import hazards as hz  # noqa: E402
-from core import ui  # noqa: E402  (labels only; no Streamlit page is drawn)
-from core import ui_extra  # noqa: E402,F401  (adds its words to the label lists)
+from core import labels as words  # noqa: E402  (all label words; no Streamlit)
 from core.alerts import allow_return, confirm_alert, dismiss_alert, list_alerts, raise_gn_alert, residents_in  # noqa: E402
 from core.emergency import EMERGENCY_NUMBERS, hospitals_link, safe_places  # noqa: E402
 from core.followups import follow_up_prompt, latest_by_spot, next_check_due, spots_needing_update, spots_needing_visit  # noqa: E402
@@ -48,7 +48,7 @@ from core.geo import find_gn, gn_tree, spot_id_for  # noqa: E402
 from core.localize import district_name, place_name, place_of, translate_text  # noqa: E402
 from core.spots import SPOTS  # noqa: E402
 from core.storage import load_reports, read_photo, save_photo, save_report, update_report  # noqa: E402
-from core.ui import LEVEL_ORDER, STATUSES, tr  # noqa: E402
+from core.labels import LEVEL_ORDER, STATUSES, tr  # noqa: E402
 from core import assessment as A  # noqa: E402
 from core.safe_json import update_json  # noqa: E402
 from core.views import LANG_NAMES, officer_view, resident_view  # noqa: E402
@@ -75,7 +75,7 @@ async def fast_screens(request: Request, call_next):
 
 # ---------- words for the React screens ----------
 
-# Words only the React app uses (the rest come from core/ui.py, core/ui_extra.py, core/i18n.py).
+# Words only the React app uses (the rest come from core/labels.py and core/i18n.py).
 REACT_TEXT = {
     "en": {
         "web_take_photo": "Take a photo", "web_gallery": "Choose from gallery", "web_capture": "Capture",
@@ -180,7 +180,7 @@ REACT_TEXT = {
 
 
 def _all_keys() -> set[str]:
-    keys = set(ui.ENGLISH) | set(ui.SINHALA) | set(ui.TAMIL)
+    keys = set(words.ENGLISH) | set(words.SINHALA) | set(words.TAMIL)
     try:
         from core.i18n import TEXT
         keys |= set(TEXT)
@@ -218,7 +218,8 @@ def meta():
         "resident_questions": [k for k, _ in RESIDENT_QUESTIONS],
         "officer_questions": [k for k, _ in OFFICER_QUESTIONS],
         "main_questions": {"resident": ["R1", "R3", "R5"], "officer": ["G1", "G2", "G4"]},
-        "officer_pin_required": bool(os.getenv("OFFICER_PIN", "").strip()),
+        "officer_pin_required": True,
+        "officer_login_on": bool(_officer_accounts()),
         "road_blockages": list(hz_BLOCKAGES), "road_types": list(hz_TYPES),
         "emergency": [{"number": n["number"]} for n in EMERGENCY_NUMBERS],
     }
@@ -236,8 +237,39 @@ def _secret() -> bytes:
     return f.read_text().strip().encode()
 
 
-def _officer_token(name: str, gn: str) -> str:
-    body = base64.urlsafe_b64encode(json.dumps({"n": name, "g": gn, "t": int(time.time())}).encode()).decode()
+OFFICER_TOKEN_HOURS = 12
+
+
+def _officer_accounts() -> dict:
+    """GN officer accounts, set by the admin on the server (never by the browser).
+
+    OFFICER_ACCOUNTS (a secret) holds JSON, e.g.
+        {"gn-hatton": {"pin": "7391", "name": "Hatton South GN", "gn": "Hatton South"}}
+    "gn": "__all__" is a supervisor who sees every division. OFFICER_PIN alone (the older setting) is
+    kept as one demo supervisor account, "gn-demo-1". With neither set, officer sign-in is switched off.
+    """
+    accounts = {}
+    raw = os.getenv("OFFICER_ACCOUNTS", "").strip()
+    if raw:
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            print("OFFICER_ACCOUNTS is not valid JSON; officer accounts ignored", file=sys.stderr)
+            data = {}
+        for oid, a in (data.items() if isinstance(data, dict) else []):
+            if isinstance(a, dict) and str(a.get("pin", "")).strip() and str(a.get("gn", "")).strip():
+                accounts[str(oid).strip()] = {"pin": str(a["pin"]).strip(), "gn": str(a["gn"]).strip(),
+                                              "name": str(a.get("name") or oid).strip()}
+    legacy = os.getenv("OFFICER_PIN", "").strip()
+    if legacy and not any(a["pin"] == legacy for a in accounts.values()):
+        accounts.setdefault("gn-demo-1", {"pin": legacy, "gn": words.ALL, "name": "Demo supervisor"})
+    return accounts
+
+
+def _officer_token(name: str, gn: str, account: str) -> str:
+    now = int(time.time())
+    body = base64.urlsafe_b64encode(json.dumps(
+        {"n": name, "g": gn, "a": account, "t": now, "e": now + OFFICER_TOKEN_HOURS * 3600}).encode()).decode()
     sig = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
     return f"o.{body}.{sig}"
 
@@ -246,12 +278,20 @@ def _officer(auth: str | None) -> dict:
     token = (auth or "").removeprefix("Bearer ").strip()
     if not token.startswith("o."):
         raise HTTPException(401, "officer login needed")
-    _, body, sig = token.split(".", 2)
+    try:
+        _, body, sig = token.split(".", 2)
+    except ValueError:
+        raise HTTPException(401, "officer login needed")
     good = hmac.new(_secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
     if not hmac.compare_digest(sig, good):
         raise HTTPException(401, "officer login needed")
     d = json.loads(base64.urlsafe_b64decode(body.encode()))
-    return {"name": d["n"], "gn": d["g"]}
+    # Only tokens from an account sign-in, and only for 12 hours. The account must still exist with
+    # the same area, so removing an officer or moving their area takes effect at once.
+    acct = _officer_accounts().get(d.get("a") or "")
+    if not acct or acct["gn"] != d.get("g") or time.time() > d.get("e", 0):
+        raise HTTPException(401, "officer login needed")
+    return {"name": d["n"], "gn": d["g"], "account": d["a"]}
 
 
 def _resident(auth: str | None) -> dict | None:
@@ -355,17 +395,36 @@ def me(authorization: str | None = Header(None)):
     return _public_user(u)
 
 
+LOGIN_FAILS: dict[str, list] = {}         # ip -> recent failed tries (5 wrong tries = wait 1 minute)
+
+
 @app.post("/api/officer/login")
 async def officer_login(req: Request):
+    """Officer ID + PIN, or the PIN alone. The area comes from the account, never from the request."""
     b = await req.json()
-    pin = os.getenv("OFFICER_PIN", "").strip()
-    if pin and not hmac.compare_digest(str(b.get("pin", "")).strip(), pin):
-        raise HTTPException(403, "wrong_pin")
-    name = str(b.get("name", "")).strip()
-    if not name:
-        raise HTTPException(400, "officer_name")
-    gn = b.get("gn") or ui_extra.ALL
-    return {"token": _officer_token(name, gn), "name": name, "gn": gn}
+    accounts = _officer_accounts()
+    if not accounts:                                       # fail closed: no accounts, no officer sign-in
+        raise HTTPException(503, "officer_login_off")
+    ip = req.client.host if req.client else "?"
+    now = time.time()
+    recent = [t for t in LOGIN_FAILS.get(ip, []) if now - t < 60]
+    if len(recent) >= 5:
+        raise HTTPException(429, "too_many_tries")
+    oid = str(b.get("officer_id", "")).strip()
+    pin = str(b.get("pin", "")).strip()
+    if oid:
+        acct = accounts.get(oid)
+        ok = bool(acct) and hmac.compare_digest(pin, acct["pin"])
+    else:                                                  # PIN alone: must match exactly one account
+        hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin, a["pin"])]
+        ok = len(hits) == 1
+        oid, acct = hits[0] if ok else ("", None)
+    if not ok or not pin:
+        LOGIN_FAILS[ip] = recent + [now]
+        raise HTTPException(403, "wrong_login")        # same error for a wrong ID or PIN
+    LOGIN_FAILS.pop(ip, None)
+    return {"token": _officer_token(acct["name"], acct["gn"], oid), "name": acct["name"], "gn": acct["gn"],
+            "officer_id": oid}
 
 
 # ---------- places ----------
@@ -560,7 +619,7 @@ def _assessment_part(r: dict, lang: str) -> dict:
     out = {"ref": INC.ref_of(r) if r.get("id") else "", "assessment_status": st, "assessment_source": src,
            "verification_status": ver}
     if src == A.MANUAL:
-        out["assessment_text"] = tr_fill("as_reviewed", lang, by=r.get("reviewed_by", ""), at=ui.nice_time(r.get("reviewed_at")))
+        out["assessment_text"] = tr_fill("as_reviewed", lang, by=r.get("reviewed_by", ""), at=words.nice_time(r.get("reviewed_at")))
         if r.get("review_note"):
             out["review_note"] = translate_text(r["review_note"], lang)["text"]
     elif st == A.AI_UNAVAILABLE:
@@ -602,11 +661,11 @@ def _resident_result(r: dict, lang: str) -> dict:
         "id": r.get("id"), "spot_id": r.get("spot_id"), "level": (r.get("level") or "amber").lower(),
         "place": place_of(r, lang), "message": rv.get("message") or r.get("resident_message"),
         "reasons": rv.get("reasons") or r.get("reasons") or [],
-        "signs": ui_extra.signs_text(signs, lang) if signs else "",
+        "signs": words.signs_text(signs, lang) if signs else "",
         "rain_24h": rain.get("rain_24h", 0) or 0, "rain_72h": rain.get("rain_72h", 0) or 0,
-        "rain_source": ui_extra.rain_source(rain.get("source"), lang),
+        "rain_source": words.rain_source(rain.get("source"), lang),
         "nbri_level": nb, "gn_alerted": bool(r.get("gn_alert_id")),
-        "follow_up_due_at": ui.nice_time(r.get("follow_up_due_at")),
+        "follow_up_due_at": words.nice_time(r.get("follow_up_due_at")),
         "lat": r.get("lat"), "lng": r.get("lng"),
         "hospitals": hospitals_link(r["lat"], r["lng"]) if r.get("lat") is not None else None,
         **_assessment_part(r, lang),
@@ -766,7 +825,7 @@ def followup(spot_id: str, lang: str = "en"):
         return {"due": False}
     prev = [r for r in load_reports() if r.get("spot_id") == spot_id and r.get("photo_path")]
     prev = max(prev, key=lambda r: r.get("taken_at", "")) if prev else None
-    return {"due": True, "previous": {"id": prev["id"], "at": ui.nice_time(prev.get("taken_at"))} if prev else None}
+    return {"due": True, "previous": {"id": prev["id"], "at": words.nice_time(prev.get("taken_at"))} if prev else None}
 
 
 # ---------- resident: report a road problem ----------
@@ -789,7 +848,7 @@ def _hazard_card(h: dict, lang: str) -> dict:
             "status": h.get("status"), "status_text": tr("hz_" + str(h.get("status")), lang),
             "road": translate_text(h.get("road"), lang)["text"] if h.get("road") else "",
             "place": place_of(h, lang), "lat": h.get("lat"), "lng": h.get("lng"),
-            "updated": ui.nice_time(h.get("updated_at")), "created": ui.nice_time(h.get("created_at")),
+            "updated": words.nice_time(h.get("updated_at")), "created": words.nice_time(h.get("created_at")),
             "gn_note": translate_text(h.get("gn_note"), lang)["text"] if h.get("gn_note") else "",
             "maps": hz.maps_link(h), "km": round(h["km"], 1) if h.get("km") is not None else None,
             "has_photo": bool(h.get("photo_path"))}
@@ -904,17 +963,17 @@ def my_reports(lang: str = "en", authorization: str | None = Header(None)):
     for r in mine:
         status = r.get("status", "new")
         item = {"id": r["id"], "ref": INC.ref_of(r), "cs": INC.citizen_status(r), "info_request": r.get("info_request"),
-                "history": [{"at": ui.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
+                "history": [{"at": words.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
                              "note": translate_text(h.get("note"), lang)["text"] if h.get("note") and h["action"] != "info_answered" else h.get("note", "")}
                             for h in r.get("history", [])],
                 "level": r.get("level"), "place": place_of(r, lang),
-                "at": ui.nice_time(r.get("taken_at")), "status": status, "kind": r.get("kind", "report"),
+                "at": words.nice_time(r.get("taken_at")), "status": status, "kind": r.get("kind", "report"),
                 "status_text": tr("rs_" + status, lang), "lines": [], **_assessment_part(r, lang),
                 "lat": r.get("lat"), "lng": r.get("lng"), "spot_id": r.get("spot_id")}
         due = next_check_due(r) if (latest_of.get(r.get("spot_id")) or {}).get("id") == r.get("id") else None
         if due:
             item["next_photo_at"] = due
-            item["next_photo_text"] = ui.nice_time(due)
+            item["next_photo_text"] = words.nice_time(due)
         a = alerts.get(r.get("gn_alert_id"))
         if a and a.get("status") == "confirmed":
             item["lines"].append({"kind": "alert", "text": tr("rs_alert_confirmed", lang)})
@@ -927,7 +986,7 @@ def my_reports(lang: str = "en", authorization: str | None = Header(None)):
         ret = r.get("return_allowed")
         if ret:
             t = translate_text(ret.get("note", ""), lang)
-            item["return"] = {"by": ret.get("by", ""), "at": ui.nice_time(ret.get("at")), "note": t["text"],
+            item["return"] = {"by": ret.get("by", ""), "at": words.nice_time(ret.get("at")), "note": t["text"],
                               "translated": t["translated"], "original": t["original"]}
             try:
                 from core.nbro_feed import is_valid, load_bulletin, nbro_level
@@ -972,7 +1031,7 @@ _MAP_CACHE: dict = {}
 
 
 def _ds_layer() -> dict:
-    from core.map_view import _ds_shapes
+    from core.geo import _ds_shapes
     try:
         from core.nbro_feed import is_valid, load_bulletin, nbro_level
         b = load_bulletin()
@@ -992,7 +1051,7 @@ def _rain(mode: str) -> list[dict]:
     hit = _MAP_CACHE.get(("rain", mode))
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
-    from core.map_view import ds_centres
+    from core.geo import ds_centres
     from core.rainfall import rain_grid
     try:
         centres = ds_centres()
@@ -1113,7 +1172,8 @@ def conditions(lat: float, lng: float, lang: str = "en", demo: bool = False):
     rw = C.rain_and_wind(lat, lng)
     if demo and not rw:          # the video works without internet
         rw = {"rain_past_24h": 160.0, "rain_next_24h": 95.0, "rain_next_48h": 140.0, "gust_max_24h": 62,
-              "hourly_next": [2, 3, 6, 8, 9, 7, 5, 4, 4, 3, 3, 4, 5, 6, 5, 4, 3, 2, 2, 1, 1, 1, 2, 2]}
+              "hourly_next": [2, 3, 6, 8, 9, 7, 5, 4, 4, 3, 3, 4, 5, 6, 5, 4, 3, 2, 2, 1, 1, 1, 2, 2],
+              "gust_hourly_next": [40, 44, 52, 58, 62, 60, 55, 50, 48, 45, 44, 46, 50, 54, 52, 48, 44, 40, 38, 35, 34, 33, 34, 36]}
     fl = C.flood(lat, lng)
     tc = C.cyclone()
     return {"rain": rw, "flood": fl, "cyclone": tc, "official": C.OFFICIAL,
@@ -1182,16 +1242,21 @@ def warnings(lat: float, lng: float, lang: str = "en", demo: bool = False, fresh
         names = [local.get(("p", x.lower()), x) for x in a.get("provinces", [])] + \
                 [local.get(("d", x.lower()), x) for x in a.get("districts", [])] + \
                 [local.get(("s", x.lower()), x) for x in a.get("ds", [])] + a.get("river_basins", [])
-        return {**it, "official": True, "title": translate_text(it["title"], lang)["text"],
-                "summary": translate_text(it["summary"], lang)["text"], "areas_text": ", ".join(names),
-                "translated": lang != "en"}
+        own = (it.get("i18n") or {}).get(lang) or {}           # the issuer's own text in this language
+        title = own.get("title") or (it["title"] if lang == "en" else translate_text(it["title"], lang)["text"])
+        summary = own.get("summary") or (it["summary"] if lang == "en" else translate_text(it["summary"], lang)["text"])
+        out = {k: v for k, v in it.items() if k != "i18n"}
+        return {**out, "official": True, "title": title, "summary": summary,
+                "advice": own.get("advice") or (it.get("advice") or [] if lang == "en" else []),
+                "areas_text": ", ".join(names) or it.get("area_text", ""),
+                "translated": lang != "en" and not (own.get("title") and own.get("summary"))}
     all_ = [card(it) for it in res["items"]]
     here = [w for w, it in zip(all_, res["items"]) if OW.applies(it, place)]
     c = conditions(lat, lng, lang, demo)
     order = {"red": 0, "amber": 1, "yellow": 2, "advisory": 3}
     here.sort(key=lambda w: order.get(w["level"], 4))
     return {"here": here, "forecast": _forecast_alerts(c, lang, L), "all": sorted(all_, key=lambda w: order.get(w["level"], 4)),
-            "ok": res["ok"], "pending": bool(res.get("pending")), "checked": time.strftime("%H:%M", time.localtime(res["checked_at"])) if res.get("checked_at") else "",
+            "ok": res["ok"], "pending": bool(res.get("pending")), "source": res.get("source", ""), "checked": time.strftime("%H:%M", time.localtime(res["checked_at"])) if res.get("checked_at") else "",
             "place": {k: place.get(k) for k in ("province", "district", "ds", "gn")}}
 
 
@@ -1270,18 +1335,20 @@ async def officer_road_news(item_id: str, decision: str, req: Request, authoriza
 def _officer_for(authorization: str | None, item: dict | None) -> dict:
     """An officer may only open or change items in their own GN division."""
     o = _officer(authorization)
-    mine = item is None or _in_gn(item, o["gn"]) or (not item.get("gn") and item.get("verified_by") == o["name"])
+    mine = item is None or _in_gn(item, o["gn"])
     if not mine:
         raise HTTPException(403, "not_your_gn")
     return o
 
 
 def _in_gn(item: dict, officer_gn: str | None) -> bool:
-    if officer_gn in (None, "", ui_extra.ALL):
+    if officer_gn in (None, "", words.ALL):
         return True
     gn = item.get("gn") or item.get("gn_division")
     if not gn and item.get("spot_id") in SPOTS:
         gn = SPOTS[item["spot_id"]]["gn_division"]
+    if not gn and item.get("lat") is not None and item.get("lng") is not None:
+        gn = find_gn(item["lat"], item["lng"]).get("gn")     # place it by its location
     return gn == officer_gn
 
 
@@ -1322,7 +1389,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         seen.add(r["id"])
         todo.append({"kind": "manual", "id": r["id"], "level": r.get("level") or "amber",
                      "ref": INC.ref_of(r), "title": f"{tw('as_new_manual', lang)} · {place_of(r, lang)}",
-                     "sub": " · ".join(x for x in [tw('as_status_text', lang), INC.ref_of(r), ui.nice_time(r.get("taken_at"))] if x)})
+                     "sub": " · ".join(x for x in [tw('as_status_text', lang), INC.ref_of(r), words.nice_time(r.get("taken_at"))] if x)})
     for a in open_alerts:
         ids = a.get("report_ids") or [a.get("report_id")]
         rep = by_id.get(ids[-1], {}) if ids else {}
@@ -1333,7 +1400,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                      "sub": " · ".join(x for x in [_first_reason(rep, a, lang),
                                                      f"{(rep.get('rain') or {}).get('rain_24h', 0):.0f} mm",
                                                      f"{len(people)} {tr('households', lang)}",
-                                                     ui.nice_time(a.get("created_at"))] if x),
+                                                     words.nice_time(a.get("created_at"))] if x),
                      "report_id": rep.get("id"), "safe_places": safe_places(a.get("gn_division", "")),
                      "households": len(people)})
     for h in road_todo:
@@ -1347,11 +1414,11 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     for v in visits:
         todo.append({"kind": "visit", "id": v["report_id"], "level": "red",
                      "title": f"{tr('visit_needed', lang)} · {place_of(by_id.get(v['report_id'], v), lang)}",
-                     "sub": f"{v.get('gn') or ''} · {ui.nice_time(v.get('taken_at'))}".strip(" ·")})
+                     "sub": f"{v.get('gn') or ''} · {words.nice_time(v.get('taken_at'))}".strip(" ·")})
     for r in returns:
         todo.append({"kind": "return", "id": r["id"], "level": "green",
                      "title": f"{tr('waiting_return', lang)} · {place_of(r, lang)}",
-                     "sub": f"{tr('rs_' + r.get('status', 'new'), lang)} · {ui.nice_time(r.get('taken_at'))}"})
+                     "sub": f"{tr('rs_' + r.get('status', 'new'), lang)} · {words.nice_time(r.get('taken_at'))}"})
     for ov in overdue:
         rs = [r for r in reports if r.get("spot_id") == ov.get("spot_id")]
         last = max(rs, key=lambda r: r.get("taken_at", "")) if rs else ov
@@ -1371,7 +1438,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     except Exception:
         bs = {}
     bulletin = {"available": bool(bs.get("available")), "valid": bool(bs.get("valid")),
-                "message_id": bs.get("message_id", ""), "valid_to": ui.nice_time(bs.get("valid_to")),
+                "message_id": bs.get("message_id", ""), "valid_to": words.nice_time(bs.get("valid_to")),
                 "counts": {lvl: sum(1 for r in bs.get("levels", []) if int(r.get("level", 0)) == lvl)
                            for lvl in (3, 2, 1)}}
 
@@ -1379,7 +1446,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                   key=lambda r: LEVEL_ORDER.get(r.get("level", ""), 4))
     return {
         "officer": o,
-        "gn_label": tr("all_divisions", lang) if o["gn"] in (None, "", ui_extra.ALL) else o["gn"],
+        "gn_label": tr("all_divisions", lang) if o["gn"] in (None, "", words.ALL) else o["gn"],
         "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen),
                     "red": sum(r.get("level") == "red" for r in active),
                     "amber": sum(r.get("level") == "amber" for r in active),
@@ -1389,7 +1456,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         "bulletin": bulletin,
         "reports": [{"id": r["id"], "level": r.get("level"), "place": place_of(r, lang),
                      "district": district_name(r.get("district", ""), lang, r),
-                     "at": ui.nice_time(r.get("taken_at")), "mm": (r.get("rain") or {}).get("rain_24h", 0) or 0,
+                     "at": words.nice_time(r.get("taken_at")), "mm": (r.get("rain") or {}).get("rain_24h", 0) or 0,
                      "status": r.get("status", "new"), "has_photo": bool(r.get("photo_path"))} for r in rows],
         "hazards": [_hazard_card(h, lang) for h in sorted(hazards, key=lambda h: h.get("updated_at", ""), reverse=True)],
         "sent": list(SENT.values()),
@@ -1476,7 +1543,9 @@ async def api_return(rid: str, req: Request, authorization: str | None = Header(
 
 @app.post("/api/officer/remind/{spot_id}")
 def api_remind(spot_id: str, authorization: str | None = Header(None)):
-    _officer(authorization)
+    o = _officer(authorization)
+    if not any(_in_gn(r, o["gn"]) for r in load_reports() if r.get("spot_id") == spot_id):
+        raise HTTPException(403, "not_your_gn")
     REMINDED.add(f"remind_{spot_id}")      # SIMULATED: a real app would send an SMS here
     return {"ok": True}
 
@@ -1498,15 +1567,15 @@ def api_report_details(rid: str, lang: str = "en", authorization: str | None = H
     rain = r.get("rain") or {}
     crack = r.get("crack") or {}
     return {
-        "id": rid, "level": r.get("level"), "place": place_of(r, lang), "at": ui.nice_time(r.get("taken_at")),
+        "id": rid, "level": r.get("level"), "place": place_of(r, lang), "at": words.nice_time(r.get("taken_at")),
         "has_photo": bool(r.get("photo_path")),
-        "previous": {"id": prev["id"], "at": ui.nice_time(prev.get("taken_at"))} if prev else None,
+        "previous": {"id": prev["id"], "at": words.nice_time(prev.get("taken_at"))} if prev else None,
         "summary": view.get("summary") or {}, "note": view.get("note"),
         "reasons": view.get("reasons") or r.get("reasons") or [],
         "crack": f"{crack['change'].replace('_', ' ')} · {crack.get('evidence', '')}" if crack.get("change") else "",
         "visitor_from": r.get("reporter_home_gn") if r.get("reporter_home_gn") and r.get("reporter_home_gn") != r.get("gn") else "",
         "rain_24h": rain.get("rain_24h", 0) or 0, "rain_72h": rain.get("rain_72h", 0) or 0,
-        "rain_source": ui_extra.rain_source(rain.get("source"), lang),
+        "rain_source": words.rain_source(rain.get("source"), lang),
         "reported_in": view.get("reported_in"),
     }
 
@@ -1561,7 +1630,7 @@ def _incident_card(item: dict, lang: str, kind: str) -> dict:
     signs = (item.get("signs") or {}).get("signs") or []
     title_key = {"sos": "web_sos_alert", "assist": f"as_{item.get('assist_type', 'other')}"}.get(kind)
     L = labels(lang)
-    title = L.get(title_key, "") if title_key else (ui_extra.signs_text(signs[:2], lang) if signs else L["cat_crack"])
+    title = L.get(title_key, "") if title_key else (words.signs_text(signs[:2], lang) if signs else L["cat_crack"])
     people = item.get("people") if kind == "assist" else None
     if kind != "assist" and item.get("gn"):
         try:
@@ -1571,7 +1640,7 @@ def _incident_card(item: dict, lang: str, kind: str) -> dict:
     return {"id": item["id"], "ref": INC.ref_of(item), "kind": kind, "category": L[CATEGORY_OF[kind]],
             "title": title or L[CATEGORY_OF[kind]], "level": item.get("level") or "amber",
             "place": place_of(item, lang), "gn": item.get("gn") or "", "district": item.get("district") or "",
-            "stage": INC.stage_of(item), "at": ui.nice_time(item.get("taken_at")), "at_iso": item.get("taken_at"),
+            "stage": INC.stage_of(item), "at": words.nice_time(item.get("taken_at")), "at_iso": item.get("taken_at"),
             "has_photo": bool(item.get("photo_path")), "households": people,
             "assigned": item.get("assigned_to"), "info_pending": bool(item.get("info_request") and not item["info_request"].get("answered")),
             "rain_24h": rain, "lat": item.get("lat"), "lng": item.get("lng"),
@@ -1608,7 +1677,7 @@ def all_reports(lang: str = "en", authorization: str | None = Header(None)):
                      "category_text": tw("cat_road", lang), "title": c["title"], "level": None,
                      "severity_text": c.get("blockage_text") or "", "blockage": h.get("blockage"),
                      "place": c["place"], "gn": h.get("gn") or "", "district": h.get("district") or "",
-                     "at": ui.nice_time(h.get("created_at")), "at_iso": h.get("created_at") or "",
+                     "at": words.nice_time(h.get("created_at")), "at_iso": h.get("created_at") or "",
                      "state_text": c["col"], "road_status": h.get("status"),
                      "assessment_status": h.get("assessment_status"), "assessment_source": h.get("assessment_source"),
                      "verification_status": h.get("verification_status"), "manual_needed": A.needs_manual(h)})
@@ -1622,7 +1691,7 @@ ROAD_COLS = ["reported", "verified", "clearing", "closed"]   # news items stay o
 
 def _my_hazards(o: dict) -> list[dict]:
     # A hazard made from a news item has no GN; the officer who confirmed it still sees it.
-    return [h for h in hz.list_hazards() if _in_gn(h, o["gn"]) or (not h.get("gn") and h.get("verified_by") == o["name"])]
+    return [h for h in hz.list_hazards() if _in_gn(h, o["gn"])]
 
 
 def _road_card(h: dict, lang: str) -> dict:
@@ -1725,7 +1794,7 @@ def incident(iid: str, lang: str = "en", authorization: str | None = Header(None
     ai_part = None
     if item.get("signs"):
         sg = item["signs"]
-        ai_part = {"signs": ui_extra.signs_text(sg.get("signs") or [], lang), "usable": sg.get("image_usable"),
+        ai_part = {"signs": words.signs_text(sg.get("signs") or [], lang), "usable": sg.get("image_usable"),
                    "confidence": max([s.get("confidence", 0) for s in sg.get("signs") or []] or [0]),
                    "quality": "" if sg.get("ai_unavailable") else sg.get("quality_issue"),
                    "off": bool(sg.get("ai_unavailable"))}
@@ -1736,10 +1805,10 @@ def incident(iid: str, lang: str = "en", authorization: str | None = Header(None
     asm = {"status": item.get("assessment_status"), "source": item.get("assessment_source"),
            "verification": item.get("verification_status"), "manual_needed": A.needs_manual(item),
            "fallback": item.get("fallback"), "reviewed_by": item.get("reviewed_by"),
-           "reviewed_at": ui.nice_time(item.get("reviewed_at")) if item.get("reviewed_at") else "",
-           "review_note": item.get("review_note"), "submitted_at": ui.nice_time(item.get("taken_at")),
+           "reviewed_at": words.nice_time(item.get("reviewed_at")) if item.get("reviewed_at") else "",
+           "review_note": item.get("review_note"), "submitted_at": words.nice_time(item.get("taken_at")),
            "has_audio": bool(item.get("audio_path")), "voice_text": item.get("voice_text") or "",
-           "level_history": [{**h, "at": ui.nice_time(h.get("at"))} for h in item.get("level_history") or []]}
+           "level_history": [{**h, "at": words.nice_time(h.get("at"))} for h in item.get("level_history") or []]}
     return {**card, **details, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"),
             "people": item.get("people"), "history": item.get("history", []), "info_request": item.get("info_request"),
             "ai": ai_part, "next": [s for s in INC.STAGES if INC.can_move(item, s)]}
@@ -1876,7 +1945,7 @@ def analytics(lang: str = "en", authorization: str | None = Header(None)):
         moves = [h for h in it.get("history", []) if h["action"].startswith("moved:") or h["action"] in ("info_requested", "assigned")]
         if moves and it.get("taken_at"):
             waits.append((datetime.fromisoformat(moves[0]["at"]) - datetime.fromisoformat(it["taken_at"])).total_seconds() / 3600)
-    activity = sorted([{**h, "ref": INC.ref_of(it), "id": it["id"], "kind": "incident", "at_text": ui.nice_time(h["at"])} for it, _ in items for h in it.get("history", [])],
+    activity = sorted([{**h, "ref": INC.ref_of(it), "id": it["id"], "kind": "incident", "at_text": words.nice_time(h["at"])} for it, _ in items for h in it.get("history", [])],
                       key=lambda h: h["at"], reverse=True)[:15]
     return {"total": len(items), "by_district": by_district.most_common(10), "by_level": dict(by_level),
             "by_stage": {s_: by_stage.get(s_, 0) for s_ in INC.STAGES}, "by_kind": dict(by_kind),
@@ -1891,8 +1960,8 @@ def my_assist(lang: str = "en", authorization: str | None = Header(None)):
     if not u:
         return []
     return [{"id": a["id"], "ref": INC.ref_of(a), "type": a["assist_type"], "people": a["people"], "cs": INC.citizen_status(a),
-             "at": ui.nice_time(a["taken_at"]), "place": place_of(a, lang),
-             "history": [{"at": ui.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
+             "at": words.nice_time(a["taken_at"]), "place": place_of(a, lang),
+             "history": [{"at": words.nice_time(h["at"]), "action": h["action"], "by": h.get("by", ""),
                           "note": translate_text(h.get("note"), lang)["text"] if h.get("note") else ""} for h in a.get("history", [])]}
             for a in reversed(INC.list_assist()) if a.get("reported_by") == u["id"]]
 
@@ -1958,7 +2027,7 @@ def _notice_card(n: dict, lang: str) -> dict:
     key = {"province": "p", "district": "d", "ds": "s"}.get(a.get("level"))
     area = local.get((key, (a.get("name") or "").lower()), a.get("name")) if key else place_name(a.get("name"), lang)
     return {**n, "title": tt["text"], "message": mt["text"], "translated": tt["translated"] or mt["translated"],
-            "original": f"{n['title']} - {n['message']}", "area_text": area, "at_text": ui.nice_time(n["at"])}
+            "original": f"{n['title']} - {n['message']}", "area_text": area, "at_text": words.nice_time(n["at"])}
 
 
 @app.get("/api/notices")
@@ -2017,9 +2086,30 @@ def tile_status(lat: float, lng: float, lang: str = "en", demo: bool = False):
     roads = len([h for h in hz.public_hazards() if h["status"] != "cleared"])
     n_notices = len(notices(lat, lng, lang))
     sit = situation(lang, find_gn(lat, lng).get("district", ""), demo)
-    return {"levels": by, "roads": roads, "notices": n_notices,
+    return {"levels": by, "roads": roads, "notices": n_notices, "cracks_here": _cracks_near(lat, lng),
             "cyclone_name": sit.get("event") if sit.get("available") and "cyclone" in (sit.get("event") or "").lower() else "",
             "situation_yours": sit.get("yours", False)}
+
+
+def _cracks_near(lat: float, lng: float, days: int = 14, km: float = 10.0) -> int:
+    """Warning-sign reports in the same GN division (and within 10 km) in the last 14 days. A count only."""
+    from core.geo import distance_km
+    gn = find_gn(lat, lng).get("gn")
+    if not gn:
+        return 0
+    since = datetime.now() - timedelta(days=days)
+    n = 0
+    for r in load_reports():
+        if r.get("gn") != gn or r.get("kind") == "road" or r.get("lat") is None:
+            continue
+        try:
+            if datetime.fromisoformat(str(r.get("taken_at"))[:19]) < since:
+                continue
+        except ValueError:
+            pass
+        if distance_km(lat, lng, r["lat"], r["lng"]) <= km:
+            n += 1
+    return n
 
 
 # ---------- trip check ----------
@@ -2213,7 +2303,24 @@ def storage_check(authorization: str | None = Header(None)):
 def health():
     return {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status(),
             "notifications_waiting": A.queue_size(),
-            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1"}
+            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1",
+            "official_warnings": _warnings_health(), "gemini_keys": _gemini_key_health()}
+
+
+def _warnings_health() -> dict:
+    """Where official warnings last came from (met = Department of Meteorology feed) and when."""
+    from core import official_warnings as OW
+    c = OW._load()
+    at = lambda t: time.strftime("%H:%M", time.localtime(t)) if t else ""
+    return {"source": c.get("source", ""), "checked": at(c.get("at")), "last_failed_try": at(c.get("tried_at")),
+            "count": len(c.get("items", []))}
+
+
+def _gemini_key_health() -> dict:
+    """How many keys are set and how many are resting after a quota/key error (never the keys themselves)."""
+    from core import ai
+    now = time.time()
+    return {"configured": len(ai.API_KEYS), "resting": sum(1 for t in ai._key_rest_until.values() if t > now)}
 
 
 if WEB_DIST.exists():

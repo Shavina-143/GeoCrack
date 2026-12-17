@@ -1,37 +1,208 @@
-"""core/ui_extra.py — new screens and pieces added Tue 8 Dec (owner: Haritha).
+"""core/labels.py - every label word in English, Sinhala and Tamil, for the API (no Streamlit).
 
-    top_bar()                language buttons at the top of every page (like nbri.gov.lk)
-    check_saved_login()      "stay signed in": reads the token this browser saved
-    save_login(token) / forget_login()
-    signup_screen()          residents sign up once (name, NIC, phone, home GN)
-    officer_gn_options()     GN divisions an officer can pick at sign-in
-    get_location()           the phone's location (browser asks permission)
-    rain_bar(mm)             rain in 24 h against NBRI's 75 / 100 / 150 mm levels
-    emergency_card(lat, lng) 117 / 1990 / 119 + nearest hospitals on Google Maps
-    hazard_card(h)           one road hazard for the public feed
-
-New labels are below in English, Sinhala and Tamil. The Sinhala and Tamil are DRAFTS:
-Heashala checks them before the demo.
+Moved out of the first Streamlit version (core/ui.py and core/ui_extra.py, 17 Dec) unchanged:
+the words, the order they are looked up in, and tr() are exactly as before.
+Lookup order: core/i18n.py, then the drafts below, then English; a raw key is never shown.
 """
 
 from __future__ import annotations
 
-import html
-import time
-
-import streamlit as st
-
-from core import ui
-from core.ui import tr, LANGS
-
 try:
-    from streamlit_js_eval import get_geolocation, streamlit_js_eval
-except ImportError:  # pip install streamlit-js-eval
-    get_geolocation = streamlit_js_eval = None
+    from core.i18n import t as _t, LANGS
+except ImportError:
+    LANGS = {"en": "English", "si": "සිංහල", "ta": "தமிழ்"}
 
-TOKEN_KEY = "bimsanna_token"
+    def _t(key: str, lang: str) -> str:
+        return key
 
-# ---------- new labels ----------
+ALL = "__all__"     # an officer account that sees every GN division
+
+# Shown if i18n.py has no word for a key (i18n falls back to English, then to the key itself).
+# Keys after "NEW" are not in the plan's minimum list — ask Heashalla to add them to i18n.py.
+ENGLISH = {
+    "app_title": "GeoCrack",
+    "choose_language": "Choose your language",
+    "choose_spot": "Where is the crack?",
+    "take_photo": "Take a photo",
+    "upload_photo": "Or upload a photo",
+    "check_button": "Check this photo",
+    "checking": "Checking the photo…",
+    "level_red": "Level 3 — Evacuate now",
+    "level_amber": "Level 2 — Be ready",
+    "level_yellow": "Level 1 — Watch",
+    "level_green": "No warning signs",
+    "reasons": "Why",
+    "followup_needed": "Please take a new photo of this spot",
+    "officer_title": "GN Officer",
+    "urgent_alerts": "Urgent alerts",
+    "confirm_alert": "Confirm and alert residents",
+    "dismiss_alert": "Dismiss (false alarm)",
+    "dismiss_reason": "Reason for dismissing",
+    "messages_sent": "Messages sent to residents",
+    "waiting_for_photo": "Waiting for a new photo",
+    "news_title": "Latest landslide warnings",
+    "status_new": "New",
+    "status_visited": "Visited",
+    "status_closed": "Closed",
+    # NEW
+    "app_subtitle": "Photograph a crack. Get a landslide warning in your language.",
+    "describe_note": "Describe what you see (optional)",
+    "demo_mode": "Demo mode (Cyclone Ditwah rainfall)",
+    "previous_photo": "Previous photo of this spot",
+    "same_angle_hint": "Only if it is safe to go there: take the new photo from the same place and angle as before. A pen or a slipper next to the crack helps show its size.",
+    "your_message": "What to do",
+    "machine_translated": "Machine translated",
+    "ai_written": "Written by AI",
+    "show_original": "Show original",
+    "reported_in": "Reported in",
+    "summary": "Summary",
+    "rain_24h": "Rain, last 24 h",
+    "rain_72h": "Rain, last 72 h",
+    "officer_name": "Your name",
+    "no_reports": "No reports yet.",
+    "no_alerts": "No urgent alerts right now.",
+    "status": "Status",
+    "open_report": "Open",
+    "map_title": "Map",
+    "all_reports": "Reports",
+    "go_report": "Report a crack",
+    "go_officer": "Alerts and reports",
+    "need_photo": "Take or upload a photo first.",
+    "error_check": "The check did not finish. Please try again.",
+    "alert_dismissed": "Alert dismissed.",
+    "details": "Details",
+    "latest_photo": "This photo",
+    "role_title": "Who are you?",
+    "role_resident": "I live here",
+    "role_resident_sub": "Report a crack near my home",
+    "role_officer": "I am a GN officer",
+    "role_officer_sub": "See reports and send alerts",
+    "officer_pin": "Officer PIN",
+    "wrong_pin": "Wrong PIN.",
+    "continue": "Continue",
+    "back": "Back",
+    "change_role": "Change role",
+    "signed_in_as": "Signed in as",
+    "resident": "Resident",
+    "step_place": "1 · Choose the place",
+    "step_photo": "2 · Take a photo of the crack",
+    "step_note": "3 · Tell us more",
+    "count_red": "Red",
+    "count_amber": "Amber",
+    "count_green": "Green",
+    "count_alerts": "Open alerts",
+}
+
+# Sinhala and Tamil for the labels that are not in Heashalla's i18n.py yet.
+# DRAFTS — send to Heashalla so native speakers check them and she can move them into i18n.py.
+SINHALA = {
+    "app_subtitle": "ඉරිතැලීමක ඡායාරූපයක් ගන්න. ඔබේ භාෂාවෙන් නායයෑම් අනතුරු ඇඟවීමක් ලබා ගන්න.",
+    "describe_note": "ඔබ දකින දේ විස්තර කරන්න (අවශ්‍ය නම් පමණක්)",
+    "demo_mode": "ආදර්ශන ක්‍රමය (දිට්වා සුළි කුණාටුවේ වර්ෂාපතනය)",
+    "previous_photo": "මෙම ස්ථානයේ පෙර ඡායාරූපය",
+    "same_angle_hint": "එහි යාම ආරක්ෂිත නම් පමණක්: නව ඡායාරූපය පෙර ස්ථානයේ සිටම එකම කෝණයෙන් ගන්න. ඉරිතැලීම අසල පෑනක් හෝ සෙරෙප්පුවක් තැබීමෙන් එහි ප්‍රමාණය පෙන්වයි.",
+    "your_message": "ඔබ කළ යුතු දේ",
+    "machine_translated": "යන්ත්‍ර පරිවර්තනය",
+    "ai_written": "AI මගින් ලියන ලදී",
+    "show_original": "මුල් පිටපත පෙන්වන්න",
+    "reported_in": "වාර්තා කළ භාෂාව",
+    "summary": "සාරාංශය",
+    "rain_24h": "වර්ෂාව, පසුගිය පැය 24",
+    "rain_72h": "වර්ෂාව, පසුගිය පැය 72",
+    "officer_name": "ඔබේ නම",
+    "no_reports": "තවම වාර්තා නැත.",
+    "no_alerts": "දැනට හදිසි අනතුරු ඇඟවීම් නැත.",
+    "status": "තත්ත්වය",
+    "open_report": "විවෘත කරන්න",
+    "map_title": "සිතියම",
+    "all_reports": "වාර්තා",
+    "go_report": "ඉරිතැලීමක් වාර්තා කරන්න",
+    "go_officer": "අනතුරු ඇඟවීම් සහ වාර්තා",
+    "need_photo": "පළමුව ඡායාරූපයක් ගන්න, නැතහොත් උඩුගත කරන්න.",
+    "error_check": "පරීක්ෂාව අවසන් නොවීය. කරුණාකර නැවත උත්සාහ කරන්න.",
+    "alert_dismissed": "අනතුරු ඇඟවීම ඉවත් කරන ලදී.",
+    "latest_photo": "මෙම ඡායාරූපය",
+    "role_title": "ඔබ කවුද?",
+    "role_resident": "මම මෙහි පදිංචිකරුවෙක්",
+    "role_resident_sub": "මගේ නිවස අසල ඉරිතැලීමක් වාර්තා කරන්න",
+    "role_officer": "මම ග්‍රාම නිලධාරී",
+    "role_officer_sub": "වාර්තා බලා අනතුරු ඇඟවීම් යවන්න",
+    "officer_pin": "නිලධාරී PIN අංකය",
+    "wrong_pin": "PIN අංකය වැරදියි.",
+    "continue": "ඉදිරියට",
+    "back": "ආපසු",
+    "change_role": "භූමිකාව වෙනස් කරන්න",
+    "signed_in_as": "පිවිසී ඇත්තේ",
+    "resident": "පදිංචිකරු",
+    "step_place": "1 · ස්ථානය තෝරන්න",
+    "step_photo": "2 · ඉරිතැලීමේ ඡායාරූපයක් ගන්න",
+    "step_note": "3 · තවත් විස්තර කියන්න",
+    "count_red": "රතු",
+    "count_amber": "කහ",
+    "count_green": "කොළ",
+    "count_alerts": "විවෘත අනතුරු ඇඟවීම්",
+    "officer_title": "ග්‍රාම නිලධාරී",
+    "details": "විස්තර",
+}
+
+TAMIL = {
+    "app_subtitle": "விரிசலைப் படம் எடுங்கள். உங்கள் மொழியில் மண்சரிவு எச்சரிக்கையைப் பெறுங்கள்.",
+    "describe_note": "நீங்கள் பார்ப்பதை விவரியுங்கள் (விரும்பினால்)",
+    "demo_mode": "செயல்விளக்க முறை (டித்வா சூறாவளி மழைப்பொழிவு)",
+    "previous_photo": "இந்த இடத்தின் முந்தைய படம்",
+    "same_angle_hint": "அங்கு செல்வது பாதுகாப்பானது என்றால் மட்டும்: புதிய படத்தை முன்பு போல அதே இடத்திலிருந்து அதே கோணத்தில் எடுங்கள். வெடிப்பின் அருகில் ஒரு பேனா அல்லது செருப்பு வைத்தால் அதன் அளவு தெரியும்.",
+    "your_message": "நீங்கள் செய்ய வேண்டியது",
+    "machine_translated": "இயந்திர மொழிபெயர்ப்பு",
+    "ai_written": "AI எழுதியது",
+    "show_original": "மூலத்தைக் காட்டு",
+    "reported_in": "அறிவித்த மொழி",
+    "summary": "சுருக்கம்",
+    "rain_24h": "மழை, கடந்த 24 மணி நேரம்",
+    "rain_72h": "மழை, கடந்த 72 மணி நேரம்",
+    "officer_name": "உங்கள் பெயர்",
+    "no_reports": "இன்னும் அறிக்கைகள் இல்லை.",
+    "no_alerts": "தற்போது அவசர எச்சரிக்கைகள் இல்லை.",
+    "status": "நிலை",
+    "open_report": "திற",
+    "map_title": "வரைபடம்",
+    "all_reports": "அறிக்கைகள்",
+    "go_report": "விரிசலைப் புகாரளிக்க",
+    "go_officer": "எச்சரிக்கைகளும் அறிக்கைகளும்",
+    "need_photo": "முதலில் ஒரு படத்தை எடுக்கவும் அல்லது பதிவேற்றவும்.",
+    "error_check": "சரிபார்ப்பு முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    "alert_dismissed": "எச்சரிக்கை நிராகரிக்கப்பட்டது.",
+    "latest_photo": "இந்தப் படம்",
+    "role_title": "நீங்கள் யார்?",
+    "role_resident": "நான் இங்கு வசிப்பவர்",
+    "role_resident_sub": "என் வீட்டருகே உள்ள விரிசலைப் புகாரளிக்க",
+    "role_officer": "நான் கிராம அலுவலர்",
+    "role_officer_sub": "அறிக்கைகளைப் பார்த்து எச்சரிக்கைகளை அனுப்ப",
+    "officer_pin": "அலுவலர் PIN எண்",
+    "wrong_pin": "PIN எண் தவறு.",
+    "continue": "தொடர்க",
+    "back": "பின்செல்",
+    "change_role": "பங்கை மாற்று",
+    "signed_in_as": "உள்நுழைந்தவர்",
+    "resident": "குடியிருப்பாளர்",
+    "step_place": "1 · இடத்தைத் தேர்ந்தெடுக்கவும்",
+    "step_photo": "2 · விரிசலைப் படம் எடுக்கவும்",
+    "step_note": "3 · மேலும் கூறுங்கள்",
+    "count_red": "சிவப்பு",
+    "count_amber": "மஞ்சள்",
+    "count_green": "பச்சை",
+    "count_alerts": "திறந்த எச்சரிக்கைகள்",
+    "officer_title": "கிராம அலுவலர்",
+    "details": "விவரங்கள்",
+}
+
+DRAFTS = {"si": SINHALA, "ta": TAMIL}
+
+LEVEL_COLOURS = {"red": "#D32F2F", "amber": "#E68A00", "yellow": "#C9A200", "green": "#2E7D32"}
+LEVEL_SOFT = {"red": "#FDECEA", "amber": "#FFF3DC", "yellow": "#FFF9D6", "green": "#E8F5E9"}
+LEVEL_ICONS = {"red": "⚠️", "amber": "⏳", "yellow": "👀", "green": "✅"}
+LEVEL_ORDER = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
+STATUSES = ["new", "visited", "closed"]
+
 NEW_TEXT = {
     "demo_spot": ("demo spot", "demo ස්ථානය", "demo இடம்"),
     "sg_ground_crack": ("ground crack", "බිමේ ඉරිතැලීම", "நில வெடிப்பு"),
@@ -367,442 +538,34 @@ NEW_TEXT = {
 }
 
 for _key, (_en, _si, _ta) in NEW_TEXT.items():
-    ui.ENGLISH[_key] = _en
-    ui.SINHALA[_key] = _si
-    ui.TAMIL[_key] = _ta
+    ENGLISH[_key] = _en
+    SINHALA[_key] = _si
+    TAMIL[_key] = _ta
 
-ui.STATUSES[:] = ["new", "visited", "monitoring", "fixed", "closed"]
-
-
-# ---------- language buttons at the top ----------
-
-def _pick_lang() -> None:
-    choice = st.session_state.get("_top_lang")
-    if choice:
-        st.session_state["lang"] = choice
+STATUSES[:] = ["new", "visited", "monitoring", "fixed", "closed"]
 
 
-def top_bar() -> None:
-    lang = st.session_state.get("lang", "si")
-    st.session_state["_top_lang"] = lang
-    _, right = st.columns([3, 2])
-    right.segmented_control(tr("lang_label", lang), options=["si", "ta", "en"],
-                            format_func=lambda c: LANGS.get(c, c), key="_top_lang",
-                            on_change=_pick_lang, label_visibility="collapsed", width="stretch")
-
-
-# ---------- stay signed in (token kept in this browser) ----------
-
-def check_saved_login() -> str | None:
-    """None while the browser hasn't answered yet, "" if no saved login, else the token."""
-    if streamlit_js_eval is None:
-        return ""
-    value = streamlit_js_eval(js_expressions=f"localStorage.getItem('{TOKEN_KEY}') || 'NONE'",
-                              key="bs_read_token")
-    if value is None:
-        return None
-    return "" if value == "NONE" else str(value)
-
-
-def save_login(token: str) -> None:
-    if streamlit_js_eval is not None:
-        streamlit_js_eval(js_expressions=f"localStorage.setItem('{TOKEN_KEY}', '{token}')",
-                          key=f"bs_save_{token[:8]}")
-
-
-def forget_login() -> None:
-    if streamlit_js_eval is not None:
-        streamlit_js_eval(js_expressions=f"localStorage.removeItem('{TOKEN_KEY}')",
-                          key=f"bs_forget_{int(time.time())}")
-
-
-# ---------- resident sign-up ----------
-
-def signup_screen() -> None:
-    from core.geo import gn_tree
-    from core.users import check_code, register, send_code, valid_nic, valid_phone
-
-    ss = st.session_state
-    lang = ss.get("lang", "si")
-    ui.brand_header(tr("app_subtitle", lang), centered=True)
-    _, mid, _ = st.columns([1, 3, 1])
-    with mid:
-        st.markdown(f"### {tr('signup_title', lang)}")
-        name = st.text_input(tr("full_name", lang), key="su_name")
-        nic = st.text_input(tr("nic", lang), key="su_nic", placeholder="123456789V / 200012345678")
-        phone = st.text_input(tr("phone", lang), key="su_phone", placeholder="07XXXXXXXX")
-        gn, ds, district = gn_picker(lang, "su", with_parts=True, home=True)
-        agree = st.checkbox(tr("consent", lang), key="su_agree")
-        st.caption(f"{tr('privacy_note', lang)}")
-
-        problems = []
-        if not name.strip():
-            problems.append(tr("bad_name", lang))
-        if nic and not valid_nic(nic):
-            problems.append(tr("bad_nic", lang))
-        if phone and not valid_phone(phone):
-            problems.append(tr("bad_phone", lang))
-
-        if st.button(f"{tr('send_code', lang)}", width="stretch",
-                     disabled=not (name.strip() and valid_nic(nic) and valid_phone(phone))):
-            ss["su_code_shown"] = send_code(phone)
-        if ss.get("su_code_shown"):
-            st.info(f"{tr('code_sent_sim', lang)}: **{ss['su_code_shown']}**")
-            code = st.text_input(tr("enter_code", lang), key="su_code", max_chars=6)
-            if st.button(f"{tr('create_account', lang)}", type="primary", width="stretch"):
-                if not agree:
-                    st.error(tr("need_consent", lang))
-                elif not check_code(phone, code):
-                    st.error(tr("bad_code", lang))
-                else:
-                    user = register(name, nic, phone, gn, ds, district, lang)
-                    ss.update(user=user, role="resident", _save_token=user["token"], su_code_shown=None)
-                    st.rerun()
-        elif nic or phone:
-            for p in problems:
-                st.caption(f"⚠️ {p}")
-
-        st.divider()
-        if st.button(f"{tr('demo_signin', lang)}", width="stretch"):
-            user = register("Demo resident", "200012345678", "0771234567", "Mahawattagama", "Hali-Ela",
-                            "Badulla", lang)
-            ss.update(user=user, role="resident", _save_token=user["token"])
-            st.rerun()
-        st.button(f"{tr('back', lang)}", on_click=lambda: ss.pop("role", None))
-
-
-# ---------- officer GN choice ----------
-
-ALL = "__all__"
-
-
-def gn_picker(lang: str, key: str, with_parts: bool = False, home: bool = False):
-    """District -> DS division -> GN division dropdowns (Survey Department boundaries)."""
-    from core.geo import gn_tree
-    tree = gn_tree()
-    districts = list(tree) or ["Badulla"]
-    district = st.selectbox(tr("home_district" if home else "nbri_districts", lang), districts, key=f"{key}_district",
-                            index=districts.index("Badulla") if "Badulla" in districts else 0)
-    ds_list = list(tree.get(district, {})) or [""]
-    ds = st.selectbox(tr("home_ds", lang), ds_list, key=f"{key}_ds")
-    gn_list = tree.get(district, {}).get(ds, []) or [""]
-    gn = st.selectbox(tr("home_gn", lang), gn_list, key=f"{key}_gn")
-    return (gn, ds, district) if with_parts else gn
-
-
-def nbri_notice_banner(lang: str, district: str = "", ds: str = "") -> None:
-    """The newest NBRI warning (nbri.gov.lk RSS): which districts, with the link.
-
-    When the full bulletin has been read (automatically, in the background), it also shows the
-    level for the person's own DS division and the DS divisions warned in their district.
-    """
+def _i18n(key: str, lang: str) -> str | None:
     try:
-        from core.nbro_feed import NBRI_WARNINGS_PAGE, latest_notice, load_bulletin, is_valid, \
-            nbro_level, refresh_in_background
-        n = latest_notice()
-        state = refresh_in_background() if n else ""
-        b = load_bulletin()
-        b = b if (b and is_valid(b)) else None
+        text = _t(key, lang)
     except Exception:
-        n, b, state, NBRI_WARNINGS_PAGE = {}, None, "", "https://nbri.gov.lk"
-    if not n:
-        st.info(f"{tr('nbri_unreachable', lang)} [{tr('nbri_read_link', lang)}]({NBRI_WARNINGS_PAGE})")
-        return
-    link = f"[{tr('nbri_read_link', lang)} ↗]({n['link']})"
-    if n.get("no_warning"):
-        st.success(f"{tr('nbri_no_warning', lang)} {link}")
-        return
-    from core.localize import district_name
-    names = ", ".join(district_name(d, lang) for d in n.get("districts") or []) or n.get("title", "")
-    lines = [f"🏛️ **{tr('nbri_latest', lang)}**" + (f" · {n['issued']}" if n.get("issued") else ""),
-             f"{tr('nbri_districts', lang)}: **{names}**"]
-    if district:
-        mine = district_name(district, lang)
-        lines.append(f"**{tr('nbri_your_district', lang)} ({mine}).**"
-                     if district in (n.get("districts") or []) else f"{tr('nbri_not_your_district', lang)} ({mine}).")
-    if b and district:
-        lvl = nbro_level(district, ds, b) if ds else 0
-        key = {3: "level_red", 2: "level_amber", 1: "level_yellow"}.get(lvl)
-        if ds:
-            from core.localize import place_name
-            lines.append(f"📍 {place_name(ds, lang)}: **{tr(key, lang) if key else tr('nbro_none', lang)}**")
-        icons = {3: "🔴", 2: "🟠", 1: "🟡"}
-        for row in sorted(b.get("levels", []), key=lambda r: -int(r.get("level", 0))):
-            if row.get("district", "").lower() == district.lower() and row.get("ds"):
-                lines.append(f"{icons.get(int(row['level']), '')} {tr({3: 'level_red', 2: 'level_amber', 1: 'level_yellow'}[int(row['level'])], lang)}: "
-                             + ", ".join(row["ds"]))
-    elif state == "reading":
-        lines.append(f"_⏳ {tr('nbri_reading', lang)}_")
-    lines.append(link)
-    st.warning("  \n".join(lines))
-
-
-def officer_gn_options() -> list[str]:
-    from core.spots import SPOTS
-    names = {s["gn_division"] for s in SPOTS.values()}
-    try:
-        from core.storage import load_reports
-        names |= {r["gn"] for r in load_reports() if r.get("gn")}
-    except Exception:
-        pass
-    return [ALL] + sorted(names)
-
-
-# ---------- location ----------
-
-def get_location(key: str = "geo") -> tuple[float, float] | None:
-    """Ask the browser for the phone's location (after the person presses a button).
-
-    Returns (lat, lng) once known, else None. Kept in session_state["loc"].
-    """
-    ss = st.session_state
-    if ss.get("loc"):
-        return ss["loc"]
-    if not ss.get("_want_loc") or get_geolocation is None:
         return None
-    value = get_geolocation(component_key=key)
-    if value and isinstance(value, dict) and value.get("coords"):
-        c = value["coords"]
-        ss["loc"] = (round(float(c["latitude"]), 6), round(float(c["longitude"]), 6))
-        ss["_want_loc"] = False
-        return ss["loc"]
-    if value and isinstance(value, dict) and value.get("error"):
-        ss["_want_loc"] = False
-        ss["_loc_failed"] = True
-    return None
+    return None if not text or text == key else text
 
 
-# ---------- display pieces ----------
-
-def rain_bar(mm: float, lang: str) -> None:
-    """A bar from 0 to 200 mm with NBRI's 75 / 100 / 150 mm marks."""
-    mm = float(mm or 0)
-    top = 200.0
-    pct = max(0.0, min(mm, top)) / top * 100
-    colour = ("#D32F2F" if mm >= 150 else "#E68A00" if mm >= 100 else "#C9A200" if mm >= 75 else "#2E7D32")
-    marks = "".join(
-        f"<div style='position:absolute;left:{v / top * 100:.1f}%;top:-4px;bottom:-4px;border-left:2px dashed {c}'></div>"
-        f"<div style='position:absolute;left:{v / top * 100:.1f}%;top:-20px;transform:translateX(-50%);"
-        f"font-size:.72rem;font-weight:700;color:{c}'>L{n}</div>"
-        for n, v, c in [(1, 75, "#A68600"), (2, 100, "#C46F00"), (3, 150, "#B71C1C")])
-    st.markdown(
-        f"<div style='font-weight:600;margin-bottom:1.3rem'>🌧️ {html.escape(tr('rain_scale', lang))}: "
-        f"<span style='color:{colour}'>{mm:.0f} mm</span></div>"
-        f"<div style='position:relative;height:22px;background:#E3EBE6;border-radius:11px'>"
-        f"<div style='width:{pct:.1f}%;height:100%;background:{colour};border-radius:11px'></div>{marks}</div>"
-        f"<div style='font-size:.75rem;color:#5B6B63;margin:.35rem 0 .8rem'>NBRI: L1 75 mm · L2 100 mm · L3 150 mm</div>",
-        unsafe_allow_html=True)
+def tr_or(key: str, lang: str | None, default: str | None) -> str | None:
+    """Label in the chosen language, or `default` if nobody has written this word yet."""
+    lang = lang or "en"
+    text = _i18n(key, lang)
+    draft = DRAFTS.get(lang, {}).get(key)
+    if text and not (draft and lang != "en" and text == _i18n(key, "en")):
+        return text
+    return draft or ENGLISH.get(key) or (_i18n(key, "en") if lang != "en" else None) or default
 
 
-def emergency_card(lat: float | None, lng: float | None, lang: str) -> None:
-    from core.emergency import EMERGENCY_NUMBERS, hospitals_link
-    calls = " ".join(
-        f"<a href='tel:{n['number']}' style='display:inline-block;margin:.2rem .4rem .2rem 0;padding:.45rem .8rem;"
-        f"border-radius:10px;background:#1D4B36;color:#fff;text-decoration:none;font-weight:700'>"
-        f"📞 {n['number']} · {html.escape(tr('em_' + n['number'], lang))}</a>" for n in EMERGENCY_NUMBERS)
-    hosp = (f"<div style='margin-top:.4rem'><a href='{hospitals_link(lat, lng)}' target='_blank'>"
-            f"{html.escape(tr('nearest_hospital', lang))}</a></div>") if lat is not None and lng is not None else ""
-    st.markdown(f"<div style='background:#fff;border:1px solid #D7E0DA;border-radius:12px;padding:.8rem 1rem'>"
-                f"<div style='font-weight:700;margin-bottom:.3rem'>🆘 {html.escape(tr('emergency', lang))}</div>"
-                f"{calls}{hosp}</div>", unsafe_allow_html=True)
-
-
-HAZARD_COLOURS = {"completely_blocked": "#D32F2F", "one_lane_blocked": "#E68A00",
-                  "passable_with_caution": "#C9A200"}
-
-
-def hazard_card(h: dict, lang: str) -> None:
-    from core.hazards import maps_link
-    from core.localize import place_of, translate_text
-    cleared = h.get("status") == "cleared"
-    colour = "#2E7D32" if cleared else HAZARD_COLOURS.get(h.get("blockage"), "#777")
-    kind = tr(f"ht_{h.get('hazard_type') or 'other'}", lang)
-    road = translate_text(h.get("road"), lang)["text"] if h.get("road") else ""
-    road = f" · {html.escape(road)}" if road else ""
-    dist = f" · {h['distance_km']} {html.escape(tr('km_away', lang))}" if h.get("distance_km") is not None else ""
-    state = tr("hz_cleared", lang) if cleared else (
-        f"{tr('blk_' + str(h.get('blockage')), lang)} · {tr('hz_' + h.get('status', 'verified'), lang)}")
-    note = ""
-    if h.get("gn_note"):
-        t = translate_text(h["gn_note"], lang)
-        extra = f" <span style='font-size:.75rem'>({html.escape(tr('machine_translated_short', lang))})</span>" if t["translated"] else ""
-        note = f"<div style='color:#6B6257'>💬 {html.escape(t['text'])}{extra}</div>"
-    st.markdown(
-        f"<div style='border-left:6px solid {colour};background:#fff;border-radius:10px;padding:.6rem .9rem;margin:.4rem 0'>"
-        f"<div style='font-weight:700'>{'✅' if cleared else '🚧'} {html.escape(kind)}{road}</div>"
-        f"<div style='color:{colour};font-weight:600'>{html.escape(state)}{dist}</div>"
-        f"<div style='color:#6B6257;font-size:.85rem'>{html.escape(place_of(h, lang))} · "
-        f"{ui.nice_time(h.get('updated_at'))}</div>{note}"
-        f"<a href='{maps_link(h)}' target='_blank'>🗺️ {html.escape(tr('open_maps', lang))}</a></div>",
-        unsafe_allow_html=True)
-
-
-# ---------- step-by-step progress box ----------
-
-class ProgressBox:
-    """A box that ticks off each step while a report is checked (st.status).
-
-        with ProgressBox(lang, "progress_title") as box:
-            box.done("pstep_received")
-            analyze_report(..., progress=box.pipeline_step)
-    """
-
-    STEP_KEYS = {"1/5": "pstep_1", "2/5": "pstep_2", "3/5": "pstep_3", "4/5": "pstep_4", "5/5": "pstep_5"}
-
-    def __init__(self, lang: str, title_key: str):
-        self.lang = lang
-        self.title_key = title_key
-        self.current = None
-
-    def __enter__(self):
-        self.status = st.status(tr(self.title_key, self.lang), expanded=True)
-        self.status.__enter__()
-        self.slot = None
-        return self
-
-    def _finish_current(self):
-        if self.current is not None:
-            self.slot.markdown(f"{tr(self.current, self.lang)}")
-            self.current = None
-
-    def start(self, key: str):
-        """Show a step as running (⏳); the previous step turns ✅."""
-        self._finish_current()
-        self.slot = st.empty()
-        self.slot.markdown(f"{tr(key, self.lang)}…")
-        self.current = key
-
-    def done(self, key: str):
-        self._finish_current()
-        st.markdown(f"{tr(key, self.lang)}")
-
-    def pipeline_step(self, message: str):
-        key = self.STEP_KEYS.get(message.split(" ", 1)[0])
-        if key:
-            self.start(key)
-
-    def finish(self, label: str):
-        self._finish_current()
-        self.status.update(label=f"{tr('pstep_done', self.lang)}: {label}", state="complete", expanded=False)
-
-    def fail(self):
-        if self.current is not None:
-            self.slot.markdown(f"{tr(self.current, self.lang)}")
-            self.current = None
-        self.status.update(label=tr("pstep_failed", self.lang), state="error", expanded=True)
-
-    def __exit__(self, *exc):
-        return self.status.__exit__(*exc)
-
-
-# ---------- assistant chat ----------
-
-@st.fragment
-def chat_panel(role: str, context: dict, lang: str, key: str, height: int = 300) -> None:
-    """The GeoCrack assistant: suggested questions + a box to type in. role = "resident" or "officer"."""
-    from core.assistant import OFFICER_QUESTIONS, RESIDENT_QUESTIONS, ask
-
-    ss = st.session_state
-    hist_key = f"chat_{key}"
-    history = ss.setdefault(hist_key, [])
-    questions = OFFICER_QUESTIONS if role == "officer" else RESIDENT_QUESTIONS
-
-    box = st.container(height=height, border=False)
-    with box:
-        if not history:
-            with st.chat_message("assistant", avatar=LOGO_URI):
-                st.markdown(tr("chat_welcome_gn" if role == "officer" else "chat_welcome", lang))
-                st.caption(tr("assistant_hint", lang))
-        for h in history:
-            with st.chat_message("user" if h["role"] == "user" else "assistant",
-                                 avatar="🙋" if h["role"] == "user" else LOGO_URI):
-                st.markdown(h["text"])
-
-    def _picked():
-        ss[f"{key}_pending"] = ss.get(f"{key}_pick")
-        ss[f"{key}_pick"] = None          # allowed inside a callback: clears the chip
-
-    main = {"officer": ("G1", "G2", "G4"), "resident": ("R1", "R3", "R5")}[role]
-    st.pills(tr("assistant_title", lang), [tr(f"q_{k}", lang) for k, q in questions if k in main],
-             key=f"{key}_pick", label_visibility="collapsed", on_change=_picked)
-    with st.form(f"{key}_form", clear_on_submit=True, border=False):
-        c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
-        typed = c1.text_input(tr("ask_placeholder", lang), key=f"{key}_input", label_visibility="collapsed",
-                              placeholder=tr("ask_placeholder", lang))
-        sent = c2.form_submit_button("➤", width="stretch")
-    question = (typed.strip() if sent and typed.strip() else None) or ss.pop(f"{key}_pending", None)
-    if question:
-        with box:
-            with st.chat_message("user", avatar="🙋"):
-                st.markdown(question)
-            with st.chat_message("assistant", avatar=LOGO_URI):
-                with st.spinner(tr("thinking", lang)):
-                    answer = ask(role, question, lang, context, history)
-                st.markdown(answer)
-        history += [{"role": "user", "text": question}, {"role": "model", "text": answer}]
-    if history and st.button(tr("clear_chat", lang), key=f"{key}_clear"):
-        ss[hist_key] = []
-        st.rerun()
-
-
-def _logo_uri() -> str:
-    import base64
-    return "data:image/svg+xml;base64," + base64.b64encode(ui.LOGO_SVG.encode()).decode()
-
-
-LOGO_URI = _logo_uri()
-
-FAB_CSS = """
-<style>
-.st-key-chat_fab {position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 999990; width: auto !important;}
-.st-key-chat_fab button {width: 62px; height: 62px; min-height: 62px; padding: 0 !important;
-  background: #1D4B36 url('LOGO') center / 40px 40px no-repeat !important; border: 3px solid #fff !important; border-radius: 50% !important; box-shadow: 0 8px 22px rgba(15,42,30,.28) !important; display: flex; align-items: center; justify-content: center;}
-.st-key-chat_fab button > div, .st-key-chat_fab button p, .st-key-chat_fab button [data-testid="stIconMaterial"],
-.st-key-chat_fab button svg {display: none !important;}
-.st-key-chat_hint {position: fixed; right: 1.5rem; bottom: 6.4rem; z-index: 999989; width: 250px !important;
-  background: #fff; border: 1px solid #D7E0DA; border-radius: 12px 12px 2px 12px; padding: .7rem 2rem .7rem .9rem; box-shadow: 0 6px 18px rgba(15,42,30,.12);}
-.st-key-chat_hint p {margin: 0; font-size: .92rem; color: #2B2620;}
-.st-key-chat_hint [data-testid="stElementContainer"]:has(.stButton) {position: absolute; top: .3rem; right: .3rem;
-  width: auto !important; margin: 0;}
-.st-key-chat_hint .stButton button {border: none !important; background: transparent !important; min-height: 0;
-  padding: .1rem .35rem !important; color: #6B6257;}
-div[data-testid="stPopoverBody"]:has(.st-key-chat_body) {width: min(400px, 92vw) !important; padding: 0 !important;
-  overflow: hidden !important; max-height: none !important; border-radius: 14px !important;}
-.st-key-chat_head {background: #163A2A; padding: .75rem 1rem .95rem; display: flex;
-  flex-direction: row !important; align-items: center; gap: .7rem;}
-.st-key-chat_head p {color: #fff !important; margin: 0; line-height: 1.25;}
-.st-key-chat_head > div {width: auto !important; flex: 0 0 auto !important;}
-.st-key-chat_head > div:last-child {flex: 1 1 auto !important;}
-.st-key-chat_body .stButton button {font-size: .75rem; padding: .1rem .6rem; min-height: 0;}
-.st-key-chat_body {padding: 0 .8rem .7rem; gap: .4rem;}
-.st-key-chat_body [data-testid="stPills"] button {font-size: .78rem; padding: .1rem .55rem; min-height: 0;}
-.st-key-chat_body [data-testid="stForm"] {padding: 0; border: none;}
-.st-key-chat_body [data-testid="stChatMessage"] {padding: .35rem .2rem; gap: .5rem;}
-.st-key-chat_body [data-testid="stChatMessage"] p {font-size: .92rem;}
-</style>
-"""
-
-
-def chat_fab(role: str, context: dict, lang: str) -> None:
-    """A round GeoCrack button fixed at the bottom right. A small greeting bubble shows once
-    (close it with ✕); tapping the button opens the chat window. It never opens by itself."""
-    ss = st.session_state
-    st.markdown(FAB_CSS.replace("LOGO", LOGO_URI), unsafe_allow_html=True)
-    title = tr("assistant_gn_title" if role == "officer" else "assistant_title", lang)
-    if not ss.get("chat_hint_closed"):
-        with st.container(key="chat_hint"):
-            st.markdown(f"{tr('chat_hint', lang)}")
-            if st.button("✕", key="chat_hint_x"):
-                ss["chat_hint_closed"] = True
-                st.rerun()
-    with st.container(key="chat_fab"):
-        with st.popover(" ", help=title):
-            with st.container(key="chat_head"):
-                st.markdown(f"<img src='{LOGO_URI}' width='34'>", unsafe_allow_html=True)
-                st.markdown(f"**{title}**  \n<span style='font-size:.78rem;opacity:.85'>{tr('chat_online', lang)}</span>",
-                            unsafe_allow_html=True)
-            with st.container(key="chat_body"):
-                chat_panel(role, context, lang, key=f"{role}_chat", height=320)
+def tr(key: str, lang: str | None = None) -> str:
+    """Label in the chosen language; never shows a raw key to the user."""
+    return tr_or(key, lang, key)
 
 
 def rain_source(src: str | None, lang: str) -> str:
@@ -816,3 +579,9 @@ def rain_source(src: str | None, lang: str) -> str:
 
 def signs_text(signs: list, lang: str) -> str:
     return ", ".join(f"{tr('sg_' + s.get('type', ''), lang)} ({tr('sev_' + s.get('severity', ''), lang)})" for s in signs)
+
+
+def nice_time(iso: str | None) -> str:
+    if not iso:
+        return ""
+    return iso.replace("T", " ")[:16]

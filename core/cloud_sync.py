@@ -11,7 +11,7 @@ Photos stay on this machine (Cloud Storage needs the paid Blaze plan).
 
 Setup (free Spark plan):
     Firebase console -> Project settings -> Service accounts -> Generate new private key
-    save it as  firebase-key.json  in the bimsanna folder (it is gitignored)
+    save it as  firebase-key.json  in the project folder (it is gitignored)
     .env:  FIREBASE_CREDENTIALS=firebase-key.json
 """
 

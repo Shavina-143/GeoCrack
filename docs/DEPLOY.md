@@ -76,18 +76,41 @@ deployed app shows your reports and photos (step 6).
 ```powershell
 gcloud run deploy geocrack --source . --region $REGION --service-account $SA `
   --allow-unauthenticated --execution-environment gen2 `
-  --min-instances 1 --max-instances 1 --memory 1Gi --no-cpu-throttling --timeout 300 `
+  --min-instances 0 --max-instances 1 --cpu 1 --memory 512Mi --no-cpu-throttling --timeout 300 `
   --add-volume "name=geodata,type=cloud-storage,bucket=$BUCKET" `
   --add-volume-mount "volume=geodata,mount-path=/workspace/data" `
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,OFFICER_PIN=officer-pin:latest,API_SECRET=api-secret:latest" `
-  --set-env-vars "GEMINI_MODEL=gemini-3.5-flash-lite"
+  --set-env-vars "GEMINI_MODEL=gemini-3.8-flash,TZ=Asia/Colombo"
 ```
 
 Use the model name from your `.env`. If asked to create an Artifact Registry repository, answer **Y**.
+`--min-instances 0` lets the app sleep when nobody uses it (the first page after that takes a few seconds);
+peak memory is about 160-220 MB, so 512 MB is enough.
+
+### Officer accounts (recommended)
+
+`OFFICER_PIN` alone gives one demo supervisor account (`gn-demo-1`, sees every GN division).
+For real officers, store their accounts as a secret; each account's GN division is fixed on the server:
+
+```powershell
+$acc = '{"gn-demo-1": {"pin": "4821", "name": "Demo supervisor", "gn": "__all__"}, "gn-hatton": {"pin": "CHOOSE", "name": "Hatton South GN", "gn": "Hatton South"}}'
+Set-Content -NoNewline -Path $env:TEMP\s.txt -Value $acc
+gcloud secrets create officer-accounts --data-file="$env:TEMP\s.txt"; Remove-Item $env:TEMP\s.txt
+gcloud secrets add-iam-policy-binding officer-accounts --member="serviceAccount:$SA" --role="roles/secretmanager.secretAccessor"
+```
+Then add `OFFICER_ACCOUNTS=officer-accounts:latest` to `--set-secrets` in the deploy command.
+Every PIN must be different (a PIN alone signs in to the one account it belongs to).
+
+### Backup Gemini key (optional)
+
+A second key, made in AI Studio with **"Create API key in new project"**, is used when the first one runs out of quota:
+store it as secret `gemini-api-key-backup` (same three lines as above) and add
+`GEMINI_API_KEY_BACKUP=gemini-api-key-backup:latest` to `--set-secrets`.
 
 ## 6. Check it really persists (do this once)
 
-1. Open `https://<your-url>/api/health`: it must say `"persistent_storage": true`.
+1. Open `https://<your-url>/api/health`: it must say `"persistent_storage": true`, and
+   `"official_warnings": {"source": "met", ...}` once a warning page has been opened (Met Department feed reached).
 2. Sign in as GN: your old reports (if you moved them) are on the Overview with their photos.
 3. As a resident, send a crack report **with a photo and a voice note**. Note its GC number.
 4. **Restart test:** `gcloud run services update geocrack --region $REGION --update-env-vars RESTART=1`

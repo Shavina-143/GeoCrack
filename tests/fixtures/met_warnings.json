@@ -1,0 +1,133 @@
+[
+ {
+  "_id": "6b22279707f2d34d93b46908",
+  "metApiId": "4ce5632d-59d4-428a-8ace-f48281b5076f",
+  "area": "Colombo, Galle, Gampaha, Kalutara, Kegalle, Matara, Ratnapura",
+  "areas": [
+   "Colombo",
+   "Galle",
+   "Gampaha",
+   "Kalutara",
+   "Kegalle",
+   "Matara",
+   "Ratnapura"
+  ],
+  "content": {
+   "English": {
+    "title": "Amber Warning (Be Prepared)",
+    "details": "<p style=\"text-align: justify;\"><strong>For the land areas:</strong> There is an increased likelihood of severe lightning associated with thundershowers in several places in the following areas during the evening or night.</p><p style=\"text-align: justify;\"></p><p style=\"text-align: justify;\"><strong>For the sea areas: </strong>Strong gusty winds of 60–70 kmph and very rough sea conditions can be expected temporarily during thundershowers in the sea areas.</p> Residents are advised to: <ul><li><p>Stop paddy and plantation work, outdoor sports and construction when storms approach.</p></li><li><p>Move into a substantial building or an enclosed hard-topped vehicle; do not shelter under trees, open huts, tents or bus halts.</p></li><li><p>Follow flood warnings and landslide warnings.</p></li></ul><p></p>",
+    "customAreaText": ""
+   },
+   "Sinhala": {
+    "title": "තැඹිලි අනතුරු ඇඟවීම (සූදානම් වන්න)",
+    "details": "<p style=\"text-align: justify;\"><strong>ගොඩබිම් ප්‍රදේශ සඳහා:</strong> පහත සඳහන් ප්‍රදේශවල සවස් කාලයේ දී හෝ රාත්‍රී කාලයේ දී තැනින් තැන ගිගුරුම් සහිත වැසි සමඟ ප්‍රබල අකුණු ඇතිවීමේ වැඩි හැකියාවක් පවතී.</p> ජනතාවට උපදෙස් දෙනු ලබන්නේ: <ul><li><p>ගංවතුර අනතුරු ඇඟවීම් සහ නායයෑම් අනතුරු ඇඟවීම් අනුගමනය කරන්න.</p></li></ul>",
+    "customAreaText": ""
+   },
+   "Tamil": {
+    "title": "ஆம்பர் எச்சரிக்கை (தயாராக இருங்கள்)",
+    "details": "<p style=\"text-align: justify;\"><strong>நிலப்பகுதிகளுக்கு: </strong>பின்வரும் பகுதிகளில், மாலை அல்லது இரவு நேரங்களில் இடியுடன் கூடிய மழையின் போது கடுமையான மின்னல் தாக்கும் வாய்ப்பு அதிகமாக உள்ளது.</p> பொதுமக்களுக்கான அறிவுறுத்தல்கள்: <ul><li><p>நீர்ப்பாசனத் திணைக்களத்தின் வெள்ள எச்சரிக்கைகளையும் NBRO இன் மண்சரிவு எச்சரிக்கைகளையும் பின்பற்றவும்.</p></li></ul>",
+    "customAreaText": ""
+   }
+  },
+  "level": "Amber – Be Prepared",
+  "source": "met_api",
+  "status": "published",
+  "type": "Thunderstorm",
+  "validFrom": "2026-12-16T06:00:00.000Z",
+  "validTo": "2026-12-16T18:29:00.000Z"
+ },
+ {
+  "_id": "6b1a428b0842bd0aefcfabd2",
+  "level": "Red – Take Action",
+  "type": "Marine",
+  "area": "For coastal areas around the island, As shown in the map",
+  "areas": [
+   "For coastal areas around the island",
+   "As shown in the map"
+  ],
+  "validFrom": "2026-12-16T05:30:00.000Z",
+  "validTo": "2026-12-17T05:30:00.000Z",
+  "status": "published",
+  "content": {
+   "English": {
+    "title": "Sea Areas Around the Island",
+    "details": "Naval and fishing communities are warned not to venture into the deep-sea areas.",
+    "customAreaText": ""
+   },
+   "Sinhala": {
+    "title": "දිවයින වටා වන මුහුදු ප්‍රදේශ සදහා",
+    "details": "",
+    "customAreaText": ""
+   },
+   "Tamil": {
+    "title": "",
+    "details": "",
+    "customAreaText": ""
+   }
+  }
+ },
+ {
+  "_id": "test-rain-ds",
+  "level": "Yellow – Be Aware",
+  "type": "Heavy Rain",
+  "area": "",
+  "areas": [],
+  "validFrom": "2026-12-16T03:00:00.000Z",
+  "validTo": "2026-12-17T03:00:00.000Z",
+  "status": "published",
+  "content": {
+   "English": {
+    "title": "Yellow Warning (Be Aware)",
+    "details": "<p>Heavy showers above 50 mm are likely at some places.</p>",
+    "customAreaText": "Haldummulla, Haputale and Welimada in Badulla district; Ukuwela in Matale; Tanamalwila in Monaragala"
+   },
+   "Sinhala": {
+    "title": "",
+    "details": "",
+    "customAreaText": ""
+   },
+   "Tamil": {
+    "title": "",
+    "details": "",
+    "customAreaText": ""
+   }
+  }
+ },
+ {
+  "_id": "old",
+  "metApiId": "4ce5632d-59d4-428a-8ace-f48281b5076f",
+  "area": "Colombo, Galle, Gampaha, Kalutara, Kegalle, Matara, Ratnapura",
+  "areas": [
+   "Colombo",
+   "Galle",
+   "Gampaha",
+   "Kalutara",
+   "Kegalle",
+   "Matara",
+   "Ratnapura"
+  ],
+  "content": {
+   "English": {
+    "title": "Amber Warning (Be Prepared)",
+    "details": "<p style=\"text-align: justify;\"><strong>For the land areas:</strong> There is an increased likelihood of severe lightning associated with thundershowers in several places in the following areas during the evening or night.</p><p style=\"text-align: justify;\"></p><p style=\"text-align: justify;\"><strong>For the sea areas: </strong>Strong gusty winds of 60–70 kmph and very rough sea conditions can be expected temporarily during thundershowers in the sea areas.</p> Residents are advised to: <ul><li><p>Stop paddy and plantation work, outdoor sports and construction when storms approach.</p></li><li><p>Move into a substantial building or an enclosed hard-topped vehicle; do not shelter under trees, open huts, tents or bus halts.</p></li><li><p>Follow flood warnings and landslide warnings.</p></li></ul><p></p>",
+    "customAreaText": ""
+   },
+   "Sinhala": {
+    "title": "තැඹිලි අනතුරු ඇඟවීම (සූදානම් වන්න)",
+    "details": "<p style=\"text-align: justify;\"><strong>ගොඩබිම් ප්‍රදේශ සඳහා:</strong> පහත සඳහන් ප්‍රදේශවල සවස් කාලයේ දී හෝ රාත්‍රී කාලයේ දී තැනින් තැන ගිගුරුම් සහිත වැසි සමඟ ප්‍රබල අකුණු ඇතිවීමේ වැඩි හැකියාවක් පවතී.</p> ජනතාවට උපදෙස් දෙනු ලබන්නේ: <ul><li><p>ගංවතුර අනතුරු ඇඟවීම් සහ නායයෑම් අනතුරු ඇඟවීම් අනුගමනය කරන්න.</p></li></ul>",
+    "customAreaText": ""
+   },
+   "Tamil": {
+    "title": "ஆம்பர் எச்சரிக்கை (தயாராக இருங்கள்)",
+    "details": "<p style=\"text-align: justify;\"><strong>நிலப்பகுதிகளுக்கு: </strong>பின்வரும் பகுதிகளில், மாலை அல்லது இரவு நேரங்களில் இடியுடன் கூடிய மழையின் போது கடுமையான மின்னல் தாக்கும் வாய்ப்பு அதிகமாக உள்ளது.</p> பொதுமக்களுக்கான அறிவுறுத்தல்கள்: <ul><li><p>நீர்ப்பாசனத் திணைக்களத்தின் வெள்ள எச்சரிக்கைகளையும் NBRO இன் மண்சரிவு எச்சரிக்கைகளையும் பின்பற்றவும்.</p></li></ul>",
+    "customAreaText": ""
+   }
+  },
+  "level": "Amber – Be Prepared",
+  "source": "met_api",
+  "status": "published",
+  "type": "Thunderstorm",
+  "validFrom": "2026-12-10T06:00:00.000Z",
+  "validTo": "2026-12-10T18:29:00.000Z"
+ }
+]

@@ -65,6 +65,7 @@ def rain_and_wind(lat: float, lng: float) -> dict | None:
             "rain_next_48h": round(sum(m for _, m, _ in nxt[:48]), 1),
             "gust_max_24h": round(max([g for _, _, g in nxt[:24]] or [0]), 0),
             "hourly_next": [round(m, 1) for _, m, _ in nxt[:24]],
+            "gust_hourly_next": [round(g) for _, _, g in nxt[:24]],
         }
     try:
         return _cached(("rw", round(lat, 2), round(lng, 2)), 1800, fetch)

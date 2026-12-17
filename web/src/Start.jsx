@@ -164,31 +164,35 @@ export function SignupScreen({ onDone, onBack }) {
   )
 }
 
-export function OfficerLogin({ onDone, onBack, pinRequired }) {
+export function OfficerLogin({ onDone, onBack }) {
   const { t } = useT()
-  const [name, setName] = useState('')
-  const [all, setAll] = useState(true)
-  const [place, setPlace] = useState({ province: '', district: '', ds: '', gn: '' })
+  const [oid, setOid] = useState('')
   const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
-  const go = async () => {
+  const [busy, setBusy] = useState(false)
+  const go = async e => {
+    e?.preventDefault()
     setErr('')
-    if (!name.trim()) return setErr(`${t('officer_name')} ?`)
-    try { onDone(await post('/api/officer/login', { name, pin, gn: all ? '__all__' : place.gn })) }
-    catch (e) { setErr(t(e.code) || e.message) }
+    if (!pin.trim()) return setErr(`${t('officer_pin')} ?`)
+    setBusy(true)
+    try { onDone(await post('/api/officer/login', { officer_id: oid.trim(), pin: pin.trim() })) }
+    catch (x) { setErr(t(x.code) || x.message) }
+    finally { setBusy(false) }
   }
   return (
     <div className="page">
       <Hero size="sm" title={t('role_officer')} sub={t('role_officer_sub')} />
       <div className="narrow">
-        <div className="panel lift">
-          <label className="field"><span>{t('officer_name')}</span><input className="input" value={name} onChange={e => setName(e.target.value)} /></label>
-          <label className="switch" style={{ marginBottom: '.9rem' }}><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />{t('all_divisions')}</label>
-          {!all && <GnPicker value={place} onChange={setPlace} home={false} />}
-          {pinRequired && <label className="field"><span>{t('officer_pin')}</span><input className="input" type="password" value={pin} onChange={e => setPin(e.target.value)} /></label>}
-          <button className="btn primary big" onClick={go}>{t('continue')}</button>
+        <form className="panel lift" onSubmit={go}>
+          <label className="field"><span>{t('officer_id')}</span>
+            <input className="input" value={oid} onChange={e => setOid(e.target.value)} autoComplete="username" autoCapitalize="none" />
+            <small className="muted">{t('officer_id_hint')}</small></label>
+          <label className="field"><span>{t('officer_pin')}</span>
+            <input className="input" type="password" inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)} autoComplete="current-password" /></label>
+          <p className="small muted">{t('officer_area_fixed')}</p>
+          <button className="btn primary big" type="submit" disabled={busy}>{busy ? '…' : t('continue')}</button>
           {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}
-        </div>
+        </form>
         <button className="btn ghost" style={{ marginTop: '1rem' }} onClick={onBack}>← {t('back')}</button>
       </div>
     </div>

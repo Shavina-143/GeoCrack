@@ -1,5 +1,7 @@
 # GeoCrack
 
+[![tests](https://github.com/Shavina-143/GeoCrack/actions/workflows/tests.yml/badge.svg)](https://github.com/Shavina-143/GeoCrack/actions/workflows/tests.yml)
+
 **Landslide warning signs, reported by residents, checked by Gemini, decided by the GN officer.**
 
 GeoCrack lets residents in landslide-prone areas of Sri Lanka photograph a warning sign (a crack, a leaning tree, new seepage, a bulging slope) and send it, with its location, to their Grama Niladhari (GN) officer, in Sinhala, Tamil or English. Gemini checks the photo for the warning signs listed by NBRO. Fixed rules based on NBRO rainfall thresholds set the level, and the GN officer confirms before anyone is alerted.
@@ -22,20 +24,30 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - **Gemini checks the photo** for NBRO warning signs and photo quality. If the same spot was reported before, it **compares the two photos** to see whether a crack is getting wider.
 - **Rainfall** (past 24/72 hours) and the latest **NBRI warning level** for the DS division are added. Fixed rules decide Level 1–3.
 - The resident gets a clear message and next step in their own language, plus a reference number to track the report.
-- **Also:** report a blocked road, a map, SOS, safe places and emergency numbers, official warnings for the area, and an assistant for questions.
+- **Hazard watch:** one screen for landslide & rain, flood, and storm & cyclone. It shows the highest active level first, why (in plain words), the rain against NBRO's 75 / 100 / 150 mm lines, the next 24 hours of rain and wind, and the official warnings for the area.
+- **Also:** report a blocked road, a map, SOS, safe places and emergency numbers, and an assistant for questions.
 
 ### For GN officers
+- **Sign in with an officer ID and PIN.** The GN division comes from the officer's account, set by the admin on the server; it cannot be chosen in the browser.
 - An **inbox sorted by level** with the photo, signs found, crack comparison, rainfall and a short Gemini summary.
 - The officer **confirms, changes or dismisses** the level. Residents are alerted **only after the officer confirms**.
 - A road-hazard board, an overview of all reports with filters, follow-up photos, NBRI bulletin upload, and an assistant for drafting notes to the DS office.
+
+### Official warnings
+- Read **directly from the Department of Meteorology's warning list** (meteo.gov.lk): official, no AI and no quota needed, with the **Department's own Sinhala and Tamil text** and its "what to do" advice.
+- Matched to the person's area by district and DS division (e.g. "Haldummulla and Haputale in Badulla" applies to those DS divisions only). Sea-area warnings are listed but never shown as "for your area" on land.
+- If meteo.gov.lk can't be reached, Gemini with Google Search finds the current official warnings instead, each with a source link.
+- Landslide warnings come from **NBRI**. Flood and cyclone pages link only to Sri Lankan government sources (Irrigation Department, DMC, Department of Meteorology).
 
 ### Reliability and safety
 - **Every report is saved before the AI runs.** If Gemini is unavailable or out of quota, the report is kept and sent to the GN for manual review at a temporary Level 2 (amber: "AI Assessment Unavailable – Manual Verification Required").
 - The AI **never sets the level** and **never approves a return home**. Fixed rules and the GN officer decide.
 - Fixed safety messages in Sinhala and Tamil are **hand-written and checked**, not machine translated.
 - **Photos, voice notes and locations are private.** They need a login to open, and each GN officer sees only their own area. The public map shows only GN-verified road hazards.
+- Officer sessions end after 12 hours; five wrong PINs lock sign-in for a minute; with no officer accounts set, officer sign-in is switched off.
 - National ID numbers are **never stored in full**. Only the last 4 characters are kept.
-- The Gemini API key stays on the server and is never sent to the browser.
+- The Gemini API key stays on the server and is never sent to the browser. An optional backup key takes over if the first one runs out of quota.
+- Each of these is checked by an automatic test on every push (see [Tests](#tests)).
 
 ---
 
@@ -44,13 +56,15 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 | Product | What it does in GeoCrack |
 |---|---|
 | **Gemini API** | Checks photos for NBRO warning signs (structured JSON), compares two photos of the same crack, checks road-blockage photos, transcribes voice notes (Sinhala, Tamil, English and mixed), reads NBRI bulletin PDFs, writes short GN summaries, and translates notes people type. Backup models are used if the main model is busy. |
-| **Grounding with Google Search** | Finds official Department of Meteorology, Irrigation Department and DMC warnings, plus landslide and road-closure news, each with a source link. News stays marked "not verified" until a GN confirms it. |
+| **Grounding with Google Search** | Landslide and road-closure news, each with a source link, and official warnings when meteo.gov.lk can't be reached. News stays marked "not verified" until a GN confirms it. |
 | **Agent Development Kit (ADK)** | The resident and GN officer assistants. They can only call small read-only tools over GeoCrack's own data. |
 | **Google AI Studio** | Used to write and test the prompts and JSON schemas. |
 
 ---
 
 ## Architecture
+
+![GeoCrack system architecture](docs/architecture.png)
 
 ```
 Browser (React, phone or laptop)
@@ -59,15 +73,14 @@ Browser (React, phone or laptop)
 Python FastAPI server (Google Cloud Run)
   ├─ Report pipeline: save first → GN division → Gemini photo check → rainfall + NBRI level → rules
   ├─ Alerts & incidents: GN confirms before residents are alerted
+  ├─ Officer accounts: area fixed per account, 12-hour sessions
   ├─ Assistant: Google ADK agent
   └─ Background workers: warning feeds, retries, notification queue
         │
         ├─► Gemini API + Grounding with Google Search
-        ├─► Open-Meteo (rainfall), NBRI warning feed + bulletin PDFs
+        ├─► Department of Meteorology warnings, NBRI warning feed + bulletin PDFs, Open-Meteo (rainfall)
         └─► Storage: private Cloud Storage bucket (reports, photos, voice notes)
 ```
-
-See `GeoCrack-system-architecture.png` in the submission for the full diagram.
 
 ---
 
@@ -89,9 +102,9 @@ pip install -r requirements.txt
 ```
 GEMINI_API_KEY=your-key-here
 GEMINI_MODEL=gemini-3.8-flash
-OFFICER_PIN=choose-a-pin
+OFFICER_ACCOUNTS={"gn-test": {"pin": "1234", "name": "Test GN", "gn": "Hatton South"}}
 ```
-Never commit `.env`. It is already in `.gitignore`.
+`OFFICER_ACCOUNTS` lists the GN officer accounts: an ID, a PIN, a name and the GN division the account may see (`"__all__"` for a supervisor who sees every division). Use test values only. Never commit `.env`; it is already in `.gitignore`.
 
 ### 3. Start the server
 ```bash
@@ -99,8 +112,8 @@ uvicorn api:app --port 8000
 ```
 Open **http://localhost:8000**. The web app is already built in `web/dist`, so nothing else is needed.
 
-- **Resident:** choose a language → "I live here" → sign up with a **made-up** NIC number for testing.
-- **GN officer:** choose "I am a GN officer" and enter the `OFFICER_PIN` you set.
+- **Resident:** choose a language → "I live here" → sign up with a **made-up** NIC number for testing. The sign-up code is shown on screen (SMS is simulated).
+- **GN officer:** choose "I am a GN officer" and enter an officer ID and PIN from `OFFICER_ACCOUNTS`.
 - **No GPS on a laptop?** Use "Pick on the map", or open "Demo places (for testing)".
 
 Data is saved in the `data/` folder, which is created automatically and never committed.
@@ -120,10 +133,36 @@ pytest
 
 ---
 
+## Tests
+
+`pytest` runs **45 tests** in about 2 seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
+
+| File | What it checks |
+|---|---|
+| `tests/test_rules.py` | The NBRO-based level rules (25 tests) |
+| `tests/test_met_feed.py` | Reading Department of Meteorology warnings: levels, the Department's own Sinhala and Tamil text, district and DS matching, sea warnings, expired warnings |
+| `tests/test_security.py` | Officer sign-in (off with no accounts, wrong PIN, area from the account, lockout, expired sessions), officers seeing only their own area, private photos, saving reports when Gemini is down, NIC privacy, no resident alert before the officer confirms, and the API key never appearing in a response |
+
+---
+
+## Evaluation
+
+`eval/run_eval.py` asks Gemini the same questions the app asks about a labelled set of photos (`eval/labels.csv`) and writes the results to [`eval/results/summary.md`](eval/results/summary.md), with the model, date and number of photos at the top. Photos are sent at most 1600 px on the long side, as the app does.
+
+```bash
+python -m eval.run_eval
+```
+
+First run (12 photos): Gemini found a sign in all 7 photos that had one and agreed with a person on photo quality 12/12, but raised a medium/high sign on 2 of the 5 photos with no sign (40% false alarms). That false-alarm rate is why the AI only describes what it sees, and the level is set by fixed rules and confirmed by the GN officer. Results are reported separately for our own, web and AI-generated test photos; the next step is a larger set of field photos labelled by NBRO officers.
+
+---
+
 ## Optional settings
 
 | Variable | Purpose |
 |---|---|
+| `OFFICER_PIN` | Older single-PIN setting: one demo supervisor account (`gn-demo-1`) that sees every division |
+| `GEMINI_API_KEY_BACKUP` | A second Gemini key, ideally from another project, used if the first runs out of quota |
 | `GEMINI_FALLBACK_MODELS` | Backup models if the main one is busy |
 | `API_SECRET` | Sign-in secret (otherwise created in `data/`) |
 | `TZ` | Set to `Asia/Colombo` on servers that run on UTC |
@@ -133,7 +172,7 @@ pytest
 
 ## Deploy to Google Cloud Run
 
-Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: storage bucket, secrets in Secret Manager, and the deploy command. Reports are kept in a private Cloud Storage bucket, so nothing is lost on restart.
+Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: storage bucket, secrets in Secret Manager, and the deploy command. Reports are kept in a private Cloud Storage bucket, so nothing is lost on restart. Officer accounts (`OFFICER_ACCOUNTS`) and the Gemini key are stored as secrets, never in the code.
 
 ---
 
@@ -141,38 +180,42 @@ Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: 
 
 | Path | What's in it |
 |---|---|
-| `api.py` | FastAPI server: all API routes, and serves the web app |
-| `core/` | Pipeline, rules, Gemini calls, assessment and fallback, GN boundaries, warnings, languages |
+| `api.py` | FastAPI server: all API routes, officer accounts, and serves the web app |
+| `core/` | Pipeline, rules, Gemini calls, assessment and fallback, GN boundaries, warnings (`met_feed.py`), label words (`labels.py`) |
 | `web/src/` | React web app source |
 | `web/dist/` | Built web app (served by `api.py`) |
 | `data_static/` | GN and DS boundaries (Survey Department), Tamil GN names |
+| `eval/` | Gemini evaluation: labels, runner and results |
+| `tests/` | Automatic tests (`pytest`), run on every push by `.github/workflows/tests.yml` |
 | `tools/` | Helper scripts: GN data packing, Tamil names, backup and bucket checks |
-| `tests/` | Rule tests (`pytest`) |
-| `docs/DEPLOY.md` | Cloud Run deployment guide |
+| `docs/` | Cloud Run deployment guide and the architecture diagram |
 
 ---
 
 ## What works today and known limits
 
-**Works:** the full resident-to-GN flow (photo → Gemini check → crack comparison → rainfall + NBRI level → rules → GN confirms → alert), voice notes, road hazards, map, SOS, official warnings and road news via Google Search, NBRI PDF reading, both assistants, all three languages, and saving reports when AI is unavailable.
+**Works:** the full resident-to-GN flow (photo → Gemini check → crack comparison → rainfall + NBRI level → rules → GN confirms → alert), voice notes, road hazards, map, SOS, Hazard watch, official Department of Meteorology warnings, road news via Google Search, NBRI PDF reading, both assistants, all three languages, officer accounts with fixed areas, and saving reports when AI is unavailable.
 
 **Limits:**
 - Household SMS alerts are **simulated**. There are no real SMS messages yet.
 - Some GN divisions use **demo households**, labelled as demo.
-- Our labelled photo test set is small (12 photos). Gemini found a sign in all 7 photos that had one, but raised a medium/high sign on 2 of the 5 that had none. That is why the AI never sets the level on its own.
+- Officer accounts are set by the admin on the server; there is no self sign-up for officers.
+- Our labelled photo test set is small, and some test photos are from the web or AI-generated (reported separately). That is why the AI never sets the level on its own.
+- The Department of Meteorology feed is the list its own website uses, not a published service; if it changes, GeoCrack falls back to Google Search.
 - On the free Gemini tier, heavy use can hit the daily quota. Reports are then sent to the GN for manual review.
 - Laptops without GPS give an approximate location. The app warns about this and offers "Pick on the map".
 
 ## What's next
-A pilot proposal with NBRI for a few GN divisions in Badulla or Kandy; a larger photo test set labelled by NBRI officers; real SMS and a USSD/phone option for people without smartphones; offline photo capture for storms; and reading Department of Meteorology and Irrigation Department data directly through an official API.
+A pilot proposal with NBRI for a few GN divisions in Badulla or Kandy; a larger photo test set labelled by NBRI officers; real SMS and a USSD/phone option for people without smartphones; offline photo capture for storms; and official data agreements with the Department of Meteorology and the Irrigation Department (river levels).
 
 ---
 
 ## Data sources
 - **NBRO / NBRI:** landslide warning signs, rainfall thresholds and early-warning bulletins
 - **Survey Department of Sri Lanka:** GN and DS division boundaries
-- **Department of Meteorology, Irrigation Department, Disaster Management Centre:** official warnings (linked, with sources)
-- **Open-Meteo:** rainfall forecasts
+- **Department of Meteorology:** official weather warnings, read from meteo.gov.lk
+- **Irrigation Department, Disaster Management Centre:** flood and disaster information (linked)
+- **Open-Meteo:** rainfall and wind forecasts
 
 ## AI tools used to build it
 Claude (by Anthropic) was our main coding assistant: it helped write and debug the back end and front end and plan features. We read, tested and changed the code ourselves. Google AI Studio was used to test Gemini prompts and JSON formats. Google Antigravity was used as our editor.

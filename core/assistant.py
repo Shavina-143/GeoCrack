@@ -320,7 +320,7 @@ def _system(role: str, lang: str, ctx: dict) -> str:
                f"{gn.get('gn', '')}, {gn.get('ds', '')}, {gn.get('district', '')}. Help them understand the "
                f"warning level, their reports, roads, rain, safe places and emergency contacts.")
     try:
-        from core.ui import tr
+        from core.labels import tr
         levels = ", ".join(tr(k, lang) for k in ("level_red", "level_amber", "level_yellow", "level_green"))
     except Exception:
         levels = ""
@@ -341,10 +341,10 @@ def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]
     tools = _officer_tools(ctx) if role == "officer" else _resident_tools(ctx)
     agent = Agent(name=f"geocrack_{role}", model=ai._active_model or ai.MODEL,
                   description="GeoCrack landslide assistant", instruction=_system(role, lang, ctx), tools=tools)
-    runner = InMemoryRunner(agent=agent, app_name="bimsanna")
+    runner = InMemoryRunner(agent=agent, app_name="geocrack")
     user_id, session_id = "user", uuid.uuid4().hex
     import asyncio
-    asyncio.run(runner.session_service.create_session(app_name="bimsanna", user_id=user_id, session_id=session_id))
+    asyncio.run(runner.session_service.create_session(app_name="geocrack", user_id=user_id, session_id=session_id))
     earlier = "\n".join(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['text']}" for h in history[-6:])
     text = (f"Earlier in this chat:\n{earlier}\n\nNew question: {question}" if earlier else question)
     answer = ""

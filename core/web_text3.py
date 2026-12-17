@@ -102,3 +102,74 @@ WEB_TEXT3["ta"].update({
     "flood_sub": "நீர்ப்பாசனத் திணைக்களம் (ஆற்று நீர் மட்டங்கள்), அனர்த்த முகாமைத்துவ நிலையம் மற்றும் வளிமண்டலவியல் திணைக்களம் வெளியிடும், உங்கள் பகுதிக்கான அதிகாரபூர்வ வெள்ள எச்சரிக்கைகள்.",
     "cyc_sub": "வளிமண்டலவியல் திணைக்களம் மற்றும் அனர்த்த முகாமைத்துவ நிலையம் வெளியிடும், உங்கள் பகுதிக்கான அதிகாரபூர்வ சூறாவளி மற்றும் பலத்த காற்று எச்சரிக்கைகள்.",
     "gov_check_here": "சமீபத்திய ஆற்று நீர் மட்டங்கள் மற்றும் சூறாவளி அறிவிப்புகளுக்கு அதிகாரபூர்வ இணையதளங்களைப் பார்க்கவும்:"})
+
+# Hazard Hub: landslide & rain, flood, storm & cyclone on one screen (added 17 Dec).
+# Level words follow the Department of Meteorology's own wording in its feed.
+WEB_TEXT3["en"].update({
+    "hub_title": "Hazard watch",
+    "hub_tab_landslide": "Landslide & rain", "hub_tab_flood": "Flood", "hub_tab_storm": "Storm & cyclone",
+    "hub_highest": "Highest now",
+    "hub_lv_0": "No warning names your area right now", "hub_lv_1": "Be aware", "hub_lv_2": "Be prepared",
+    "hub_lv_3": "Take action now",
+    "hub_r_rain": "{mm} mm of rain in the last 24 hours – above NBRO's Level {n} line ({line} mm)",
+    "hub_r_nbri": "NBRI landslide warning for {d} district",
+    "hub_compound": "Heavy rain, storms and floods raise landslide risk together. Watch for new cracks, leaning trees or muddy water, and report them.",
+    "hub_t_rain": "Rain", "hub_past_next": "last 24 h · next 24 h", "hub_t_official": "Official warnings here",
+    "hub_t_ground": "Cracks · closed roads", "hub_ground_sub": "reported near you · island-wide",
+    "hub_hourly": "Next 24 hours: rain and wind", "hub_legend_rain": "Rain (mm per hour)", "hub_legend_wind": "Wind gusts (km/h)",
+    "hub_rivers": "River levels and flood warnings are issued by the Irrigation Department.",
+    "hub_sea": "Sea area warnings", "warn_advice": "What to do",
+})
+WEB_TEXT3["si"].update({
+    "hub_title": "අවදානම් නිරීක්ෂණය",
+    "hub_tab_landslide": "නායයෑම් සහ වැසි", "hub_tab_flood": "ගංවතුර", "hub_tab_storm": "කුණාටු සහ සුළි කුණාටු",
+    "hub_highest": "දැන් ඉහළම",
+    "hub_lv_0": "දැනට ඔබේ ප්‍රදේශය නම් කරන අනතුරු ඇඟවීමක් නැත", "hub_lv_1": "අවධානයෙන් සිටින්න",
+    "hub_lv_2": "සූදානම් වන්න", "hub_lv_3": "දැන්ම ක්‍රියාත්මක වන්න",
+    "hub_r_rain": "පසුගිය පැය 24 තුළ වැසි මි.මී. {mm} – NBRO {n} වන මට්ටමේ සීමාවට (මි.මී. {line}) වඩා වැඩියි",
+    "hub_r_nbri": "{d} දිස්ත්‍රික්කයට NBRI නායයෑම් අනතුරු ඇඟවීමක් ඇත",
+    "hub_compound": "අධික වැසි, කුණාටු සහ ගංවතුර එක්ව නායයෑම් අවදානම වැඩි කරයි. නව ඉරිතැලීම්, ඇල වූ ගස් හෝ මඩ සහිත ජලය ගැන අවධානයෙන් සිට ඒවා වාර්තා කරන්න.",
+    "hub_t_rain": "වැසි", "hub_past_next": "පසුගිය පැය 24 · ඉදිරි පැය 24", "hub_t_official": "මෙහි නිල අනතුරු ඇඟවීම්",
+    "hub_t_ground": "ඉරිතැලීම් · වසා ඇති මාර්ග", "hub_ground_sub": "ඔබ අසල වාර්තා වූ · මුළු දිවයිනේම",
+    "hub_hourly": "ඉදිරි පැය 24: වැසි සහ සුළඟ", "hub_legend_rain": "වැසි (පැයකට මි.මී.)", "hub_legend_wind": "සුළං වේගය (පැයට කි.මී.)",
+    "hub_rivers": "ගංගා ජල මට්ටම් සහ ගංවතුර අනතුරු ඇඟවීම් නිකුත් කරන්නේ වාරිමාර්ග දෙපාර්තමේන්තුවයි.",
+    "hub_sea": "මුහුදු ප්‍රදේශ අනතුරු ඇඟවීම්", "warn_advice": "කළ යුතු දේ",
+})
+WEB_TEXT3["ta"].update({
+    "hub_title": "அபாயக் கண்காணிப்பு",
+    "hub_tab_landslide": "மண்சரிவு மற்றும் மழை", "hub_tab_flood": "வெள்ளம்", "hub_tab_storm": "புயல் மற்றும் சூறாவளி",
+    "hub_highest": "இப்போது அதிகம்",
+    "hub_lv_0": "தற்போது உங்கள் பகுதியைக் குறிப்பிடும் எச்சரிக்கை இல்லை", "hub_lv_1": "விழிப்புடன் இருங்கள்",
+    "hub_lv_2": "தயாராக இருங்கள்", "hub_lv_3": "உடனே நடவடிக்கை எடுங்கள்",
+    "hub_r_rain": "கடந்த 24 மணி நேரத்தில் {mm} மி.மீ மழை – NBRO இன் நிலை {n} எல்லைக்கு ({line} மி.மீ) மேல்",
+    "hub_r_nbri": "{d} மாவட்டத்துக்கு NBRI மண்சரிவு எச்சரிக்கை உள்ளது",
+    "hub_compound": "கனமழை, புயல் மற்றும் வெள்ளம் சேர்ந்து மண்சரிவு அபாயத்தை அதிகரிக்கின்றன. புதிய வெடிப்புகள், சாய்ந்த மரங்கள் அல்லது சேற்று நீரைக் கவனித்து அவற்றை அறிவிக்கவும்.",
+    "hub_t_rain": "மழை", "hub_past_next": "கடந்த 24 மணி · அடுத்த 24 மணி", "hub_t_official": "இங்கு அதிகாரபூர்வ எச்சரிக்கைகள்",
+    "hub_t_ground": "வெடிப்புகள் · மூடிய வீதிகள்", "hub_ground_sub": "உங்கள் அருகில் அறிவிக்கப்பட்டவை · நாடு முழுவதும்",
+    "hub_hourly": "அடுத்த 24 மணி: மழை மற்றும் காற்று", "hub_legend_rain": "மழை (மணிக்கு மி.மீ)", "hub_legend_wind": "காற்று வேகம் (கி.மீ/மணி)",
+    "hub_rivers": "ஆற்று நீர் மட்டங்கள் மற்றும் வெள்ள எச்சரிக்கைகளை நீர்ப்பாசனத் திணைக்களம் வெளியிடுகிறது.",
+    "hub_sea": "கடற்பகுதி எச்சரிக்கைகள்", "warn_advice": "என்ன செய்ய வேண்டும்",
+})
+WEB_TEXT3["en"].update({"haz_landslide": "Landslide", "haz_marine": "Sea areas"})
+WEB_TEXT3["si"].update({"haz_landslide": "නායයෑම", "haz_marine": "මුහුදු ප්‍රදේශ"})
+WEB_TEXT3["ta"].update({"haz_landslide": "மண்சரிவு", "haz_marine": "கடற்பகுதிகள்"})
+
+# Officer accounts (17 Dec): the area comes from the account, set by the admin.
+WEB_TEXT3["en"].update({
+    "officer_id": "Officer ID", "officer_id_hint": "Leave empty if you were given only a PIN.",
+    "wrong_login": "Wrong officer ID or PIN.", "officer_login_off": "Officer sign-in is not set up on this server.",
+    "too_many_tries": "Too many wrong tries. Wait one minute and try again.",
+    "officer_area_fixed": "Your GN division is set by your account.",
+})
+WEB_TEXT3["si"].update({
+    "officer_id": "නිලධාරී හැඳුනුම් අංකය", "officer_id_hint": "ඔබට ලැබුණේ PIN අංකය පමණක් නම් මෙය හිස්ව තබන්න.",
+    "wrong_login": "නිලධාරී හැඳුනුම් අංකය හෝ PIN අංකය වැරදියි.", "officer_login_off": "මෙම සේවාදායකයේ නිලධාරී පිවිසුම සකසා නැත.",
+    "too_many_tries": "වැරදි උත්සාහයන් වැඩියි. විනාඩියක් රැඳී නැවත උත්සාහ කරන්න.",
+    "officer_area_fixed": "ඔබේ ග්‍රාම නිලධාරී වසම ඔබේ ගිණුම මගින් සකසා ඇත.",
+})
+WEB_TEXT3["ta"].update({
+    "officer_id": "உத்தியோகத்தர் அடையாள எண்", "officer_id_hint": "உங்களுக்கு PIN மட்டும் வழங்கப்பட்டிருந்தால் இதை வெறுமையாக விடவும்.",
+    "wrong_login": "உத்தியோகத்தர் அடையாள எண் அல்லது PIN தவறு.", "officer_login_off": "இந்தச் சேவையகத்தில் உத்தியோகத்தர் உள்நுழைவு அமைக்கப்படவில்லை.",
+    "too_many_tries": "தவறான முயற்சிகள் அதிகம். ஒரு நிமிடம் காத்திருந்து மீண்டும் முயற்சிக்கவும்.",
+    "officer_area_fixed": "உங்கள் கிராம உத்தியோகத்தர் பிரிவு உங்கள் கணக்கின் மூலம் அமைக்கப்பட்டுள்ளது.",
+})

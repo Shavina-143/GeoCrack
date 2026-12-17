@@ -1,0 +1,177 @@
+"""The promises GeoCrack makes in its README, checked on every push:
+officer sign-in and GN areas, private photos, saving reports when AI is down, NIC privacy,
+officer confirmation before residents are alerted, and the API key never leaving the server."""
+import base64
+import hashlib
+import hmac
+import json
+import os
+import time
+import uuid
+
+import pytest
+
+from conftest import ACCOUNTS, FAKE_KEY, wait_job
+
+HATTON = (6.8915, 80.5955)      # Hatton South GN division
+COLOMBO = (6.9271, 79.8612)     # a GN division in Colombo
+JPEG = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + b"\x00" * 64 + b"\xff\xd9")
+
+
+def login(client, pin, officer_id=None, **extra):
+    body = {"pin": pin, **extra}
+    if officer_id:
+        body["officer_id"] = officer_id
+    return client.post("/api/officer/login", json=body)
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def resident(client):
+    return client.post("/api/demo_signin", json={"lang": "en"}).json()["token"]
+
+
+def send_report(client, token, where):
+    r = client.post("/api/report", headers=auth(token),
+                    files={"photo": ("crack.jpg", JPEG, "image/jpeg")},
+                    data={"lat": str(where[0]), "lng": str(where[1]), "lang": "en", "client_ref": uuid.uuid4().hex})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    wait_job(client, j["job"])
+    return j["report_id"]
+
+
+@pytest.fixture(scope="module")
+def setup(app):
+    client, api = app
+    sup = login(client, "4821").json()["token"]
+    hat = login(client, "7391", "gn-hatton").json()["token"]
+    res = resident(client)
+    return {"client": client, "api": api, "sup": sup, "hat": hat, "res": res,
+            "r_hatton": send_report(client, res, HATTON), "r_colombo": send_report(client, res, COLOMBO)}
+
+
+# ---------- officer sign-in ----------
+
+def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):
+    client, _ = app
+    monkeypatch.setenv("OFFICER_ACCOUNTS", "")
+    monkeypatch.setenv("OFFICER_PIN", "")
+    r = login(client, "4821")
+    assert r.status_code == 503 and r.json()["error"] == "officer_login_off"
+
+
+def test_wrong_pin_and_unknown_officer_are_refused_the_same_way(app):
+    client, api = app
+    api.LOGIN_FAILS.clear()
+    for r in (login(client, "0000"), login(client, "7391", "gn-nobody"), login(client, "4821", "gn-hatton")):
+        assert r.status_code == 403 and r.json()["error"] == "wrong_login"
+    api.LOGIN_FAILS.clear()
+
+
+def test_the_area_comes_from_the_account_not_the_request(app):
+    client, _ = app
+    j = login(client, "7391", "gn-hatton", gn="__all__", name="Someone else").json()
+    assert j["gn"] == "Hatton South" and j["name"] == ACCOUNTS["gn-hatton"]["name"]
+    assert login(client, "4821").json()["gn"] == "__all__"          # the PIN alone also works
+
+
+def test_five_wrong_tries_lock_sign_in_for_a_minute(app):
+    client, api = app
+    api.LOGIN_FAILS.clear()
+    for _ in range(5):
+        assert login(client, "1111").status_code == 403
+    assert login(client, "4821").status_code == 429
+    api.LOGIN_FAILS.clear()
+
+
+def _forged(api, payload):
+    body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+    sig = hmac.new(api._secret(), body.encode(), hashlib.sha256).hexdigest()[:32]
+    return f"o.{body}.{sig}"
+
+
+def test_expired_and_stale_officer_sessions_are_refused(setup):
+    client, api = setup["client"], setup["api"]
+    now = int(time.time())
+    expired = _forged(api, {"n": "Hatton South GN", "g": "Hatton South", "a": "gn-hatton", "t": now - 50000, "e": now - 10})
+    wrong_area = _forged(api, {"n": "x", "g": "__all__", "a": "gn-hatton", "t": now, "e": now + 3600})
+    old_style = _forged(api, {"n": "x", "g": "__all__", "t": now})                     # before accounts existed
+    for tok in (expired, wrong_area, old_style, "o.bad.token"):
+        assert client.get("/api/officer/all_reports", headers=auth(tok)).status_code == 401
+
+
+# ---------- GN areas ----------
+
+def test_an_officer_only_sees_their_own_area(setup):
+    client = setup["client"]
+    ids = lambda tok: json.dumps(client.get("/api/officer/all_reports", headers=auth(tok)).json())
+    assert setup["r_hatton"] in ids(setup["hat"]) and setup["r_colombo"] not in ids(setup["hat"])
+    assert setup["r_hatton"] in ids(setup["sup"]) and setup["r_colombo"] in ids(setup["sup"])
+
+
+def test_an_officer_cannot_open_another_areas_report_photo_or_voice(setup):
+    client, rid = setup["client"], setup["r_colombo"]
+    for url in (f"/api/officer/reports/{rid}", f"/api/photo/report/{rid}"):
+        assert client.get(url, headers=auth(setup["hat"])).status_code == 403
+        assert client.get(url, headers=auth(setup["sup"])).status_code == 200
+    r = client.post(f"/api/officer/reports/{rid}/review", headers=auth(setup["hat"]),
+                    json={"level": "green", "note": "not mine"})
+    assert r.status_code == 403
+
+
+def test_photos_need_a_sign_in(setup):
+    client = setup["client"]
+    assert client.get(f"/api/photo/report/{setup['r_hatton']}").status_code in (401, 403)
+    assert client.get(f"/api/photo/report/{setup['r_hatton']}", headers=auth(setup["res"])).status_code == 200
+
+
+def test_another_resident_cannot_open_my_photo(setup):
+    client = setup["client"]
+    stranger = client.post("/api/signup/code", json={"name": "T", "nic": "199012345678", "phone": "0711111111"}).json()
+    s = client.post("/api/signup", json={"agree": True, "phone": "0711111111", "code": stranger["code"], "name": "Test stranger",
+                                          "nic": "199012345678", "gn": "Hatton South", "ds": "Norwood",
+                                          "district": "Nuwara Eliya", "lang": "en"}).json()
+    assert client.get(f"/api/photo/report/{setup['r_hatton']}", headers=auth(s["token"])).status_code == 403
+
+
+# ---------- reports and AI ----------
+
+def test_a_report_is_saved_for_manual_review_when_gemini_is_down(app, gemini):
+    client, api = app
+    gemini.down = True
+    rid = send_report(client, resident(client), HATTON)
+    r = next(x for x in api.load_reports() if x["id"] == rid)
+    assert r["level"] == "amber"
+    assert r["assessment_status"] == "AI_UNAVAILABLE" and r["verification_status"] == "PENDING_MANUAL_REVIEW"
+
+
+def test_only_the_last_4_characters_of_a_nic_are_stored(setup):
+    client = setup["client"]
+    code = client.post("/api/signup/code", json={"name": "N", "nic": "198765432109", "phone": "0722222222"}).json()["code"]
+    client.post("/api/signup", json={"agree": True, "phone": "0722222222", "code": code, "name": "NIC test",
+                                     "nic": "198765432109", "gn": "Hatton South", "lang": "en"})
+    stored = open(os.path.join("data", "users.json"), encoding="utf-8").read()
+    assert "198765432109" not in stored and "2109" in stored
+
+
+def test_residents_are_not_alerted_until_the_officer_confirms(setup):
+    client, api = setup["client"], setup["api"]
+    from core.alerts import list_alerts
+    alert = next(a for a in list_alerts("awaiting_gn") if setup["r_hatton"] in a.get("report_ids", []))
+    assert not alert.get("notifications")                       # red report: GN alerted, residents not yet
+    assert client.post(f"/api/officer/alerts/{alert['id']}/confirm", headers=auth(setup["hat"]), json={}).status_code == 200
+    confirmed = next(a for a in list_alerts() if a["id"] == alert["id"])
+    assert confirmed["status"] == "confirmed" and confirmed["decided_by"] == ACCOUNTS["gn-hatton"]["name"]
+
+
+def test_the_api_key_never_appears_in_a_response(setup):
+    client = setup["client"]
+    urls = ["/api/meta?lang=en", "/api/health", f"/api/where?lat={HATTON[0]}&lng={HATTON[1]}&lang=en",
+            f"/api/warnings?lat={HATTON[0]}&lng={HATTON[1]}&lang=en", "/api/labels?lang=en"]
+    for u in urls:
+        assert FAKE_KEY not in client.get(u).text
+    for u in ("/api/officer/all_reports", "/api/officer/dashboard?lang=en"):
+        assert FAKE_KEY not in client.get(u, headers=auth(setup["sup"])).text

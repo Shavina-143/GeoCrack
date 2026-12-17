@@ -183,8 +183,9 @@ def notify_gn(report: dict, kind: str = "manual_review") -> dict:
         try:
             send_email(n)
         except Exception as e:     # email is extra: retry it on its own, the inbox already has it
+            err = str(e)[:200]
             update_json(QUEUE, [], lambda q: (q or []) + [{**n, "id": n["id"] + "-mail", "kind": "email",
-                                                           "attempts": 1, "last_error": str(e)[:200]}])
+                                                           "attempts": 1, "last_error": err}])
     return {**n, "state": state}
 
 

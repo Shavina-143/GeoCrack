@@ -1,12 +1,15 @@
 """core/official_warnings.py - official hazard warnings that are in effect now (owner: Haritha).
 
-Sri Lanka has no machine-readable warning feed, so Gemini + Google Search reads the current notices
-island-wide and returns them as structured items, each with a real source link:
+First choice: the Department of Meteorology's own warning list (core/met_feed.py), read directly,
+with the Department's Sinhala and Tamil text and no Gemini quota. Only if meteo.gov.lk can't be reached,
+Gemini + Google Search reads the current notices island-wide and returns them as structured items,
+each with a real source link:
     Department of Meteorology (Natural Hazards Early Warning Centre): heavy rain, strong wind,
         lightning, cyclone - red / amber / yellow, by province and district, with a validity period
     Irrigation Department (Hydrology Division): flood warnings by river basin and DS division
     Disaster Management Centre (DMC)
-Cached for 30 minutes (one Gemini call for the whole island, so the quota is not used up).
+The Met list is cached for 10 minutes, a Gemini search for 30. After a failed check GeoCrack waits
+10 minutes before trying again, so a down site or a used-up quota is not hit on every page view.
 
 for_place() picks the warnings that name the person's province, district or DS division.
 GeoCrack never invents a warning: items without a source link are dropped. In demo mode
@@ -30,7 +33,9 @@ from core.news import _match_source, _web_sources
 
 CACHE_FILE = Path("data") / "official_warnings.json"
 CACHE_SECONDS = 30 * 60
-HAZARDS = ("heavy_rain", "flood", "cyclone", "strong_wind", "lightning", "landslide")
+MET_CACHE_SECONDS = 10 * 60
+RETRY_SECONDS = 10 * 60
+HAZARDS = ("heavy_rain", "flood", "cyclone", "strong_wind", "lightning", "landslide", "marine")
 LEVELS = ("red", "amber", "yellow", "advisory")
 
 DEMO = [
@@ -121,25 +126,48 @@ def _with_ids(items: list[dict], demo: bool = False) -> list[dict]:
     return items
 
 
+def _result(cache: dict, ok: bool, **extra) -> dict:
+    return {"items": cache.get("items", []), "ok": ok, "checked_at": cache.get("at"),
+            "source": cache.get("source", ""), **extra}
+
+
 def current(fresh: bool = False, demo: bool = False) -> dict:
-    """{items, ok, checked_at}. Never raises; on failure returns the last good list."""
+    """{items, ok, checked_at, source}. Never raises; on failure returns the last good list."""
     if demo:
-        return {"items": _with_ids([dict(d) for d in DEMO], demo=True), "ok": True, "checked_at": time.time()}
+        return {"items": _with_ids([dict(d) for d in DEMO], demo=True), "ok": True, "checked_at": time.time(),
+                "source": "demo"}
     from core import bg
     cache = _load()
-    if cache and not fresh and time.time() - cache.get("at", 0) < CACHE_SECONDS:
-        return {"items": cache["items"], "ok": True, "checked_at": cache["at"]}
+    now = time.time()
+    if cache and not fresh:
+        keep = MET_CACHE_SECONDS if cache.get("source") == "met" else CACHE_SECONDS
+        if now - cache.get("at", 0) < keep:
+            return _result(cache, True)
+        if now - cache.get("tried_at", 0) < RETRY_SECONDS:      # failed a moment ago: don't hammer
+            return _result(cache, False)
     if bg.FAST.get() and not fresh:
         bg.run_once("official_warnings", current, True)
-        return {"items": cache.get("items", []), "ok": bool(cache), "checked_at": cache.get("at"), "pending": True}
+        return _result(cache, bool(cache.get("items")) or False, pending=True)
+    # 1. Department of Meteorology feed: official, three languages, no quota
+    try:
+        from core import met_feed
+        items = met_feed.to_items(met_feed.fetch())
+        cache = {"at": time.time(), "items": items, "source": "met"}
+        _save(cache)
+        return _result(cache, True)
+    except Exception as e:
+        print(f"official_warnings: Met feed failed ({type(e).__name__}: {e}); trying Google Search", file=sys.stderr)
+    # 2. Gemini + Google Search
     try:
         items = _with_ids(_search())
     except Exception as e:
-        print(f"official_warnings: search failed ({type(e).__name__}: {e})", file=sys.stderr)
-        return {"items": cache.get("items", []), "ok": False, "checked_at": cache.get("at")}
-    cache = {"at": time.time(), "items": items}
+        print(f"official_warnings: search failed ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+        cache["tried_at"] = time.time()
+        _save(cache)
+        return _result(cache, False)
+    cache = {"at": time.time(), "items": items, "source": "search"}
     _save(cache)
-    return {"items": items, "ok": True, "checked_at": cache["at"]}
+    return _result(cache, True)
 
 
 def _norm(s: str) -> str:

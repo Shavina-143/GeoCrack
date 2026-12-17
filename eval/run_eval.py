@@ -23,8 +23,9 @@ labels.csv columns:
                    results are reported per source; only "real" + "web" go in the submission
     notes          anything (where/when it was taken)
 
-Gemini's answers are saved in eval/results/raw/, so running again is free.
-Use --fresh to ask Gemini again (e.g. after changing a prompt).
+Gemini's answers are saved in eval/results/raw/, so running again is free. A saved answer from a
+different model is asked again automatically. Use --fresh to ask again anyway (e.g. after changing a prompt).
+Photos are shrunk to 1600 px on the long side first, exactly as the app does before upload.
 
 Run:
     python -m eval.run_eval
@@ -33,9 +34,11 @@ Run:
 
 import argparse
 import csv
+import io
 import json
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -44,7 +47,30 @@ LABELS = HERE / "labels.csv"
 OUT = HERE / "results"
 RAW = OUT / "raw"
 
+MAX_SIDE = 1600          # same as shrinkPhoto() in web/src/common.jsx
 GROWTH = {"wider", "longer", "new_cracks"}
+
+
+def _model() -> str:
+    from core import ai
+    return ai.MODEL
+
+
+def _as_sent_by_app(path: Path) -> tuple[bytes, str]:
+    """The photo as the app would upload it: at most 1600 px on the long side, JPEG."""
+    from core import ai
+    data = path.read_bytes()
+    try:
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        if max(im.size) <= MAX_SIDE and len(data) < 700 * 1024:
+            return data, ai._mime(str(path))
+        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        out = io.BytesIO()
+        im.convert("RGB").save(out, "JPEG", quality=85)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return data, ai._mime(str(path))
 STRONG = {"medium", "high"}
 
 
@@ -53,18 +79,20 @@ def _ask_gemini(row: dict, fresh: bool, pause: float) -> dict:
     RAW.mkdir(parents=True, exist_ok=True)
     cache = RAW / f"{row['id']}.json"
     if cache.exists() and not fresh:
-        return json.loads(cache.read_text(encoding="utf-8"))
+        saved = json.loads(cache.read_text(encoding="utf-8"))
+        if saved.get("_model") == _model():
+            return saved
 
     from core import ai  # only needed when we really call Gemini
-    photo = PHOTOS / row["photo"]
+    photo, mime = _as_sent_by_app(PHOTOS / row["photo"])
     t0 = time.time()
     if row["task"] == "signs":
-        answer = ai.check_signs(photo.read_bytes(), ai._mime(str(photo)))
+        answer = ai.check_signs(photo, mime)
     else:
-        before = PHOTOS / row["before_photo"]
-        answer = ai.compare_crack(before.read_bytes(), photo.read_bytes(),
-                                  "earlier", "later", ai._mime(str(photo)))
+        before, _ = _as_sent_by_app(PHOTOS / row["before_photo"])
+        answer = ai.compare_crack(before, photo, "earlier", "later", mime)
     answer["_seconds"] = round(time.time() - t0, 1)
+    answer["_model"] = ai._active_model           # the model that really answered (backup models included)
     cache.write_text(json.dumps(answer, ensure_ascii=False, indent=2), encoding="utf-8")
     time.sleep(pause)  # be kind to the free quota
     return answer
@@ -113,8 +141,16 @@ def _pct(a: int, b: int) -> str:
     return f"{a}/{b} ({100 * a / b:.0f}%)" if b else "-"
 
 
-def summarise(rows: list[dict]) -> str:
-    lines = ["# GeoCrack - Gemini evaluation", ""]
+def summarise(rows: list[dict], models: set[str] | None = None) -> str:
+    n_signs = sum(r["task"] == "signs" for r in rows)
+    n_pairs = sum(r["task"] == "compare" for r in rows)
+    by_src = {s: sum(r.get("source") == s for r in rows) for s in ("real", "web", "synthetic")}
+    lines = ["# GeoCrack - Gemini evaluation", "",
+             f"- Run on: {date.today().isoformat()}",
+             f"- Model: {', '.join(sorted(models or {_model()}))}",
+             f"- Items: {n_signs} single photos, {n_pairs} crack photo pairs "
+             f"({by_src['real']} our own, {by_src['web']} from the web, {by_src['synthetic']} AI-generated test images)",
+             f"- Photos sent at most {MAX_SIDE} px on the long side, as the app does", ""]
     groups = [("All photos", rows)]
     for src in ("real", "web", "synthetic"):
         part = [r for r in rows if r.get("source") == src]
@@ -207,7 +243,12 @@ def main() -> None:
             w = csv.DictWriter(f, fieldnames=keys)
             w.writeheader()
             w.writerows(rows)
-    summary = summarise(rows)
+    models = set()
+    for r in rows:
+        f = RAW / f"{r['id']}.json"
+        if f.exists():
+            models.add(json.loads(f.read_text(encoding="utf-8")).get("_model") or "unknown")
+    summary = summarise(rows, models)
     if problems:
         summary += "\n## Skipped\n" + "\n".join(f"- {p}" for p in problems) + "\n"
     (OUT / "summary.md").write_text(summary, encoding="utf-8")
