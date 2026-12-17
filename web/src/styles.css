@@ -725,3 +725,5 @@ svg.hourly .tick.gust { fill: var(--amber); }
 .addr-field .input { background: var(--paper); }
 .photo-tips ol { margin: 0; padding-left: 1.2rem; }
 .photo-tips li { margin: .15rem 0; }
+/* 9 tiles since 17 Dec: always 3 x 3 */
+@media (min-width: 640px) { .tiles { grid-template-columns: repeat(3, 1fr); } }

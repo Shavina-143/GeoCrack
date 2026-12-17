@@ -138,10 +138,11 @@ function AllWarnings({ w: where, demo, onBack }) {
   )
 }
 
+// One "Warnings & weather" tile replaces NBRI warnings, Rainfall, Flood watch and Cyclone alert:
+// all four opened the same Hazard watch page (17 Dec). The old routes still work for old links.
 const TILES = [
-  ['sos', '🆘', 'tile_sos', 'red'], ['crack', '⛰️', 'tile_crack', 'green'], ['road', '🚧', 'tile_road', 'gold'],
-  ['trip', '🧭', 'tile_trip', 'green'], ['closed', '⛔', 'tile_closed', 'gold'], ['nbri', '🏛️', 'tile_nbri', 'green'],
-  ['rain', '🌧️', 'tile_rain', 'blue'], ['flood', '🌊', 'tile_flood', 'blue'], ['cyclone', '🌀', 'tile_cyclone', 'blue'],
+  ['sos', '🆘', 'tile_sos', 'red'], ['crack', '⛰️', 'tile_crack', 'green'], ['hazard', '⚠️', 'tile_hazard', 'blue'],
+  ['road', '🚧', 'tile_road', 'gold'], ['closed', '⛔', 'tile_closed', 'gold'], ['trip', '🧭', 'tile_trip', 'green'],
   ['notices', '📢', 'tile_notices', 'gold'], ['assist', '🙋', 'tile_assist', 'red'], ['help', '🏥', 'tile_help', 'red'],
 ]
 
@@ -177,7 +178,7 @@ function HomeStatus({ w, demo, go, c, n }) {
   const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
   const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
   return (
-    <button className={`home-status lv-${tone}`} onClick={() => go('rain')} aria-live="polite">
+    <button className={`home-status lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
       <span className="hs-dot" aria-hidden="true" />
       <span className="grow"><b>{title}</b>
         {why && <span className="hs-line">{why}</span>}
@@ -196,16 +197,17 @@ export function ResidentHome({ user, w, demo, go }) {
   const word = lvl => (lvl ? t(`lvl_${lvl}`) : '')
   const rain = c?.rain
   // Each tile only flags its own warning; the warning itself is on that tile's page.
+  const RANK = { advisory: 0, yellow: 1, amber: 2, red: 3 }
+  const worst = ['heavy_rain', 'strong_wind', 'flood', 'cyclone', 'lightning', 'landslide'].map(k => lv[k]).filter(Boolean)
+    .sort((a, b) => (RANK[b] || 0) - (RANK[a] || 0))[0]
+  const hazHot = !!(n?.your_district_warned || worst || st?.cyclone_name || st?.situation_yours)
   const info = {
-    rain: word(lv.heavy_rain) || word(lv.strong_wind) || (rain ? `${Math.round(rain.rain_past_24h)} mm` : ''),
-    flood: word(lv.flood),
-    cyclone: st?.cyclone_name || word(lv.cyclone),
+    hazard: n?.your_district_warned ? t('tile_warned') : worst ? word(worst) : st?.cyclone_name
+      || (rain ? fill(t('tile_hazard_rain'), { mm: Math.round(rain.rain_next_24h ?? 0) }) : ''),
     closed: st ? fill(t('tile_closed_n'), { n: st.roads }) : '',
-    nbri: n?.reachable && n.your_district_warned ? t('tile_warned') : '',
     notices: st?.notices ? String(st.notices) : '',
   }
-  const hot = { nbri: n?.your_district_warned, rain: !!(lv.heavy_rain || lv.strong_wind), flood: !!lv.flood || st?.situation_yours,
-    cyclone: !!lv.cyclone || !!st?.cyclone_name, closed: st?.roads > 0, notices: st?.notices > 0 }
+  const hot = { hazard: hazHot, closed: st?.roads > 0, notices: st?.notices > 0 }
   return (
     <div className="page">
       <Hero kicker={user?.name ? `${t('hello')}, ${user.name}` : null} title={t('web_h_resident')} sub={t('web_sub_resident')}
@@ -349,7 +351,8 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   const n = useNbri(w.where)
   const wr = useWarnings(w.where, demo)
   const st = useTileStatus(w.where, demo)
-  const [tab, setTab] = useState(initial)
+  const [tab, setTab] = useState(initial === 'auto' ? 'landslide' : initial)
+  const [picked, setPicked] = useState(initial !== 'auto')
   const r = c?.rain
   const here = wr?.here || []
   const rainLv = !r ? 0 : r.rain_past_24h >= 150 ? 3 : r.rain_past_24h >= 100 ? 2 : r.rain_past_24h >= 75 ? 1 : 0
@@ -362,6 +365,8 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   }
   const overall = Math.max(lv.landslide, lv.flood, lv.storm)
   const top = overall ? HUB_TABS.find(([k]) => lv[k] === overall)[0] : null
+  // Opened from the home tile: show the most serious hazard first, until the person picks a tab.
+  useEffect(() => { if (!picked && top && top !== tab) setTab(top) }, [top, picked])
   const line = [null, 75, 100, 150][rainLv]
   const reasons = [
     ...here.map(x => `${HAZ_ICON[x.hazard] || '⚠️'} ${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}`),
@@ -386,7 +391,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
       <div className="hub-tabs" role="tablist">
         {HUB_TABS.map(([k, icon, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${LV_NAME[lv[k]]}${tab === k ? ' on' : ''}`}
-            onClick={() => setTab(k)}>
+            onClick={() => { setTab(k); setPicked(true) }}>
             <span aria-hidden="true">{icon}</span> {t(label)} <i className="hub-pip" />
             {top === k && <span className="hub-top">▲ {t('hub_highest')}</span>}
           </button>))}
@@ -543,6 +548,7 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
       </Shell>)
     case 'warnings': return <AllWarnings w={w.where} demo={demo} onBack={back} />
     case 'closed': return <ClosedRoadsScreen w={w} onBack={back} />
+    case 'hazard': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="auto" />
     case 'rain': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="landslide" />
     case 'flood': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="flood" />
     case 'cyclone': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="storm" />

@@ -263,6 +263,8 @@ _R2 = {
     "rw_not_official": ("Rain forecast (Open-Meteo), not an official NBRO warning. Use it to get ready.",
                         "වැසි පුරෝකථනය (Open-Meteo), නිල NBRO අනතුරු ඇඟවීමක් නොවේ. සූදානම් වීමට භාවිත කරන්න.",
                         "மழை முன்னறிவிப்பு (Open-Meteo), அதிகாரபூர்வ NBRO எச்சரிக்கை அல்ல. தயாராவதற்குப் பயன்படுத்துங்கள்."),
+    "tile_hazard": ("Warnings & weather", "අනතුරු ඇඟවීම් සහ කාලගුණය", "எச்சரிக்கைகள் & வானிலை"),
+    "tile_hazard_rain": ("Next 24 h: {mm} mm", "ඉදිරි පැය 24: මි.මී. {mm}", "அடுத்த 24 மணி: {mm} மி.மீ."),
     "rw_spots": ("Your open report spots", "ඔබේ විවෘත වාර්තා ස්ථාන", "உங்கள் திறந்த அறிக்கை இடங்கள்"),
 }
 for _k, (_en, _si, _ta) in _R2.items():
