@@ -78,3 +78,19 @@ def test_whether_the_ai_key_is_resting_is_not_public(app):
     assert "gemini_keys" not in client.get("/api/health").json()
     sup = login(client, "4821").json()["token"]
     assert "gemini_keys" in client.get("/api/health", headers=auth(sup)).json()
+
+
+def test_the_last_real_dmc_report_stays_for_a_week_when_gemini_finds_nothing_new(app, monkeypatch, tmp_path):
+    import datetime as dt
+    import core.incidents as INC
+    from core import ai
+    monkeypatch.setattr(INC, "DATA", tmp_path)
+    monkeypatch.setattr(INC, "_load", lambda name: {"at": 0, "item": None, "last_good": {
+        "event": "Cyclone Kaani", "as_of": (dt.date.today() - dt.timedelta(days=4)).isoformat(), "people_affected": 90410}})
+    def down(*a, **k):
+        raise RuntimeError("quota")
+    monkeypatch.setattr(ai, "_call_gemini", down)
+    assert INC.situation(fresh=True)["event"] == "Cyclone Kaani"            # 4 days old: still shown, with its date
+    monkeypatch.setattr(INC, "_load", lambda name: {"at": 0, "item": None, "last_good": {
+        "event": "Old storm", "as_of": (dt.date.today() - dt.timedelta(days=9)).isoformat()}})
+    assert INC.situation(fresh=True) is None                                 # 9 days old: not shown

@@ -208,7 +208,8 @@ def notice_applies(n: dict, place: dict) -> bool:
 
 # ---------- DMC situation report (Gemini + Google Search, cached) ----------
 
-SITUATION_FILE = "situation.json"
+SITUATION_FILE = "situation_v2.json"     # v2 (17 Dec): 7-day window, keeps the last good report
+SITUATION_DAYS = 7
 SITUATION_SECONDS = 60 * 60
 DEMO_SITUATION = {
     "event": "Cyclone Kaani", "as_of": "2026-12-09", "issuer": "Disaster Management Centre (via News 1st)",
@@ -236,7 +237,7 @@ def situation(fresh: bool = False, demo: bool = False) -> dict | None:
         from core.news import _match_source, _web_sources
         prompt = (
             f"Today is {date.today().isoformat()}. Find the LATEST Disaster Management Centre (DMC) Sri Lanka situation "
-            f"report about floods, landslides, cyclones or severe weather from the last 3 days. Return ONLY one JSON object:\n"
+            f"report about floods, landslides, cyclones or severe weather from the last {SITUATION_DAYS} days. Return ONLY one JSON object:\n"
             f'{{"event": "name or cause", "as_of": "YYYY-MM-DD", "people_affected": int, "deaths": int|null, '
             f'"missing": int|null, "houses_damaged": int|null, "safety_centres": int|null, "people_in_centres": int|null, '
             f'"districts": ["affected districts in English"], "worst": "district", "source": "site name"}}\n'
@@ -248,10 +249,22 @@ def situation(fresh: bool = False, demo: bool = False) -> dict | None:
         item = {**item, "source_url": url, "issuer": "Disaster Management Centre", "demo": False} if item and url else None
     except Exception as e:
         print(f"situation: failed ({type(e).__name__}: {e})", file=sys.stderr)
-        return cache.get("item") if isinstance(cache, dict) else None
+        item = None
+    if not item:                       # nothing new found (or Gemini busy): keep the last real report while it is recent
+        old = cache.get("item") or cache.get("last_good") if isinstance(cache, dict) else None
+        item = old if _recent(old) else None
     DATA.mkdir(parents=True, exist_ok=True)
-    write_json((DATA / SITUATION_FILE), {"at": time.time(), "item": item})
+    write_json((DATA / SITUATION_FILE), {"at": time.time(), "item": item,
+                                         "last_good": item or (cache.get("last_good") if isinstance(cache, dict) else None)})
     return item
+
+
+def _recent(item: dict | None) -> bool:
+    """A situation report is shown for SITUATION_DAYS after its own date (it carries that date on screen)."""
+    try:
+        return bool(item) and (date.today() - date.fromisoformat(str(item.get("as_of"))[:10])).days <= SITUATION_DAYS
+    except ValueError:
+        return False
 
 
 # ---------- trip check ----------
