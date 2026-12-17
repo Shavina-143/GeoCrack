@@ -16,7 +16,7 @@ function useConditions(where, demo) {
   useEffect(() => {
     if (!where) return
     let live = true
-    get('/api/conditions', { lat: where.lat, lng: where.lng, lang, demo }).then(x => live && setC(x)).catch(() => {})
+    get('/api/conditions', { lat: where.lat, lng: where.lng, lang, demo }).then(x => live && setC(x)).catch(() => live && setC({}))
     return () => { live = false }
   }, [where?.lat, where?.lng, demo])
   return c
@@ -27,7 +27,7 @@ function useNbri(where) {
   const [n, setN] = useState(null)
   useEffect(() => {
     if (!where?.gn?.district) return
-    get('/api/nbri', { lang, district: where.gn.district, ds: where.gn.ds }).then(setN).catch(() => {})
+    get('/api/nbri', { lang, district: where.gn.district, ds: where.gn.ds }).then(setN).catch(() => setN({ reachable: false }))
   }, [where?.gn?.district, lang])
   return n
 }
@@ -101,7 +101,7 @@ function OfficialStatus({ w }) {
     <a href="https://meteo.gov.lk" target="_blank" rel="noreferrer">meteo.gov.lk ↗</a></p>
 }
 
-export function WarningsHere({ where, demo, go, filter, limit, skipForecast }) {
+export function WarningsHere({ where, demo, go, filter, limit, skipForecast, quietWhenEmpty }) {
   const { t } = useT()
   const w = useWarnings(where, demo)
   const [more, setMore] = useState(false)
@@ -109,12 +109,13 @@ export function WarningsHere({ where, demo, go, filter, limit, skipForecast }) {
   if (!w) return null
   const keep = x => !filter || filter.includes(x.hazard)
   const here = w.here.filter(keep), fc = skipForecast ? [] : w.forecast.filter(keep)
+  if (quietWhenEmpty && w.ok && !here.length && !fc.length) return null      // the status card already says "no warning"
   return (
     <section className="warnings" aria-label={t('warn_title_here')}>
       <div className="row"><h2 className="grow">⚠️ {t('warn_title_here')}</h2>
         {go && <button className="btn ghost small" onClick={() => go('warnings')}>{t('warn_all')} ›</button>}</div>
       <OfficialStatus w={w} />
-      {!here.length && <div className="notice info"><span className="ico">🏛️</span><div>{t('warn_none_here')}</div></div>}
+      {!here.length && !quietWhenEmpty && <div className="notice info"><span className="ico">🏛️</span><div>{t('warn_none_here')}</div></div>}
       {[...here, ...fc].slice(0, more || !limit ? 99 : limit).map(x => <WarningCard key={x.id} w={x} />)}
       {limit && !more && here.length + fc.length > limit &&
         <button className="btn" onClick={() => setMore(true)}>+ {fill(t('warn_more'), { n: here.length + fc.length - limit })}</button>}
@@ -154,6 +155,38 @@ function useTileStatus(where, demo) {
   return s
 }
 
+/* One line at the top of home: is there a warning here, and how much rain is coming.
+   Never says "safe": the lowest message is "no warnings, keep watching". If nothing could be checked,
+   it says so in grey, never green. Taps open the warnings page. */
+function HomeStatus({ w, demo, go, c, n }) {
+  const { t } = useT()
+  const wr = useWarnings(w.where, demo)
+  if (!w.where) return null
+  const r = c?.rain
+  const here = wr?.here || []
+  const rainLv = !r ? 0 : r.rain_past_24h >= 150 ? 3 : r.rain_past_24h >= 100 ? 2 : r.rain_past_24h >= 75 ? 1 : 0
+  const nbriLv = n?.your_district_warned ? Math.min(3, n.ds_level || 1) : 0
+  const offLv = Math.max(0, ...here.map(x => LV_RANK[x.level] || 0))
+  const lvl = Math.max(rainLv, nbriLv, offLv)
+  const place = (w.where.gn_line || '').split(' · ')[0]
+  const loading = !wr || c === null || (n === null && !!w.where.gn?.district)
+  const unknown = !loading && !lvl && (wr && !wr.ok) && !r
+  const first = here.find(x => (LV_RANK[x.level] || 0) === lvl)
+  const title = loading ? t('web_loading') : unknown ? t('home_unknown') : lvl ? t(`hub_lv_${lvl}`) : fill(t('home_none'), { p: place })
+  const why = lvl ? (nbriLv === lvl ? fill(t('hub_r_nbri'), { d: n.your_district }) : first ? first.title : fill(t('hub_r_rain'), { mm: Math.round(r?.rain_past_24h || 0), n: rainLv, line: [null, 75, 100, 150][rainLv] })) : ''
+  const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
+  const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
+  return (
+    <button className={`home-status lv-${tone}`} onClick={() => go('rain')} aria-live="polite">
+      <span className="hs-dot" aria-hidden="true" />
+      <span className="grow"><b>{title}</b>
+        {why && <span className="hs-line">{why}</span>}
+        <span className="hs-line">{[rainLine, !lvl && !loading && !unknown ? t('home_keep_watching') : ''].filter(Boolean).join(' · ')}</span></span>
+      <span aria-hidden="true">›</span>
+    </button>
+  )
+}
+
 export function ResidentHome({ user, w, demo, go }) {
   const { t } = useT()
   const c = useConditions(w.where, demo)
@@ -180,6 +213,7 @@ export function ResidentHome({ user, w, demo, go }) {
       <div className="lift">
         <WherePicker w={w} compact />
       </div>
+      <HomeStatus w={w} demo={demo} go={go} c={c} n={n} />
       <h2 className="tiles-title">{t('web_tiles_title')}</h2>
       <div className="tiles">
         {TILES.map(([k, icon, label, tone]) => (
@@ -230,7 +264,7 @@ function SosScreen({ w, onBack }) {
     if (photo) f.append('photo', photo)
     f.append('lang', lang)
     if (where?.src === 'demo') f.append('spot_id', where.spot_id)
-    f.append('lat', where.lat); f.append('lng', where.lng)
+    f.append('lat', where.lat); f.append('lng', where.lng); f.append('address', where.address || '')
     try { setRes(await postForm('/api/sos', f)); setState('sent') } catch { setState('offline') }
   }
   const smsBody = `GeoCrack EMERGENCY: ground moving at ${where?.gn_line || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}).`
@@ -359,18 +393,18 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
       </div>
 
       <div className="hub-grid">
-        <div className="hub-tile"><div className="k">🌧️ {t('hub_t_rain')}</div>
-          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} · {Math.round(r.rain_next_24h)} <small>mm</small></> : '–'}</div>
-          <div className="s">{t('hub_past_next')}</div></div>
+        <div className="hub-tile"><div className="k">🌧️ {t('hub_t_rain24')}</div>
+          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} <small>mm</small></> : '–'}</div>
+          <div className="s">{r ? fill(t('hub_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''}</div></div>
         <div className="hub-tile"><div className="k">💨 {t('wind_gust')}</div>
           <div className="v">{r ? <>{Math.round(r.gust_max_24h)} <small>km/h</small></> : '–'}</div>
           <div className="s">{t('rain_next')}</div></div>
         <div className="hub-tile"><div className="k">🏛️ {t('hub_t_official')}</div>
-          <div className="v">{wr ? here.length : '–'}</div>
+          <div className="v">{wr ? here.length + (nbriLv ? 1 : 0) : '–'}</div>
           <div className="s">{(w.where?.gn_line || '').split(' · ').pop()}</div></div>
-        <button className="hub-tile link" onClick={() => go('closed')}><div className="k">⛰️ {t('hub_t_ground')}</div>
-          <div className="v">{st ? <>{st.cracks_here ?? 0} · {st.roads}</> : '–'}</div>
-          <div className="s">{t('hub_ground_sub')}</div></button>
+        <button className="hub-tile link" onClick={() => go('closed')}><div className="k">⛰️ {t('hub_t_cracks')}</div>
+          <div className="v">{st ? st.cracks_here ?? 0 : '–'}</div>
+          <div className="s">{st ? fill(t('hub_roads_n'), { n: st.roads ?? 0 }) : ''}</div></button>
       </div>
 
       {tab === 'landslide' && <>
@@ -378,7 +412,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
           : c && <div className="empty">{t('map_rain_unavailable')}</div>}
         <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />
       </>}
-      <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast />
+      <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast quietWhenEmpty />
       {tab === 'flood' && <>
         <div className="notice info"><span className="ico">🌊</span><div>{t('hub_rivers')}{' '}
           <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} ↗</a></div></div>
@@ -388,7 +422,8 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
         <SituationCard where={w.where} demo={demo} />
         {sea.length > 0 && <section className="warnings"><h2>⚓ {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
       </>}
-      {r && <HourlyChart rain={r.hourly_next || []} gust={r.gust_hourly_next || []} />}
+      {r && (Math.max(0, ...(r.hourly_next || [])) >= 0.5 || Math.max(0, ...(r.gust_hourly_next || [])) >= 40) &&
+        <HourlyChart rain={r.hourly_next || []} gust={r.gust_hourly_next || []} />}
       <OfficialNote which={tab === 'flood' ? ['irrigation', 'dmc', 'met'] : tab === 'storm' ? ['met', 'dmc'] : ['met', 'dmc']} gov />
     </Shell>
   )

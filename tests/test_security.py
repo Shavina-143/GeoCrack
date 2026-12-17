@@ -66,7 +66,7 @@ def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):
 def test_wrong_pin_and_unknown_officer_are_refused_the_same_way(app):
     client, api = app
     api.LOGIN_FAILS.clear()
-    for r in (login(client, "0000"), login(client, "7391", "gn-nobody"), login(client, "4821", "gn-hatton")):
+    for r in (login(client, "0000"), login(client, "0000", "gn-nobody"), login(client, "4821", "gn-hatton")):
         assert r.status_code == 403 and r.json()["error"] == "wrong_login"
     api.LOGIN_FAILS.clear()
 
@@ -76,6 +76,17 @@ def test_the_area_comes_from_the_account_not_the_request(app):
     j = login(client, "7391", "gn-hatton", gn="__all__", name="Someone else").json()
     assert j["gn"] == "Hatton South" and j["name"] == ACCOUNTS["gn-hatton"]["name"]
     assert login(client, "4821").json()["gn"] == "__all__"          # the PIN alone also works
+
+
+def test_a_name_typed_in_the_officer_id_box_still_signs_in_with_the_pin(app):
+    """Judges were given only the PIN; typing their own name in the ID box must not lock them out."""
+    client, api = app
+    api.LOGIN_FAILS.clear()
+    j = login(client, "4821", "Judge Perera").json()
+    assert j["gn"] == "__all__" and j["officer_id"] == "gn-demo-1"
+    j = login(client, "7391", "my name").json()
+    assert j["gn"] == "Hatton South"                                 # area still from the account
+    assert login(client, "4821", "gn-hatton").status_code == 403     # a real ID needs its own PIN
 
 
 def test_five_wrong_tries_lock_sign_in_for_a_minute(app):

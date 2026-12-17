@@ -1,4 +1,4 @@
-# BimSanna - Gemini evaluation
+# GeoCrack - Gemini evaluation
 
 ## Warning signs in one photo (12 photos)
 

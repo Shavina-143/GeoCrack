@@ -189,13 +189,16 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             </div>
             <Assessment a={d.assessment} level={d.level} />
             <p className="small muted" style={{ margin: '.4rem 0' }}>📍 {d.place} · 🕒 {d.at}{d.visitor_from ? ` · ${t('reported_by_visitor')}: ${d.visitor_from}` : ''}</p>
+            {d.address && <p className="small" style={{ margin: '0 0 .4rem' }}>🏠 {t('addr_given')}: <b>{d.address}</b></p>}
             <MiniMap lat={d.lat} lng={d.lng} />
 
             {d.alert?.status === 'awaiting_gn' && (
               <div className="decide">
                 <b>⚠️ {t('board_alert_pending')}</b>
                 <label className="field" style={{ marginTop: '.5rem' }}><span>{t('safe_place')}</span>
-                  <select className="input" value={safe} onChange={e => setSafe(e.target.value)}>{d.alert.safe_places.map(p => <option key={p}>{p}</option>)}</select></label>
+                  {d.alert.safe_places.length > 0
+                    ? <select className="input" value={safe} onChange={e => setSafe(e.target.value)}>{d.alert.safe_places.map(p => <option key={p}>{p}</option>)}</select>
+                    : <input className="input" value={safe} placeholder={t('no_centre_type')} onChange={e => setSafe(e.target.value)} />}</label>
                 <div className="row">
                   <button className="btn danger" disabled={busy} onClick={() => act(() => post(`/api/officer/alerts/${d.alert.id}/confirm`, { safe_place: safe }), t('web_sent'))}>{t('confirm_alert')} ({d.alert.households})</button>
                   <button className="btn" disabled={busy || !note.trim()} onClick={() => act(() => post(`/api/officer/alerts/${d.alert.id}/dismiss`, { reason: note }))}>{t('dismiss_alert')}</button>

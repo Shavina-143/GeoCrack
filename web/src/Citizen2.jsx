@@ -42,7 +42,13 @@ export function Shelters({ where }) {
   return (
     <section className="section" style={{ marginTop: '1rem' }}>
       <h3 style={{ marginBottom: '.6rem' }}>🏫 {t('shelters_title')}</h3>
-      {list === null ? <p className="muted">{t('web_loading')}</p> : !list.length ? <div className="empty">{t('shelters_none')}</div>
+      {list === null ? <p className="muted">{t('web_loading')}</p> : !list.length ? <div className="notice info"><span className="ico">🏫</span><div>
+          {t('shelters_none_15')}
+          {where?.lat != null && <div style={{ marginTop: '.5rem' }}>
+            <a className="btn small" href={`https://www.google.com/maps/search/school+OR+community+hall/@${where.lat},${where.lng},14z`}
+              target="_blank" rel="noreferrer">🗺️ {t('shelters_halls_map')} ↗</a>
+            <div className="small muted" style={{ marginTop: '.3rem' }}>{t('shelters_halls_note')}</div></div>}
+        </div></div>
         : list.slice(0, 5).map(s => (
           <div key={s.id} className="item lv-green">
             <Dot level="green" />
@@ -74,7 +80,7 @@ export function Notices({ where }) {
 }
 
 /* ---------- ask for help ---------- */
-const ASSIST = ['transport', 'food_water', 'medical', 'shelter', 'other']
+const ASSIST = ['missing', 'transport', 'food_water', 'medical', 'shelter', 'other']
 export function AssistForm({ where }) {
   const { t } = useT()
   const [kind, setKind] = useState('')
@@ -87,16 +93,23 @@ export function AssistForm({ where }) {
     try { setDone(await post('/api/assist', { type: kind, people, note, lat: where.lat, lng: where.lng })) } catch { setDone({ error: true }) }
     setBusy(false)
   }
-  if (done && !done.error) return <div className="notice ok big"><span className="ico">✅</span><div><b>{fill(t('assist_sent'), { ref: done.ref })}</b></div></div>
+  if (done && !done.error) return <>
+    <div className="notice ok big"><span className="ico">✅</span><div><b>{fill(t('assist_sent'), { ref: done.ref })}</b></div></div>
+    {kind === 'missing' && <div className="notice bad" style={{ marginTop: '.7rem' }}><span className="ico">📞</span><div>
+      <b>{t('missing_call')}</b>
+      <div className="row" style={{ marginTop: '.5rem' }}><a className="btn danger" href="tel:119">📞 119</a><a className="btn danger" href="tel:117">📞 117</a></div></div></div>}
+  </>
   return (
     <div className="panel">
       <fieldset className="tick"><legend>{t('assist_type')}</legend>
         {ASSIST.map(k => <label key={k} className={kind === k ? 'on' : ''}><input type="radio" name="assist" checked={kind === k} onChange={() => setKind(k)} />
           <span className="box" aria-hidden="true">{kind === k ? '✓' : ''}</span>{t(`as_${k}`)}</label>)}
       </fieldset>
-      <label className="field"><span>{t('assist_people')}</span>
+      {kind === 'missing' && <div className="notice info small"><span className="ico">🔒</span><div>{t('missing_private')}</div></div>}
+      <label className="field"><span>{t(kind === 'missing' ? 'missing_people' : 'assist_people')}</span>
         <input className="input" type="number" min="1" max="200" value={people} onChange={e => setPeople(e.target.value)} style={{ maxWidth: 120 }} /></label>
-      <label className="field"><span>{t('assist_note')}</span><textarea className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
+      <label className="field"><span>{t(kind === 'missing' ? 'missing_note' : 'assist_note')}</span><textarea className="input" value={note}
+        placeholder={kind === 'missing' ? t('missing_note_hint') : ''} onChange={e => setNote(e.target.value)} /></label>
       <button className="btn primary big" disabled={!kind || !where || busy} onClick={send}>{busy ? t('web_sending') : `🙋 ${t('assist_send')}`}</button>
       {done?.error && <div className="notice bad" style={{ marginTop: '.7rem' }}>{t('web_offline')}</div>}
     </div>

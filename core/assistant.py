@@ -73,8 +73,8 @@ WARNING_SIGNS = (
 PHOTO_TIPS = (
     "Only take photos where it is safe. Never go near a slope that is moving, and never go back to a "
     "place you were told to leave (Level 3). Take the photo in daylight, close enough that the crack "
-    "fills most of the picture. Something of known size next to the crack, such as a pen or a slipper, "
-    "helps show how wide it is. For a follow-up photo, stand in the same place and use the same angle."
+    "fills most of the picture. A coin next to the crack "
+    "(only if it can be reached safely) helps show how wide it is. For a follow-up photo, stand in the same place and use the same angle."
 )
 
 RULES = (
@@ -357,9 +357,120 @@ def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]
     return answer
 
 
+# ---------- answers without AI (used when Gemini is down) ----------
+# Fixed text plus the app's own data, so the suggested questions still work on stage and in a storm.
+# Sinhala and Tamil are drafts like the rest of the app's messages (see core/messages.py CHECKED).
+
+FIXED = {
+    "busy": ("The AI helper is busy right now, so here is the answer from the app's own data.",
+             "AI සහායකයා දැන් කාර්යබහුලයි. මෙන්න යෙදුමේම දත්ත අනුව පිළිතුර.",
+             "AI உதவியாளர் இப்போது பணியில் உள்ளது. செயலியின் சொந்தத் தரவின்படி பதில் இதோ."),
+    "nbri_level": ("Official NBRI level for {ds}: {lvl}.", "{ds} සඳහා නිල NBRI මට්ටම: {lvl}.",
+                   "{ds} க்கான அதிகாரபூர்வ NBRI நிலை: {lvl}."),
+    "no_nbri": ("no NBRI warning", "NBRI අනතුරු ඇඟවීමක් නැත", "NBRI எச்சரிக்கை இல்லை"),
+    "near_report": ("Latest report within 1 km: {lvl}.", "කි.මී. 1ක් ඇතුළත නවතම වාර්තාව: {lvl}.",
+                    "1 கி.மீ.க்குள் சமீபத்திய அறிக்கை: {lvl}."),
+    "no_near_report": ("No report within 1 km.", "කි.මී. 1ක් ඇතුළත වාර්තා නැත.", "1 கி.மீ.க்குள் அறிக்கை இல்லை."),
+    "rain": ("Rain here: {past} mm in the last 24 hours, about {next} mm expected in the next 24 hours.",
+             "මෙහි වැසි: පසුගිය පැය 24 තුළ මි.මී. {past}, ඉදිරි පැය 24 තුළ මි.මී. {next} පමණ අපේක්ෂිතයි.",
+             "இங்கு மழை: கடந்த 24 மணி நேரத்தில் {past} மி.மீ., அடுத்த 24 மணி நேரத்தில் சுமார் {next} மி.மீ. எதிர்பார்க்கப்படுகிறது."),
+    "keep_watching": ("Never treat this as safe. Keep watching for new cracks, and call 117 if you are in danger.",
+                      "මෙය ආරක්ෂිත යැයි නොසිතන්න. නව ඉරිතැලීම් ගැන අවධානයෙන් සිටින්න. අනතුරක නම් 117 අමතන්න.",
+                      "இதைப் பாதுகாப்பானது என்று கருத வேண்டாம். புதிய வெடிப்புகளைக் கவனியுங்கள், ஆபத்தில் இருந்தால் 117 ஐ அழைக்கவும்."),
+    "my_report": ("Your latest report: {lvl}, status: {status}.", "ඔබේ නවතම වාර්තාව: {lvl}, තත්ත්වය: {status}.",
+                  "உங்கள் சமீபத்திய அறிக்கை: {lvl}, நிலை: {status}."),
+    "no_my_report": ("You have not sent a report yet.", "ඔබ තවම වාර්තාවක් යවා නැත.", "நீங்கள் இன்னும் அறிக்கை அனுப்பவில்லை."),
+    "roads": ("Road problems checked by a GN officer within 30 km: {n}.",
+              "කි.මී. 30ක් ඇතුළත ග්‍රාම නිලධාරී පරීක්ෂා කළ මාර්ග ගැටලු: {n}.",
+              "30 கி.மீ.க்குள் கிராம உத்தியோகத்தர் சரிபார்த்த வீதிப் பிரச்சினைகள்: {n}."),
+    "numbers": ("Emergency numbers: 117 Disaster Management Centre, 1990 Suwa Seriya ambulance, 119 Police.",
+                "හදිසි අංක: 117 ආපදා කළමනාකරණ මධ්‍යස්ථානය, 1990 සුවසැරිය ගිලන් රථ, 119 පොලිසිය.",
+                "அவசர எண்கள்: 117 அனர்த்த முகாமைத்துவ நிலையம், 1990 சுவசெரிய அம்புலன்ஸ், 119 பொலிஸ்."),
+    "safe_place": ("Safe place named by your GN officer: {p}.", "ඔබේ ග්‍රාම නිලධාරී නම් කළ ආරක්ෂිත ස්ථානය: {p}.",
+                   "உங்கள் கிராம உத்தியோகத்தர் குறிப்பிட்ட பாதுகாப்பான இடம்: {p}."),
+    "no_safe_place": ("No safe place has been named for your area yet. Ask your GN officer, or call 117.",
+                      "ඔබේ ප්‍රදේශයට තවම ආරක්ෂිත ස්ථානයක් නම් කර නැත. ග්‍රාම නිලධාරීගෙන් අසන්න, නැතහොත් 117 අමතන්න.",
+                      "உங்கள் பகுதிக்கு இன்னும் பாதுகாப்பான இடம் குறிப்பிடப்படவில்லை. கிராம உத்தியோகத்தரிடம் கேளுங்கள், அல்லது 117 ஐ அழைக்கவும்."),
+    "photo": ("Stay off the slope and don't stand below it. If the ground is moving, leave and call 117. "
+              "If you can reach it safely, put a coin beside the crack. "
+              "Take the photo in daylight, close enough that the crack fills most of the picture.",
+              "බෑවුම මත හෝ ඊට පහළින් නොසිටින්න. පොළොව චලනය වේ නම්, ඉවත් වී 117 අමතන්න. "
+              "ආරක්ෂිතව ළඟා විය හැකි නම්, ඉරිතැලීම අසලින් කාසියක් තබන්න. "
+              "දිවා ආලෝකයේ, ඉරිතැලීම පින්තූරයෙන් වැඩි කොටසක් පිරෙන තරම් ළඟින් ඡායාරූපය ගන්න.",
+              "சரிவின் மீதோ அதற்குக் கீழோ நிற்காதீர்கள். நிலம் நகர்ந்தால், வெளியேறி 117 ஐ அழைக்கவும். "
+              "பாதுகாப்பாக அணுக முடிந்தால், வெடிப்பின் அருகில் ஒரு நாணயத்தை வையுங்கள். "
+              "பகல் வெளிச்சத்தில், வெடிப்பு படத்தின் பெரும்பகுதியை நிரப்பும் அளவுக்கு அருகில் புகைப்படம் எடுங்கள்."),
+    "officer": ("The AI helper is busy right now. The lists on this page are up to date: start with Level 3 and Level 2 reports.",
+                "AI සහායකයා දැන් කාර්යබහුලයි. මෙම පිටුවේ ලැයිස්තු යාවත්කාලීනයි: 3 සහ 2 මට්ටමේ වාර්තාවලින් අරඹන්න.",
+                "AI உதவியாளர் இப்போது பணியில் உள்ளது. இந்தப் பக்கத்தில் உள்ள பட்டியல்கள் புதுப்பிக்கப்பட்டவை: நிலை 3 மற்றும் நிலை 2 அறிக்கைகளுடன் தொடங்குங்கள்."),
+}
+
+
+def _fx(key: str, lang: str, **v) -> str:
+    en, si, ta = FIXED[key]
+    text = {"si": si, "ta": ta}.get(lang, en)
+    return text.format(**v)
+
+
+def fixed_answer(role: str, key: str | None, lang: str, ctx: dict) -> str | None:
+    """An answer to a suggested question built without AI, or None if there is none for that question."""
+    from core.labels import tr
+    if role == "officer":
+        return _fx("officer", lang)
+    if not key:
+        return None
+    tools = {f.__name__: f for f in _resident_tools(ctx)}
+    lvl_name = lambda lv: tr(f"level_{lv}", lang) if lv in ("red", "amber", "yellow", "green") else str(lv)
+    gn = ctx.get("gn") or {}
+    try:
+        if key in ("R1", "R2"):
+            st = tools["area_status"]()
+            nb = st.get("nbri") or {}
+            lvl = nb.get("level_for_this_area")
+            lvl = lvl if lvl and lvl != "No NBRI warning" else _fx("no_nbri", lang)
+            rep = st.get("latest_report_within_1km")
+            raw = next((r.get("level") for r in [rep] if rep), None)
+            parts = [_fx("nbri_level", lang, ds=gn.get("ds") or gn.get("gn") or "-", lvl=lvl),
+                     _fx("near_report", lang, lvl=next((lvl_name(k) for k, v in LEVEL_NAMES.items() if v == raw), raw))
+                     if rep else _fx("no_near_report", lang)]
+            rh = tools["rain_here"]()
+            if rh.get("last_24h_mm") is not None:
+                parts.append(_fx("rain", lang, past=round(rh["last_24h_mm"]), next=round(rh.get("next_24h_forecast_mm") or 0)))
+            return " ".join(parts + [_fx("keep_watching", lang)])
+        if key in ("R3", "R4"):
+            mine = tools["my_reports"]().get("reports") or []
+            if not mine:
+                return _fx("no_my_report", lang)
+            r = mine[0]
+            lv = next((k for k, v in LEVEL_NAMES.items() if v == r.get("level")), r.get("level"))
+            return _fx("my_report", lang, lvl=lvl_name(lv), status=tr(f"status_{r.get('status')}", lang)
+                       if tr(f"status_{r.get('status')}", lang) != f"status_{r.get('status')}" else r.get("status"))
+        if key == "R5":
+            return _fx("roads", lang, n=len(tools["road_alerts"]().get("road_alerts") or []))
+        if key == "R6":
+            rh = tools["rain_here"]()
+            if rh.get("error"):
+                return None
+            return _fx("rain", lang, past=round(rh.get("last_24h_mm") or 0), next=round(rh.get("next_24h_forecast_mm") or 0))
+        if key == "R7":
+            sp = tools["safe_place"]()
+            return _fx("safe_place", lang, p=sp["safe_place"]) if sp.get("safe_place") else _fx("no_safe_place", lang)
+        if key == "R8":
+            names = ["ground_crack", "wall_or_floor_crack", "leaning_tree_post_or_fence", "new_spring_or_seepage",
+                     "muddy_water", "spring_blocked_or_gone", "slope_bulge_or_slump", "fallen_rocks_or_soil"]
+            return "• " + "\n• ".join(tr("sg_" + x, lang) for x in names)
+        if key == "R9":
+            return _fx("photo", lang)
+        if key == "R10":
+            return _fx("numbers", lang)
+    except Exception as e:
+        print(f"assistant fixed answer {key}: {type(e).__name__}: {e}", file=sys.stderr)
+    return None
+
+
 def ask(role: str, question: str, lang: str = "en", context: dict | None = None,
-        history: list[dict] | None = None) -> str:
-    """One answer from the assistant. Never raises: errors become a short apology + 117."""
+        history: list[dict] | None = None, question_key: str | None = None) -> str:
+    """One answer from the assistant. Never raises: errors become a fixed answer, or a short apology + 117."""
     ctx = context or {}
     if USE_ADK:
         try:
@@ -381,6 +492,9 @@ def ask(role: str, question: str, lang: str = "en", context: dict | None = None,
         return text or "Sorry, I could not answer that. In an emergency call 117."
     except Exception as e:
         print(f"assistant: {type(e).__name__}: {e}", file=sys.stderr)
+        fixed = fixed_answer(role, question_key, lang, ctx)
+        if fixed:
+            return f"{_fx('busy', lang)}\n\n{fixed}" if role != "officer" else fixed
         return {"si": "කණගාටුයි, දැන් පිළිතුරු දිය නොහැක. හදිසි අවස්ථාවකදී 117 අමතන්න.",
                 "ta": "மன்னிக்கவும், இப்போது பதிலளிக்க முடியவில்லை. அவசர நிலையில் 117 ஐ அழைக்கவும்.",
                 }.get(lang, "Sorry, I can't answer right now. In an emergency call 117.")

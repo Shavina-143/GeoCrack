@@ -239,7 +239,7 @@ export function NbriAlert({ district, ds }) {
   if (!n) return null
   if (!n.reachable) return <NbriBanner district={district} ds={ds} />
   if (!warned) {
-    if (n.no_warning) return <NbriBanner district={district} ds={ds} />
+    if (n.no_warning || n.expired) return <NbriBanner district={district} ds={ds} />
     return <div className="notice info"><span className="ico">🏛️</span><div>
       {fill('web_warn_none_here', { list: n.districts.join(', '), d: n.your_district || district })}{' '}
       <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
@@ -356,12 +356,15 @@ export function NbriBanner({ district, ds }) {
   if (!n) return null
   if (!n.reachable) return <div className="notice info"><span className="ico">🏛️</span><div>{t('nbri_unreachable')} <a href={n.page || 'https://nbri.gov.lk'} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
   if (n.no_warning) return <div className="notice ok"><span className="ico">🏛️</span><div>{t('nbri_no_warning')} <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
+  if (n.expired) return <div className="notice info"><span className="ico">🏛️</span><div>{t('nbri_expired')}{n.issued ? ` ${t('nbri_last_one')} ${localDate(n.issued, lang)}.` : ''}{' '}
+    <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
   const lv = { 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }
   return (
     <div className="notice warn">
       <span className="ico">🏛️</span>
       <div>
         <b>{t('nbri_latest')}</b>{n.issued ? ` · ${n.issued}` : ''}
+        {n.age_unknown && <div className="small"><i>{t('nbri_age_unknown')}</i></div>}
         <div>{t('nbri_districts')}: <b>{n.districts.join(', ')}</b></div>
         {n.your_district && <div>{n.your_district_warned ? <b>{t('nbri_your_district')} ({n.your_district}).</b> : `${t('nbri_not_your_district')} (${n.your_district}).`}</div>}
         {n.ds_name && <div>📍 {n.ds_name}: <b>{n.ds_level ? t(lv[n.ds_level]) : t('nbro_none')}</b></div>}

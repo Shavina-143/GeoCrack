@@ -85,6 +85,7 @@ def _install_fakes():
     P.get_rainfall = lambda lat, lng: {"rain_24h": 160.0, "rain_72h": 300.0, "source": "test"}
     import core.rainfall as RF
     RF.get_forecast_24h = lambda lat, lng: 20.0
+    RF.get_rainfall = lambda lat, lng: {"rain_24h": 12.0, "rain_72h": 30.0, "source": "test"}
     import core.conditions as C
     C.rain_and_wind = lambda lat, lng: {"rain_past_24h": 12.0, "rain_next_24h": 8.0, "rain_next_48h": 15.0,
                                         "gust_max_24h": 30, "hourly_next": [0.5] * 24, "gust_hourly_next": [30] * 24}

@@ -32,7 +32,7 @@ import json
 from core.safe_json import read_json, write_json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -138,6 +138,39 @@ def latest_notice(max_age_s: int = 1800) -> dict:
     except Exception as e:
         print(f"nbri notice: {type(e).__name__}: {e}", file=sys.stderr)
         return saved
+
+
+NOTICE_HOURS = 24      # every NBRO message in the Cyclone Ditwah record was valid for 24 hours
+
+
+def notice_state(n: dict | None, now: datetime | None = None) -> str:
+    """"current", "expired" or "unknown" (the issue time could not be read).
+
+    A notice counts for 24 hours after it was issued. The saved copy is also returned when
+    nbri.gov.lk is down, so without this an old warning could be shown for days.
+    """
+    if not n:
+        return "unknown"
+    now = now or datetime.now()
+    when = None
+    try:
+        if n.get("issued"):
+            when = datetime.strptime(n["issued"], "%Y-%m-%d %H:%M")
+        elif n.get("published"):
+            from email.utils import parsedate_to_datetime
+            when = parsedate_to_datetime(n["published"]).astimezone().replace(tzinfo=None)
+    except (TypeError, ValueError):
+        when = None
+    if when is None:
+        return "unknown"
+    return "current" if now - when < timedelta(hours=NOTICE_HOURS) else "expired"
+
+
+def warned_districts(n: dict | None, now: datetime | None = None) -> list:
+    """Districts in the newest notice, but only while it is still in force (unknown age counts, to be safe)."""
+    if not n or n.get("no_warning") or notice_state(n, now) == "expired":
+        return []
+    return list(n.get("districts") or [])
 
 
 def pdf_link_from_notice(article_url: str) -> str | None:

@@ -42,7 +42,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from core import hazards as hz  # noqa: E402
 from core import labels as words  # noqa: E402  (all label words; no Streamlit)
 from core.alerts import allow_return, confirm_alert, dismiss_alert, list_alerts, raise_gn_alert, residents_in  # noqa: E402
-from core.emergency import EMERGENCY_NUMBERS, hospitals_link, safe_places  # noqa: E402
+from core.emergency import EMERGENCY_NUMBERS, hospitals_link  # noqa: E402
 from core.followups import follow_up_prompt, latest_by_spot, next_check_due, spots_needing_update, spots_needing_visit  # noqa: E402
 from core.geo import find_gn, gn_tree, spot_id_for  # noqa: E402
 from core.localize import district_name, place_name, place_of, translate_text  # noqa: E402
@@ -412,10 +412,11 @@ async def officer_login(req: Request):
         raise HTTPException(429, "too_many_tries")
     oid = str(b.get("officer_id", "")).strip()
     pin = str(b.get("pin", "")).strip()
-    if oid:
-        acct = accounts.get(oid)
-        ok = bool(acct) and hmac.compare_digest(pin, acct["pin"])
-    else:                                                  # PIN alone: must match exactly one account
+    if oid in accounts:                                    # a real officer ID: its own PIN only
+        acct = accounts[oid]
+        ok = hmac.compare_digest(pin, acct["pin"])
+    else:                                                  # no ID, or a name typed in the box: PIN alone,
+        # and it must match exactly one account (the area still comes from that account)
         hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin, a["pin"])]
         ok = len(hits) == 1
         oid, acct = hits[0] if ok else ("", None)
@@ -471,7 +472,7 @@ LEVEL_KEY = {3: "level_red", 2: "level_amber", 1: "level_yellow"}
 def nbri(lang: str = "en", district: str = "", ds: str = ""):
     try:
         from core.nbro_feed import NBRI_WARNINGS_PAGE, is_valid, latest_notice, load_bulletin, nbro_level, \
-            refresh_in_background
+            notice_state, refresh_in_background, warned_districts
         n = latest_notice()
         state = refresh_in_background() if n else ""
         b = load_bulletin()
@@ -480,14 +481,16 @@ def nbri(lang: str = "en", district: str = "", ds: str = ""):
         n, b, state, NBRI_WARNINGS_PAGE = {}, None, "", "https://nbri.gov.lk"
     if not n:
         return {"reachable": False, "page": NBRI_WARNINGS_PAGE}
+    age = notice_state(n)                    # "current", "expired" or "unknown"
+    active = warned_districts(n)
     out = {"reachable": True, "title": n.get("title"), "link": n.get("link"),
            "issued": n.get("issued") or (n.get("published") or "")[:22],
-           "no_warning": bool(n.get("no_warning")),
+           "no_warning": bool(n.get("no_warning")), "expired": age == "expired", "age_unknown": age == "unknown",
            "districts": [district_name(d, lang) for d in n.get("districts") or []],
            "reading": state == "reading" and not b}
     if district:
         out["your_district"] = district_name(district, lang)
-        out["your_district_warned"] = district in (n.get("districts") or [])
+        out["your_district_warned"] = district in active
     if b and district:
         lvl = nbro_level(district, ds, b) if ds else 0
         out["bulletin"] = b.get("message_id", "")
@@ -769,11 +772,56 @@ def _duplicate(items: list[dict], client_ref: str, user: dict | None) -> dict | 
                  and (not user or x.get("reported_by") in (None, user["id"]))), None)
 
 
+def _clean_address(text: str | None) -> str | None:
+    """The address or landmark the resident checked or typed. Only a note for the officer:
+    the GN division always comes from the pin, never from this text."""
+    t = " ".join((text or "").split())[:200]
+    return t or None
+
+
+_ADDR_CACHE: dict = {}
+
+
+@app.get("/api/address")
+def address(lat: float, lng: float, lang: str = "en"):
+    """Nearest street address for a pin (OpenStreetMap Nominatim, free, no key). Empty if it can't be found;
+    the person can always type it. Cached, and at most one lookup per pin, per Nominatim's rules."""
+    import urllib.parse
+    import urllib.request
+    key = (round(lat, 5), round(lng, 5), lang)
+    if key in _ADDR_CACHE:
+        return _ADDR_CACHE[key]
+    out = {"address": "", "source": ""}
+    try:
+        q = urllib.parse.urlencode({"format": "jsonv2", "lat": lat, "lon": lng, "zoom": 18,
+                                    "accept-language": {"si": "si,en", "ta": "ta,en"}.get(lang, "en")})
+        req = urllib.request.Request(f"https://nominatim.openstreetmap.org/reverse?{q}",
+                                     headers={"User-Agent": "GeoCrack/1.0 (DevFest Sri Lanka 2026 prototype)"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        a = j.get("address") or {}
+        parts = [" ".join(x for x in [a.get("house_number"), a.get("road")] if x),
+                 a.get("neighbourhood") or a.get("suburb") or a.get("village") or a.get("hamlet"),
+                 a.get("city") or a.get("town") or a.get("county")]
+        seen, text = set(), []
+        for p_ in parts:
+            if p_ and p_ not in seen:
+                seen.add(p_); text.append(p_)
+        out = {"address": ", ".join(text) or (j.get("display_name") or "")[:160], "source": "OpenStreetMap"}
+    except Exception as e:
+        print(f"address lookup: {type(e).__name__}: {e}", file=sys.stderr)
+        return out                              # not cached: try again next time
+    if len(_ADDR_CACHE) > 2000:
+        _ADDR_CACHE.clear()
+    _ADDR_CACHE[key] = out
+    return out
+
+
 @app.post("/api/report")
 async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(None),
                  note: str = Form(""), lang: str = Form("si"), demo: bool = Form(False),
                  spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-                 client_ref: str = Form(""), authorization: str | None = Header(None)):
+                 client_ref: str = Form(""), address: str = Form(""), authorization: str | None = Header(None)):
     """1. Save the original photo and the report. 2. Reply. 3. Check it (AI or fallback) in the background.
     The report never depends on Gemini answering."""
     image = await photo.read()
@@ -803,6 +851,7 @@ async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(
             "audio_mime": (audio.content_type if audio else None) or None,
             "reported_by": (user or {}).get("id"), "reporter_home_gn": (user or {}).get("home_gn"),
             "client_ref": client_ref or None, "demo_mode": demo, "status": "new",
+            "address_note": _clean_address(address),
             "level": A.FALLBACK_LEVEL, **A.pending(),    # placeholder until the check finishes
         })
     except Exception:
@@ -902,7 +951,7 @@ async def road(photo: UploadFile = File(...), audio: UploadFile | None = File(No
                note: str = Form(""), road: str = Form(""), lang: str = Form("si"),
                blockage: str = Form(""), hazard_type: str = Form(""),
                spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-               client_ref: str = Form(""), authorization: str | None = Header(None)):
+               client_ref: str = Form(""), address: str = Form(""), authorization: str | None = Header(None)):
     image = await photo.read()
     if not image:
         raise HTTPException(400, "need_photo")
@@ -921,6 +970,8 @@ async def road(photo: UploadFile = File(...), audio: UploadFile | None = File(No
         h = hz.create_hazard(w["lat"], w["lng"], user=user, note=note.strip() or None, photo_path=path,
                              road=road.strip(), resident_type=hazard_type if hazard_type in hz_TYPES else "",
                              resident_blockage=blockage if blockage in hz_BLOCKAGES else "", client_ref=client_ref)
+        if _clean_address(address):
+            _patch_hazard(h["id"], {"address_note": _clean_address(address)})
         if voice:
             hz_audio = _save_audio(voice, h["id"])
             _patch_hazard(h["id"], {"audio_path": hz_audio, "audio_mime": audio.content_type or "audio/wav"})
@@ -1022,7 +1073,7 @@ async def chat(req: Request, authorization: str | None = Header(None)):
     if not q:
         raise HTTPException(400, "empty question")
     history = [h for h in (b.get("history") or [])[-8:] if h.get("role") in ("user", "model")]
-    return {"question": q, "answer": ask(role, q, lang, ctx, history)}
+    return {"question": q, "answer": ask(role, q, lang, ctx, history, question_key=b.get("question_key") or None)}
 
 
 # ---------- map ----------
@@ -1127,7 +1178,7 @@ def _run_sos_check(job, report_id, image, mime):
 @app.post("/api/sos")
 async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang: str = Form("si"),
               lat: float | None = Form(None), lng: float | None = Form(None), spot_id: str | None = Form(None),
-              authorization: str | None = Header(None)):
+              address: str = Form(""), authorization: str | None = Header(None)):
     """Emergency: the GN is alerted at once, before any AI check. Fixed rule, not AI:
     a resident saying the ground is moving now = Level 3 until the GN decides."""
     from core.alerts import raise_sos
@@ -1141,7 +1192,7 @@ async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang:
         "lat": w["lat"], "lng": w["lng"], "taken_at": now, "level": "red",
         "reasons": ["Resident reported an emergency: ground moving / slope failing now"],
         "officer_summary": "EMERGENCY from resident. " + (note.strip() or ""),
-        "note": note.strip(), "language": lang, "status": "new",
+        "note": note.strip(), "language": lang, "status": "new", "address_note": _clean_address(address),
         "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
         "names_local": {k: gn.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")},
         "reported_by": (user or {}).get("id"), "reporter_home_gn": (user or {}).get("home_gn"),
@@ -1159,7 +1210,7 @@ async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang:
         alert = {"id": None}
         A.queue_red_alert(report, str(e), kind="sos_alert")
     jid = _job(_run_sos_check, report["id"], image, photo.content_type if photo else "") if image else None
-    safe = safe_places(gn.get("gn", ""))
+    safe = centres_near(w["lat"], w["lng"])
     return {"id": report["id"], "ref": INC.ref_of(report), "alert": alert["id"], "gn_line": w["gn_line"], "place": place_of(report, lang),
             "safe_places": safe, "hospitals": hospitals_link(w["lat"], w["lng"]), "job": jid}
 
@@ -1401,7 +1452,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                                                      f"{(rep.get('rain') or {}).get('rain_24h', 0):.0f} mm",
                                                      f"{len(people)} {tr('households', lang)}",
                                                      words.nice_time(a.get("created_at"))] if x),
-                     "report_id": rep.get("id"), "safe_places": safe_places(a.get("gn_division", "")),
+                     "report_id": rep.get("id"), "safe_places": centres_near(rep.get("lat"), rep.get("lng")),
                      "households": len(people)})
     for h in road_todo:
         c = _hazard_card(h, lang)
@@ -1594,6 +1645,52 @@ def api_rain_watch(authorization: str | None = Header(None)):
     return RAIN_WATCH[o["gn"]]
 
 
+RAIN_LINES = ((150, 3), (100, 2), (75, 1))          # NBRO's rain lines: urgent, act, watch
+
+
+def _gn_ds(gn_name: str) -> tuple[str, str] | None:
+    """(district, DS) of a GN division by name, from the GN boundary file."""
+    from core.geo import gn_tree
+    for district, dss in gn_tree().items():
+        for ds, gns in dss.items():
+            if gn_name in gns:
+                return district, ds
+    return None
+
+
+@app.get("/api/officer/rain_divisions")
+def api_rain_divisions(demo: bool = False, lang: str = "en", authorization: str | None = Header(None)):
+    """Rain watch list for every DS division, updated by itself (no button). A forecast, not an NBRO warning:
+    it only helps the officer get ready. Divisions with open crack reports come first within each level."""
+    o = _officer(authorization)
+    mode = "ditwah" if demo else "live"
+    rows = _rain(mode)
+    open_reports: dict = {}
+    for r in load_reports():
+        if r.get("status", "new") not in ("closed", "fixed") and r.get("ds"):
+            k = ((r.get("district") or "").lower(), r["ds"].lower())
+            open_reports[k] = open_reports.get(k, 0) + 1
+    out = []
+    for r in rows:
+        mm = r.get("rain_24h") if mode == "ditwah" else r.get("forecast_24h")
+        if mm is None:
+            continue
+        lvl = next((n for line, n in RAIN_LINES if mm >= line), 0)
+        out.append({"ds_en": r["ds"], "district_en": r["district"], "mm": round(mm), "level": lvl,
+                    "open_reports": open_reports.get((r["district"].lower(), r["ds"].lower()), 0)})
+    out.sort(key=lambda x: (-x["level"], -(x["open_reports"] > 0), -x["mm"]))
+    mine = None
+    if o["gn"] != "__all__":
+        where = _gn_ds(o["gn"])
+        if where:
+            mine = next((x for x in out if x["district_en"].lower() == where[0].lower() and x["ds_en"].lower() == where[1].lower()), None)
+            out = [x for x in out if x["district_en"].lower() == where[0].lower()]     # their district only
+    named = lambda x: {**x, "ds": place_name(x["ds_en"], lang), "district": district_name(x["district_en"], lang)}
+    return {"mode": mode, "available": bool(rows), "rows": [named(x) for x in out if x["level"] > 0],
+            "mine": named(mine) if mine else None,
+            "divisions": len(rows), "checked": datetime.now().strftime("%H:%M")}
+
+
 @app.post("/api/officer/bulletin/auto")
 def api_bulletin_auto(authorization: str | None = Header(None)):
     _officer(authorization)
@@ -1646,7 +1743,8 @@ def _incident_card(item: dict, lang: str, kind: str) -> dict:
             "rain_24h": rain, "lat": item.get("lat"), "lng": item.get("lng"),
             "alert_id": item.get("gn_alert_id"), "return_allowed": bool(item.get("return_allowed")),
             "assessment_status": item.get("assessment_status"), "assessment_source": item.get("assessment_source"),
-            "verification_status": item.get("verification_status"), "manual_needed": A.needs_manual(item)}
+            "verification_status": item.get("verification_status"), "manual_needed": A.needs_manual(item),
+            "address": item.get("address_note") or ""}
 
 
 def _board_items(officer_gn: str) -> list[tuple[dict, str]]:
@@ -1799,7 +1897,7 @@ def incident(iid: str, lang: str = "en", authorization: str | None = Header(None
                    "quality": "" if sg.get("ai_unavailable") else sg.get("quality_issue"),
                    "off": bool(sg.get("ai_unavailable"))}
     alert = next((a for a in list_alerts() if a["id"] == item.get("gn_alert_id")), None)
-    alert_part = {"id": alert["id"], "status": alert["status"], "safe_places": safe_places(alert.get("gn_division", "")),
+    alert_part = {"id": alert["id"], "status": alert["status"], "safe_places": centres_near(item.get("lat"), item.get("lng")),
                   "households": len(residents_in(alert.get("gn_division", "")))} if alert else None
     answer_photo = next((i for i, h in reversed(list(enumerate(item.get("history", [])))) if h.get("photo_path")), None)
     asm = {"status": item.get("assessment_status"), "source": item.get("assessment_source"),
@@ -1981,18 +2079,35 @@ async def assist(req: Request, authorization: str | None = Header(None)):
 
 # ---------- shelters ----------
 
-@app.get("/api/shelters")
-def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
+NEAR_KM = 15      # a safety centre farther than this is not offered to residents or in a warning
+
+
+def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_KM) -> list:
+    """Open, GN-verified safety centres, nearest first; only those within `km` when a place is given."""
     from core.geo import distance_km
     out = []
     for s in INC.list_shelters():
         if not (s.get("verified") and s.get("open")):
             continue
-        km = round(distance_km(lat, lng, s["lat"], s["lng"]), 1) if lat is not None else None
-        out.append({**s, "place": place_of(s, lang), "km": km,
-                    "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"})
+        d = round(distance_km(lat, lng, s["lat"], s["lng"]), 1) if lat is not None and lng is not None else None
+        if km is not None and d is not None and d > km:
+            continue
+        out.append({**s, "km": d})
     out.sort(key=lambda s: s["km"] if s["km"] is not None else 1e9)
     return out
+
+
+def centres_near(lat: float | None, lng: float | None) -> list[str]:
+    """Names of open safety centres near a place, for the officer's 'safe place' list and SOS replies.
+    (Replaces the old fixed demo names, so a centre an officer adds is the one people are sent to.)"""
+    return [s["name"] for s in _open_centres(lat, lng)][:6]
+
+
+@app.get("/api/shelters")
+def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
+    return [{**s, "place": place_of(s, lang),
+             "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"}
+            for s in _open_centres(lat, lng)]
 
 
 @app.post("/api/officer/shelters")
@@ -2157,13 +2272,13 @@ def trip(from_lat: float, from_lng: float, to_lat: float, to_lng: float, lang: s
                           "official": True})
     nbri = []
     try:
-        from core.nbro_feed import is_valid, latest_notice, load_bulletin, nbro_level
-        n = latest_notice() or {}
+        from core.nbro_feed import is_valid, latest_notice, load_bulletin, nbro_level, warned_districts
+        active = warned_districts(latest_notice() or {})
         bl = load_bulletin()
         ok = bl and is_valid(bl)
         for g in places:
             lvl = nbro_level(g["district"], g["ds"], bl) if ok else 0
-            if lvl or g["district"] in (n.get("districts") or []):
+            if lvl or g["district"] in active:
                 nbri.append({"district": local.get(("d", g["district"].lower()), g["district"]),
                              "ds": local.get(("s", g["ds"].lower()), g["ds"]), "level": lvl})
     except Exception:
@@ -2300,11 +2415,17 @@ def storage_check(authorization: str | None = Header(None)):
 
 
 @app.get("/api/health")
-def health():
-    return {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status(),
-            "notifications_waiting": A.queue_size(),
-            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1",
-            "official_warnings": _warnings_health(), "gemini_keys": _gemini_key_health()}
+def health(authorization: str | None = Header(None)):
+    out = {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status(),
+           "notifications_waiting": A.queue_size(),
+           "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1",
+           "official_warnings": _warnings_health()}
+    try:                                     # whether the AI key is resting is for signed-in officers only
+        _officer(authorization)
+        out["gemini_keys"] = _gemini_key_health()
+    except HTTPException:
+        pass
+    return out
 
 
 def _warnings_health() -> dict:

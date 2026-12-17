@@ -4,7 +4,7 @@
 
 **Landslide warning signs, reported by residents, checked by Gemini, decided by the GN officer.**
 
-GeoCrack lets residents in landslide-prone areas of Sri Lanka photograph a warning sign (a crack, a leaning tree, new seepage, a bulging slope) and send it, with its location, to their Grama Niladhari (GN) officer, in Sinhala, Tamil or English. Gemini checks the photo for the warning signs listed by NBRO. Fixed rules based on NBRO rainfall thresholds set the level, and the GN officer confirms before anyone is alerted.
+GeoCrack lets residents in landslide-prone areas of Sri Lanka photograph a warning sign (a crack, a leaning tree, new seepage, a bulging slope) and send it, with its location, to their Grama Niladhari (GN) officer, in Sinhala, Tamil or English. Gemini checks the photo for the warning signs listed by NBRO. Fixed rules based on NBRO rainfall thresholds set the level. The person who reports sees their own result straight away; neighbours are alerted only after the GN officer confirms.
 
 Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 
@@ -19,16 +19,21 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 ## What it does
 
 ### For residents
-- **Report a warning sign** with a photo (a coin beside it for scale), GPS location and an optional voice note.
+- **Report a warning sign** with a photo, GPS location and an optional voice note. Before the camera opens, the app says how to take the photo safely: stay off the slope, put a coin beside the crack if it can be reached safely, and take it in daylight.
+- **Pick on the map** shows the street address of the pin (OpenStreetMap) in a box the person can correct. It is sent to the officer as a note; the GN division always comes from the pin itself.
 - The app finds the **GN division** from the location using Survey Department boundaries, and shows which GN officer the report goes to.
 - **Gemini checks the photo** for NBRO warning signs and photo quality. If the same spot was reported before, it **compares the two photos** to see whether a crack is getting wider.
 - **Rainfall** (past 24/72 hours) and the latest **NBRI warning level** for the DS division are added. Fixed rules decide Level 1–3.
 - The resident gets a clear message and next step in their own language, plus a reference number to track the report.
+- **Status line on the home screen:** "No warnings for Hatton South · 8 mm of rain expected in the next 24 h · Keep watching for new cracks", or the highest warning and why. If nothing could be checked it says so in grey, never green.
 - **Hazard watch:** one screen for landslide & rain, flood, and storm & cyclone. It shows the highest active level first, why (in plain words), the rain against NBRO's 75 / 100 / 150 mm lines, the next 24 hours of rain and wind, and the official warnings for the area.
-- **Also:** report a blocked road, a map, SOS, safe places and emergency numbers, and an assistant for questions.
+- **Safety centres** opened by a GN officer, only within 15 km. If there are none, the app says so, gives 117, and links to schools and halls nearby on Google Maps, marked as not checked by a GN officer.
+- **Ask for help**, including **"Someone from my home is missing"**: it goes only to that area's GN officer (top of their list, never public, no photos or ID numbers) and tells the family to call Police 119 or DMC 117 as well.
+- **Also:** report a blocked road, a map, SOS, emergency numbers, and an assistant for questions. If Gemini is down, the assistant still answers its suggested questions from the app's own data.
 
 ### For GN officers
-- **Sign in with an officer ID and PIN.** The GN division comes from the officer's account, set by the admin on the server; it cannot be chosen in the browser.
+- **Sign in with an officer ID and PIN** (or the PIN alone). The GN division comes from the officer's account, set by the admin on the server; it cannot be chosen in the browser.
+- **Rain watch list** for every DS division, updated by itself: divisions expecting 75, 100 or 150 mm in the next 24 hours (NBRO's lines), with open crack reports first. A GN officer sees their own division and district. It is labelled as a forecast, not an NBRO warning. In demo mode it shows the wettest day of Cyclone Ditwah.
 - An **inbox sorted by level** with the photo, signs found, crack comparison, rainfall and a short Gemini summary.
 - The officer **confirms, changes or dismisses** the level. Residents are alerted **only after the officer confirms**.
 - A road-hazard board, an overview of all reports with filters, follow-up photos, NBRI bulletin upload, and an assistant for drafting notes to the DS office.
@@ -37,12 +42,12 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - Read **directly from the Department of Meteorology's warning list** (meteo.gov.lk): official, no AI and no quota needed, with the **Department's own Sinhala and Tamil text** and its "what to do" advice.
 - Matched to the person's area by district and DS division (e.g. "Haldummulla and Haputale in Badulla" applies to those DS divisions only). Sea-area warnings are listed but never shown as "for your area" on land.
 - If meteo.gov.lk can't be reached, Gemini with Google Search finds the current official warnings instead, each with a source link.
-- Landslide warnings come from **NBRI**. Flood and cyclone pages link only to Sri Lankan government sources (Irrigation Department, DMC, Department of Meteorology).
+- Landslide warnings come from **NBRI**. A notice counts for 24 hours after it was issued; after that the app says "No current NBRI warning" and when the last one was, instead of showing an old warning as current. Flood and cyclone pages link only to Sri Lankan government sources (Irrigation Department, DMC, Department of Meteorology).
 
 ### Reliability and safety
 - **Every report is saved before the AI runs.** If Gemini is unavailable or out of quota, the report is kept and sent to the GN for manual review at a temporary Level 2 (amber: "AI Assessment Unavailable – Manual Verification Required").
 - The AI **never sets the level** and **never approves a return home**. Fixed rules and the GN officer decide.
-- Fixed safety messages in Sinhala and Tamil are **hand-written and checked**, not machine translated.
+- Fixed safety messages in Sinhala and Tamil are **hand-written**, not machine translated. They are marked as drafts in the code until native speakers have checked every line.
 - **Photos, voice notes and locations are private.** They need a login to open, and each GN officer sees only their own area. The public map shows only GN-verified road hazards.
 - Officer sessions end after 12 hours; five wrong PINs lock sign-in for a minute; with no officer accounts set, officer sign-in is switched off.
 - National ID numbers are **never stored in full**. Only the last 4 characters are kept.
@@ -141,7 +146,9 @@ pytest
 |---|---|
 | `tests/test_rules.py` | The NBRO-based level rules (25 tests) |
 | `tests/test_met_feed.py` | Reading Department of Meteorology warnings: levels, the Department's own Sinhala and Tamil text, district and DS matching, sea warnings, expired warnings |
-| `tests/test_security.py` | Officer sign-in (off with no accounts, wrong PIN, area from the account, lockout, expired sessions), officers seeing only their own area, private photos, saving reports when Gemini is down, NIC privacy, no resident alert before the officer confirms, and the API key never appearing in a response |
+| `tests/test_warnings_age.py` | Old NBRI notices: a notice counts for 24 hours, a 25-hour-old one gives no warning, an unreadable date still warns |
+| `tests/test_round2.py` | Safety centres within 15 km only, the typed address never changes the GN division, "someone is missing" goes to the top of that GN's list, the rain watch list, assistant answers without Gemini, and the AI key status kept private |
+| `tests/test_security.py` | Officer sign-in (off with no accounts, wrong PIN, a name typed in the ID box, area from the account, lockout, expired sessions), officers seeing only their own area, private photos, saving reports when Gemini is down, NIC privacy, no resident alert before the officer confirms, and the API key never appearing in a response |
 
 ---
 
@@ -206,7 +213,7 @@ Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: 
 - Laptops without GPS give an approximate location. The app warns about this and offers "Pick on the map".
 
 ## What's next
-A pilot proposal with NBRI for a few GN divisions in Badulla or Kandy; a larger photo test set labelled by NBRI officers; real SMS and a USSD/phone option for people without smartphones; offline photo capture for storms; and official data agreements with the Department of Meteorology and the Irrigation Department (river levels).
+Real SMS that names the safety centre, with "I've arrived" and "I need help" replies; a pilot proposal with NBRI for a few GN divisions in Badulla or Kandy; a larger photo test set labelled by NBRI officers; a USSD/phone option for people without smartphones; offline photo capture for storms; and official data agreements with the Department of Meteorology and the Irrigation Department (river levels).
 
 ---
 
@@ -216,6 +223,7 @@ A pilot proposal with NBRI for a few GN divisions in Badulla or Kandy; a larger 
 - **Department of Meteorology:** official weather warnings, read from meteo.gov.lk
 - **Irrigation Department, Disaster Management Centre:** flood and disaster information (linked)
 - **Open-Meteo:** rainfall and wind forecasts
+- **OpenStreetMap (Nominatim):** the street address of a picked pin
 
 ## AI tools used to build it
 Claude (by Anthropic) was our main coding assistant: it helped write and debug the back end and front end and plan features. We read, tested and changed the code ourselves. Google AI Studio was used to test Gemini prompts and JSON formats. Google Antigravity was used as our editor.

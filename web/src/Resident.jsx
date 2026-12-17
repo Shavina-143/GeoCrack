@@ -26,7 +26,23 @@ function useWhere(lang) {
   const [pending, setPending] = useState(false)
   const key = loc ? `${loc.lat.toFixed(5)},${loc.lng.toFixed(5)}` : demo ? `demo:${demo}` : ''
 
+  // The street address of the pin: looked up once, and the person can correct it. It is only a note for
+  // the officer; the GN division always comes from the pin itself.
+  const [addr, setAddr] = useState(() => (fresh && fresh.addr) || '')
+  const [addrState, setAddrState] = useState('')
   useEffect(() => { get('/api/places', { lang }).then(setPlaces).catch(() => {}) }, [lang])
+  useEffect(() => {
+    if (!loc) { setAddr(''); setAddrState(''); return }
+    if (loc.addrFor === key) return                       // already looked up (or typed) for this pin
+    let live = true
+    setAddrState('wait')
+    get('/api/address', { lat: loc.lat, lng: loc.lng, lang })
+      .then(a => { if (!live) return; setAddr(a.address || ''); setAddrState(a.address ? 'found' : 'none')
+        store.set(LOC_KEY, { ...loc, addr: a.address || '', addrFor: key }) })
+      .catch(() => live && setAddrState('none'))
+    return () => { live = false }
+  }, [key])
+  const editAddr = v => { setAddr(v); setAddrState('typed'); if (loc) store.set(LOC_KEY, { ...loc, addr: v, addrFor: key }) }
   useEffect(() => {
     if (!key) { setWhere(null); return }
     let live = true
@@ -60,8 +76,8 @@ function useWhere(lang) {
   }, [])
   const pickDemo = id => { store.set(LOC_KEY, null); store.set('geocrack_demo_place', id); setLoc(null); setDemo(id) }
   const ready = !!where && where.key === key && !pending
-  return { places, loc, demo, locState, locate, where: ready ? where : null, lastWhere: where, ready, pending,
-    setPoint: (lat, lng) => useHere(lat, lng, 'map'), pickDemo }
+  return { places, loc, demo, locState, locate, where: ready ? { ...where, address: loc ? addr : '' } : null, lastWhere: where, ready, pending,
+    setPoint: (lat, lng) => useHere(lat, lng, 'map'), pickDemo, addr, addrState, editAddr }
 }
 
 /* Hero status chip: is this district in today's NBRI warning? */
@@ -70,9 +86,26 @@ export function NbriChip({ district }) {
   const [n, setN] = useState(null)
   useEffect(() => { if (district) get('/api/nbri', { lang, district }).then(setN).catch(() => setN(null)) }, [district, lang])
   if (!n?.reachable || !n.your_district) return null
+  if (n.expired || n.no_warning) return <span className="hero-chip">🏛️ {t(n.expired ? 'nbri_expired' : 'nbri_no_warning')}</span>
   return n.your_district_warned
     ? <span className="hero-chip warn"><span className="pulse" />{t('nbri_your_district')} ({n.your_district})</span>
     : <span className="hero-chip">🏛️ {t('nbri_not_your_district')} ({n.your_district})</span>
+}
+
+/* Shown before the camera opens: safety first, then what makes a photo useful (the AI compares
+   the crack against a coin). Same three lines as the assistant's photo answer. */
+function PhotoTips() {
+  const { t } = useT()
+  return (
+    <div className="notice warn photo-tips" style={{ marginBottom: '.8rem' }}>
+      <span className="ico">📸</span>
+      <ol>
+        <li><b>{t('tip_safe')}</b></li>
+        <li>{t('tip_coin')}</li>
+        <li>{t('tip_two')}</li>
+      </ol>
+    </div>
+  )
 }
 
 function ClickToPick({ onPick }) {
@@ -124,7 +157,13 @@ export function WherePicker({ w, compact }) {
             <span className="here-src">{w.where.src === 'gps' ? '📍 ' + t('web_using_gps') : w.where.src === 'map' ? '🗺️ ' + t('web_using_map') : '🎬 ' + t('web_using_demo')}</span>
             <b>{w.where.gn_line}</b>
             <span className="small muted">{t('sent_to_gn')}: <b>{(w.where.gn_line || '').split(' · ')[0]}</b></span>
-            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}>⚠️ {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}</>
+            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}>⚠️ {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}
+            {w.where.src !== 'demo' && w.editAddr && <label className="addr-field">
+              <span className="small">{t('addr_label')}</span>
+              <input className="input" value={w.addr} maxLength={200} onChange={e => w.editAddr(e.target.value)}
+                placeholder={w.addrState === 'wait' ? t('addr_wait') : t('addr_placeholder')} />
+              <span className="small muted">{w.addrState === 'found' ? t('addr_found') : w.addrState === 'none' ? t('addr_none') : ''} {t('addr_gn_note')}</span>
+            </label>}</>
           : <span className="muted">{t('web_no_place')}</span>}
       </div>
       <details className="demo-places">
@@ -230,6 +269,7 @@ export function SignForm({ where, demo, onSent }) {
     form.append('photo', photo)
     if (voice) form.append('audio', voice, 'note.wav')
     form.append('note', note); form.append('lang', lang); form.append('demo', demo ? 'true' : 'false')
+    form.append('address', where.address || '')
     if (where.src === 'demo') form.append('spot_id', where.spot_id)
     form.append('lat', where.lat); form.append('lng', where.lng)
     if (!ref.current) ref.current = newRef()
@@ -260,6 +300,7 @@ export function SignForm({ where, demo, onSent }) {
             <div className="small">{t('same_angle_hint')}</div></div>
         </div>
       )}
+      {!photo && <PhotoTips />}
       <PhotoPicker file={photo} onChange={setPhoto} />
       <StepHead n="3">{t('step_note')}</StepHead>
       <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={t('describe_note')} aria-label={t('describe_note')} />
@@ -313,6 +354,7 @@ export function RoadForm({ where }) {
     form.append('photo', photo)
     if (voice) form.append('audio', voice, 'note.wav')
     form.append('note', note); form.append('road', road); form.append('lang', lang)
+    form.append('address', where.address || '')
     form.append('blockage', blockage === 'unsure' ? '' : blockage); form.append('hazard_type', kind)
     form.append('lat', where.lat); form.append('lng', where.lng)
     if (!ref.current) ref.current = newRef()

@@ -26,7 +26,7 @@ function TodoRow({ item, children, actions, cls = '' }) {
 function AlertTodo({ a, reload, toast }) {
   const { t } = useT()
   const [open, setOpen] = useState(null)
-  const [safe, setSafe] = useState(a.safe_places[0] || '')
+  const [safe, setSafe] = useState(a.safe_places[0] || '__other__')
   const [other, setOther] = useState('')
   const [why, setWhy] = useState('')
   const [busy, setBusy] = useState(false)
@@ -327,14 +327,51 @@ function FragmentRow({ r, open, onOpen, statuses, setStatus }) {
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 
-function RainTab({ reload }) {
+/* Rain watch list for every DS division (NBRO's 75 / 100 / 150 mm lines). Loads by itself and every 30 min. */
+function DivisionWatch({ demo }) {
+  const { t, lang } = useT()
+  const [d, setD] = useState(null)
+  useEffect(() => {
+    let live = true
+    const load = () => get('/api/officer/rain_divisions', { demo, lang }).then(x => live && setD(x)).catch(() => live && setD({ available: false, rows: [] }))
+    load(); const id = setInterval(load, 30 * 60 * 1000)
+    return () => { live = false; clearInterval(id) }
+  }, [demo, lang])
+  const col = { 3: 'red', 2: 'amber', 1: 'yellow' }
+  const name = { 3: 'rw_urgent', 2: 'rw_act', 1: 'rw_watch' }
+  if (!d) return <p className="muted">{t('web_loading')}</p>
+  return (
+    <section className="panel" style={{ marginBottom: '1.2rem' }}>
+      <h3>🌧️ {t('rw_title')}</h3>
+      <p className="small muted" style={{ marginTop: 0 }}>{t(d.mode === 'ditwah' ? 'rw_sub_ditwah' : 'rw_sub')}{d.checked ? ` · ${fill(t('warn_checked'), { t: d.checked })}` : ''}</p>
+      {!d.available ? <div className="notice warn"><span className="ico">⚠️</span><div>{t('rw_unavailable')}</div></div> : <>
+        {d.mine && <div className={`item lv-${col[d.mine.level] || 'green'}`} style={{ borderWidth: 2 }}>
+          <Dot level={col[d.mine.level] || 'green'} /><div className="grow"><h4>📍 {d.mine.ds} · {d.mine.district}</h4>
+            <div className="sub">{fill(t(d.mode === 'ditwah' ? 'rw_mm_fell' : 'rw_mm_next'), { mm: d.mine.mm })}{d.mine.level ? ` · ${t(name[d.mine.level])}` : ` · ${t('rw_below')}`}</div></div></div>}
+        {!d.rows.length ? <div className="notice info"><span className="ico">☁️</span><div>{fill(t('rw_none'), { n: d.divisions })}</div></div>
+          : d.rows.map(x => (
+            <div key={`${x.district_en}|${x.ds_en}`} className={`item lv-${col[x.level]}`}>
+              <Dot level={col[x.level]} />
+              <div className="grow"><h4>{x.ds} <span className="muted small">· {x.district}</span></h4>
+                <div className="sub"><b>{t(name[x.level])}</b> · {fill(t(d.mode === 'ditwah' ? 'rw_mm_fell' : 'rw_mm_next'), { mm: x.mm })}
+                  {x.open_reports > 0 && <> · ⛰️ {fill(t('rw_open'), { n: x.open_reports })}</>}</div></div>
+            </div>))}
+      </>}
+      <p className="small muted">{t('rw_not_official')}</p>
+    </section>
+  )
+}
+
+function RainTab({ reload, demo }) {
   const { t } = useT()
   const [rows, setRows] = useState(null)
   const [busy, setBusy] = useState(false)
   const check = async () => { setBusy(true); try { setRows(await post('/api/officer/rain_watch')); reload() } catch { setRows([]) } setBusy(false) }
   return (
     <>
-      <button className="btn primary" disabled={busy} onClick={check}>{busy ? t('web_checking') : t('check_forecast')}</button>
+      <DivisionWatch demo={demo} />
+      <h3>⛰️ {t('rw_spots')}</h3>
+      <button className="btn" disabled={busy} onClick={check}>{busy ? t('web_checking') : t('check_forecast')}</button>
       <div style={{ marginTop: '1rem' }}>
         {rows && !rows.length && <div className="notice ok"><span className="ico">☀️</span><div>{t('no_heavy_rain')}</div></div>}
         {rows?.map(p => <div key={p.spot_id} className={`item lv-${p.level}`}><Dot level={p.level} /><div><h4>{p.place}</h4><div className="sub">{t('forecast_24h')}: <b>{Math.round(p.forecast_24h)} mm</b></div></div></div>)}
@@ -398,7 +435,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
           {tab === 'analytics' && <Analytics onOpen={setGoto} />}
           {tab === 'roads' && <RoadBoard toast={setMsg} />}
-          {tab === 'rain' && <RainTab reload={reload} />}
+          {tab === 'rain' && <RainTab reload={reload} demo={demo} />}
           {tab === 'map' && <MapView demo={demo} officer />}
         </>}
       </main>

@@ -708,3 +708,20 @@ svg.hourly .tick.gust { fill: var(--amber); }
 .warn-advice { margin-top: .4rem; }
 .warn-advice summary { cursor: pointer; font-weight: 700; }
 .warn-advice ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+
+/* ---------- Round 2 (17 Dec): home status line, pin address, photo tips, rain watch ---------- */
+.home-status { --lv: var(--green); --lvs: var(--green-soft); display: flex; align-items: center; gap: .8rem; width: 100%;
+  margin-top: 1rem; padding: .9rem 1.1rem; border: 1px solid var(--line); border-left: 8px solid var(--lv);
+  border-radius: 16px; background: var(--lvs); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.home-status.lv-yellow { --lv: var(--yellow); --lvs: var(--yellow-soft); }
+.home-status.lv-amber { --lv: var(--amber); --lvs: var(--amber-soft); }
+.home-status.lv-red { --lv: var(--red); --lvs: var(--red-soft); }
+.home-status.lv-grey { --lv: var(--muted); --lvs: var(--paper); }
+.home-status b { display: block; font-size: 1.08rem; }
+.home-status .hs-line { display: block; font-size: .92rem; color: var(--muted); }
+.home-status .hs-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--lv); flex: none; }
+.home-status:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+.addr-field { display: grid; gap: .25rem; margin-top: .6rem; }
+.addr-field .input { background: var(--paper); }
+.photo-tips ol { margin: 0; padding-left: 1.2rem; }
+.photo-tips li { margin: .15rem 0; }

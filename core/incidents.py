@@ -97,7 +97,7 @@ def add_history(item: dict, by: str, action: str, note: str = "", **extra) -> di
 # ---------- assistance requests ----------
 
 ASSIST_FILE = "assist.json"
-ASSIST_TYPES = ("food_water", "transport", "medical", "shelter", "other")
+ASSIST_TYPES = ("missing", "food_water", "transport", "medical", "shelter", "other")
 
 
 def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None) -> dict:
@@ -106,7 +106,9 @@ def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: 
          "people": max(1, int(people or 1)), "note": note, "lat": lat, "lng": lng,
          "gn": place.get("gn"), "ds": place.get("ds"), "district": place.get("district"),
          "names_local": {k: place.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")},
-         "reported_by": (user or {}).get("id"), "taken_at": _now(), "stage": "new", "level": "amber", "history": []}
+         "reported_by": (user or {}).get("id"), "taken_at": _now(), "stage": "new", "history": [],
+         # someone missing goes to the top of the GN's list; it is never shown to the public
+         "level": "red" if kind == "missing" else "amber"}
     add_history(a, (user or {}).get("name", "resident"), "submitted")
     items.append(a)
     _save(ASSIST_FILE, items)
