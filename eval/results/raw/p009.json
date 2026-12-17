@@ -1,0 +1,21 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "leaning_tree_post_or_fence",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Several wooden fence posts are severely leaning and displaced on the slumping red soil slope."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "The sloping red earth shows clear signs of slumping and soil displacement along the fence line."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 9.8,
+  "_model": "gemini-3.5-flash-lite"
+}

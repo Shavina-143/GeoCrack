@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "leaning_tree_post_or_fence",
+      "severity": "low",
+      "confidence": 0.9,
+      "evidence": "A single prominent tree is leaning on the slope with intact surrounding ground."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 17.9,
+  "_model": "gemini-3.5-flash-lite"
+}

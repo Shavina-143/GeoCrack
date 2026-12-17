@@ -1,0 +1,21 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 1.0,
+      "evidence": "A massive, wide crack runs through the freshly exposed red soil of the hillside slope with visible vertical displacement."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 1.0,
+      "evidence": "A significant portion of the hillside tea plantation has dropped and slumped downwards, exposing a large vertical scarp of red earth."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 10.3,
+  "_model": "gemini-3.5-flash-lite"
+}

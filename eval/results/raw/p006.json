@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "medium",
+      "confidence": 0.9,
+      "evidence": "There is a significant crack and break in the concrete foundation and steps leading to the building."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 12.5,
+  "_model": "gemini-3.5-flash-lite"
+}

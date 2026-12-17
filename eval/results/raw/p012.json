@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "muddy_water",
+      "severity": "low",
+      "confidence": 0.95,
+      "evidence": "The water contained within the stone well is noticeably turbid and brown with suspended sediment."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 59.3,
+  "_model": "gemini-3.8-flash"
+}

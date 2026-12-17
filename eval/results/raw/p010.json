@@ -1,0 +1,27 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "muddy_water",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Thick, turbid brown water is actively gushing out from the cut slope onto the roadside."
+    },
+    {
+      "type": "new_spring_or_seepage",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "A stream of seepage water is discharging directly from the exposed face of the hillside slope."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A steep slope failure has exposed fresh red soil and deposited collapsed earth and rock fragments onto the road margin."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 87.9,
+  "_model": "gemini-3.8-flash"
+}

@@ -6,9 +6,10 @@
       "type": "ground_crack",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "A wide, deep crack with exposed soil runs across the grassy slope."
+      "evidence": "A wide, deep ground crack with freshly exposed soil cuts longitudinally through the grassy ground."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 149.2
+  "_seconds": 60.7,
+  "_model": "gemini-3.8-flash"
 }

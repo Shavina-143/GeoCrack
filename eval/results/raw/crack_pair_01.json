@@ -1,0 +1,8 @@
+{
+  "same_spot": "yes",
+  "change": "no_visible_change",
+  "confidence": 0.99,
+  "evidence": "Both images show the same two reddish tiles and coin placed between them in the exact same position, and the surface features and minor cracks remain identical with no visible changes.",
+  "_seconds": 5.8,
+  "_model": "gemini-3.5-flash-lite"
+}

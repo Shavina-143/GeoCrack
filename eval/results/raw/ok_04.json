@@ -3,12 +3,13 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "ground_crack",
+      "type": "wall_or_floor_crack",
       "severity": "low",
       "confidence": 0.9,
-      "evidence": "A continuous crack extends longitudinally along the concrete walkway adjacent to the building."
+      "evidence": "A single crack is visible running along the concrete path or flooring alongside the building with no noticeable vertical offset."
     }
   ],
-  "scale_reference_visible": true,
-  "_seconds": 38.4
+  "scale_reference_visible": false,
+  "_seconds": 9.1,
+  "_model": "gemini-3.5-flash-lite"
 }

@@ -6,9 +6,10 @@
       "type": "wall_or_floor_crack",
       "severity": "medium",
       "confidence": 0.95,
-      "evidence": "A prominent vertical structural crack wider than 5 mm extends down the painted brick wall."
+      "evidence": "A wide vertical crack runs down through the painted brick wall, showing clear separation and movement."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 70.0
+  "_seconds": 10.0,
+  "_model": "gemini-3.5-flash-lite"
 }

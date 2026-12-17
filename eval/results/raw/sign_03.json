@@ -5,10 +5,11 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A wide ground crack with vertical offset edges and exposed soil is visible along the slope."
+      "confidence": 0.99,
+      "evidence": "A very wide and deep ground crack is clearly visible cutting across the soil slope with noticeable vertical offset."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 165.7
+  "_seconds": 7.3,
+  "_model": "gemini-3.5-flash-lite"
 }

@@ -1,0 +1,21 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.99,
+      "evidence": "Large, deep ground cracks with significant vertical displacement are clearly visible across the red soil area."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A major section of the slope has slumped downward, creating a large drop-off near the house."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 10.8,
+  "_model": "gemini-3.5-flash-lite"
+}

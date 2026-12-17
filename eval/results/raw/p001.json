@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.99,
+      "evidence": "A wide, deep ground crack runs along the slope above the house, showing significant movement and separation of the soil."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 11.0,
+  "_model": "gemini-3.5-flash-lite"
+}

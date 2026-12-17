@@ -5,16 +5,17 @@
     {
       "type": "leaning_tree_post_or_fence",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A large tree is severely tilted down the slope with its root system extensively exposed."
+      "confidence": 0.98,
+      "evidence": "Several large trees are leaning significantly with their roots exposed and soil slumped away on a steep slope."
     },
     {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 0.9,
-      "evidence": "A steep red-earth embankment shows major slope failure and erosion with exposed soil and roots."
+      "confidence": 0.95,
+      "evidence": "Freshly exposed reddish soil indicates a major slope failure and slumping along the embankment."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 67.2
+  "_seconds": 7.6,
+  "_model": "gemini-3.5-flash-lite"
 }

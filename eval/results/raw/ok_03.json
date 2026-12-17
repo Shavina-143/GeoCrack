@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "ground_crack",
+      "severity": "medium",
+      "confidence": 0.9,
+      "evidence": "There are noticeable, wide cracks in the asphalt surrounding the drainage grates showing visible separation and movement."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 5.5,
+  "_model": "gemini-3.5-flash-lite"
+}

@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "low",
+      "confidence": 0.9,
+      "evidence": "A vertical crack runs down the white exterior wall next to the wooden window frame."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 4.5,
+  "_model": "gemini-3.5-flash-lite"
+}

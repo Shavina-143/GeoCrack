@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "new_spring_or_seepage",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Water is actively bubbling up and erupting directly out of the ground on a grassy tea-cultivated slope, pooling and flowing downslope."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 38.2,
+  "_model": "gemini-3.8-flash"
+}

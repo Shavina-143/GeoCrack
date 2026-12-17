@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "muddy_water",
+      "severity": "medium",
+      "confidence": 0.95,
+      "evidence": "A swollen stream carries turbid, muddy water overflowing its natural banks."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 286.6,
+  "_model": "gemini-3.5-flash-lite"
+}

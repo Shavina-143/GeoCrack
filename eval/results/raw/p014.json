@@ -1,0 +1,27 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A large section of the hillside has slumped and failed, exposing bare red soil."
+    },
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Multiple wide, fresh ground cracks with clear vertical offsets are visible across the grassy slope."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "Fresh soil and debris have slid down onto the lower portion of the slope and near the pathway."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 41.5,
+  "_model": "gemini-3.5-flash-lite"
+}

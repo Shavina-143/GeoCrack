@@ -1,0 +1,33 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "new_spring_or_seepage",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A strong stream of muddy water is actively seeping and flowing down the face of a damaged retaining structure."
+    },
+    {
+      "type": "muddy_water",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Clearly visible muddy brown water is cascading down the retaining wall from the slope above."
+    },
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide, major vertical crack splits the retaining wall structure open with active water flow coming through it."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "Loose soil and rocks are visible resting precariously and spilling over the top edge of the failing retaining wall."
+    }
+  ],
+  "scale_reference_visible": false,
+  "_seconds": 24.0,
+  "_model": "gemini-3.5-flash-lite"
+}
