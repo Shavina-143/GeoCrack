@@ -176,6 +176,7 @@ Latest run (17 Dec 2026, 30 labelled photos: 6 our own, 9 from the web, 15 AI-ge
 |---|---|
 | `OFFICER_PIN` | Older single-PIN setting: one demo supervisor account (`gn-demo-1`) that sees every division |
 | `GEMINI_API_KEY_BACKUP` | A second Gemini key, ideally from another project, used if the first runs out of quota |
+| `GEMINI_API_KEY` with commas | Several keys in one setting, `key1,key2,key3`; the app moves to the next when one runs out |
 | `GEMINI_FALLBACK_MODELS` | Backup models if the main one is busy |
 | `API_SECRET` | Sign-in secret (otherwise created in `data/`) |
 | `TZ` | Set to `Asia/Colombo` on servers that run on UTC |

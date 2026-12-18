@@ -31,3 +31,6 @@ p014,signs,014.jpeg,,yes,slope_bulge_or_slump,,synthetic,CHECK slumped slope wit
 p015,signs,015.jpeg,,yes,fallen_rocks_or_soil,,synthetic,CHECK collapsed retaining wall
 p016,signs,016.jpeg,,yes,wall_or_floor_crack,,synthetic,CHECK crack in retaining wall
 crack_pair_01,compare,crack_day2.jpg,crack_day1.jpg,,,wider,real,CHECK tile gap - is day2 really wider than day1?
+gc_01,signs,ground_crack_1.jpeg,,yes,wall_or_floor_crack,,synthetic,CHECK crack across concrete yard above retaining wall (added 18 Dec)
+gc_02,signs,ground_crack_2.jpeg,,yes,wall_or_floor_crack;fallen_rocks_or_soil,,synthetic,CHECK yard crack runs into retaining wall; stones fallen below (added 18 Dec)
+crack_pair_02,compare,ground_crack_2.jpeg,ground_crack_1.jpeg,,,longer,synthetic,CHECK same house: yard crack has grown into the retaining wall

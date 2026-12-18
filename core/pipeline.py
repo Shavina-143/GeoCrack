@@ -338,7 +338,7 @@ if __name__ == "__main__":
     result = analyze_report(photo, args.spot, spot["lat"], spot["lng"], args.lang, args.demo,
                             place=args.place or spot["place"], officer_language=args.officer_lang,
                             mime_type=mime, before=before, create_alerts=not args.no_alerts,
-                            note=args.note)
+                            note=args.note, summary_later=True)   # timed the way the app does it
 
     if STAND_INS:
         print("Using stand-ins for:", ", ".join(STAND_INS), "\n")

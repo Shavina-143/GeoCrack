@@ -34,8 +34,10 @@ TIMEOUT_MS = 90_000
 # Optional backup key (GEMINI_API_KEY_BACKUP), ideally from another Google Cloud project, so a used-up
 # daily allowance or a rejected key doesn't stop the app. A key that fails that way is rested for a while
 # instead of being retried on every request.
+# Several keys can also be given in one setting, separated by commas: GEMINI_API_KEY=key1,key2,key3
 API_KEYS = [k for k in dict.fromkeys(
-    (os.getenv("GEMINI_API_KEY", "").strip(), os.getenv("GEMINI_API_KEY_BACKUP", "").strip())) if k]
+    x.strip() for v in (os.getenv("GEMINI_API_KEY", ""), os.getenv("GEMINI_API_KEY_BACKUP", ""))
+    for x in v.split(",")) if k]
 KEY_REST_SECONDS = 15 * 60          # longest rest; a short per-minute limit rests 2 min, then 4, 8, 15
 _key_idx = 0
 _key_rest_until: dict[int, float] = {}
