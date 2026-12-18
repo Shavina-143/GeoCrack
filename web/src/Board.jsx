@@ -310,10 +310,16 @@ export function NoticesTab({ toast }) {
   const { t, lang } = useT()
   const [list, setList] = useState([])
   const [f, setF] = useState({ kind: 'evacuate', level: 'red', areaLevel: 'gn', title: '', message: '' })
-  const [place, setPlace] = useState({ province: '', district: '', ds: '', gn: '' })
+  const [place, setPlace] = useState(null)
   const load = () => get('/api/officer/notices', { lang }).then(setList).catch(() => setList([]))
   useEffect(() => { load() }, [lang])
+  // Start on the officer's own division; a supervisor (all divisions) picks it by hand.
+  useEffect(() => {
+    get('/api/officer/home_area').then(h => setPlace(h?.gn ? h : { province: '', district: '', ds: '', gn: '' }))
+      .catch(() => setPlace({ province: '', district: '', ds: '', gn: '' }))
+  }, [])
   const publish = async () => {
+    if (!place) return
     const name = { gn: place.gn, ds: place.ds, district: place.district }[f.areaLevel]
     await post('/api/officer/notices', { kind: f.kind, level: f.level, title: f.title, message: f.message, area: { level: f.areaLevel, name } })
     setF({ ...f, title: '', message: '' }); toast(t('web_sent')); load()
@@ -329,10 +335,10 @@ export function NoticesTab({ toast }) {
           <label className="field"><span>{t('nt_level')}</span><select className="input" value={f.level} onChange={set('level')}>
             {['red', 'amber', 'yellow', 'advisory'].map(k => <option key={k} value={k}>{t(`lvl_${k}`)}</option>)}</select></label>
         </div>
-        <GnPicker value={place} onChange={setPlace} home={false} />
+        {place ? <GnPicker value={place} onChange={setPlace} home={false} /> : <p className="muted">{t('web_loading')}</p>}
         <label className="field"><span>{t('nt_area_level')}</span><select className="input" value={f.areaLevel} onChange={set('areaLevel')}>
-          <option value="gn">{t('area_gn')}: {place.gn}</option><option value="ds">{t('area_ds')}: {place.ds}</option>
-          <option value="district">{t('area_district')}: {place.district}</option></select></label>
+          <option value="gn">{t('area_gn')}: {place?.gn}</option><option value="ds">{t('area_ds')}: {place?.ds}</option>
+          <option value="district">{t('area_district')}: {place?.district}</option></select></label>
         <label className="field"><span>{t('nt_title')}</span><input className="input" value={f.title} onChange={set('title')} /></label>
         <label className="field"><span>{t('nt_message')}</span><textarea className="input" value={f.message} onChange={set('message')} /></label>
         <p className="small muted">{t('nt_note')}</p>

@@ -317,6 +317,18 @@ def _label(item: dict, lang: str) -> str:
     return (item.get(lang) if lang != "en" else "") or item["en"]
 
 
+@app.get("/api/officer/home_area")
+def officer_home_area(authorization: str | None = Header(None)):
+    """The officer's own division, so GN forms (notices) start there instead of a fixed default.
+    A supervisor who covers every division gets {} and picks the area by hand."""
+    o = _officer(authorization)
+    if o["gn"] == words.ALL:
+        return {}
+    from core.geo import gn_home
+    acct = _officer_accounts().get(o.get("account") or "", {})
+    return gn_home(o["gn"], acct.get("district", ""), acct.get("ds", ""))
+
+
 @app.get("/api/places_tree")
 def api_places_tree(lang: str = "en"):
     """Province -> District -> DS for the dropdowns, each with value (English, stored) and label (reader's language)."""

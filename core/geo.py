@@ -175,6 +175,17 @@ def places_tree() -> dict:
     return _TREE
 
 
+def gn_home(gn: str, district: str = "", ds: str = "") -> dict:
+    """Where an officer's own GN division sits: {province, district, ds, gn}, or {} if not found.
+    GN names repeat across the island, so an account's district/DS (when set) narrows it down."""
+    for *_, p in _load_gn():
+        if (p.get("gn") or "").lower() == gn.lower() and (not district or p.get("district") == district) \
+                and (not ds or p.get("ds") == ds):
+            return {"province": p.get("province") or "", "district": p.get("district") or "",
+                    "ds": p.get("ds") or "", "gn": p.get("gn")}
+    return {}
+
+
 def gn_list(district: str, ds: str) -> list[dict]:
     """GN divisions of one DS division: [{en, si, ta}] (Tamil GN names are often missing in the source)."""
     seen = {}

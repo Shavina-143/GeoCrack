@@ -161,3 +161,13 @@ def test_tremor_reports_an_hour_apart_are_separate_events():
     groups = INC.tremor_groups([row(1, 0), row(2, 6), row(3, 200)], now=t0 + dt.timedelta(hours=4))
     assert [g["count"] for g in groups] == [1, 2]                         # newest event first
     assert INC.tremor_groups([row(1, 0)], now=t0 + dt.timedelta(days=2)) == []   # older than a day: gone
+
+
+def test_gn_notice_form_starts_on_the_officers_own_division(app):
+    client, _ = app
+    hat = login(client, "7391", "gn-hatton").json()["token"]
+    h = client.get("/api/officer/home_area", headers=auth(hat)).json()
+    assert h["gn"] == "Hatton South" and h["district"] and h["ds"] and h["province"]
+    sup = login(client, "4821").json()["token"]
+    assert client.get("/api/officer/home_area", headers=auth(sup)).json() == {}   # supervisor picks by hand
+    assert client.get("/api/officer/home_area").status_code == 401
