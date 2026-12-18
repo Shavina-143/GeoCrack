@@ -103,7 +103,8 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    before: tuple[bytes, str] | None = None,
                    create_alerts: bool = True, note: str | None = None,
                    user: dict | None = None, gn: dict | None = None, progress=None,
-                   report_id: str | None = None, summary_later: bool = False) -> dict:
+                   report_id: str | None = None, summary_later: bool = False,
+                   compare_later: bool = False) -> dict:
     """Run the full GeoCrack check on one photo and return the report dict.
 
     report_id: the id of the report that was ALREADY saved (with its photo) before this check.
@@ -123,13 +124,16 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
             uses it to tick off steps in its "Checking your report" box.
     summary_later: the app writes the officer's Gemini summary after the resident has the result
             (write_officer_summary), so the resident does not wait for a second Gemini call.
+    compare_later: same idea for the crack comparison with the spot's earlier photo. The resident's
+            level is decided from this photo and the rain; finish_crack_compare() runs the comparison
+            right after and can only RAISE the level (never lower it), for the officer.
     """
     global _progress
     _progress = progress
     try:
         return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
                         officer_language, mime_type, before, create_alerts, note, user, gn, report_id,
-                        summary_later)
+                        summary_later, compare_later)
     finally:
         _progress = None
 
@@ -146,6 +150,22 @@ def _forecast(lat, lng, demo_mode):
     return get_forecast_24h(lat, lng)
 
 
+def _decide(signs, crack, rain, nbro) -> dict:
+    """The fixed rules: level and reasons from the photo check, the crack comparison, rain and NBRI."""
+    crack_change = crack["change"] if crack and crack.get("same_spot") != "no" else None
+    # A close-up of a crack can look "not relevant" on its own, but if Gemini is
+    # confident it matches the earlier photo, it is usable for tracking change.
+    tracked = bool(crack and crack.get("same_spot") == "yes"
+                   and crack.get("change") != "cannot_tell"
+                   and crack.get("confidence", 0) >= 0.7)
+    image_usable = signs["image_usable"] or tracked
+    try:
+        return decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable,
+                            nbro_level=nbro["level"])
+    except TypeError:   # stand-in rules without nbro_level
+        return decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
+
+
 def _timed(timings, key, fn, *a):
     t0 = time.monotonic()
     try:
@@ -155,7 +175,8 @@ def _timed(timings, key, fn, *a):
 
 
 def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer_language,
-             mime_type, before, create_alerts, note, user, gn, report_id=None, summary_later=False) -> dict:
+             mime_type, before, create_alerts, note, user, gn, report_id=None, summary_later=False,
+             compare_later=False) -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     place = place or get_spot(spot_id)["place"]
     t_start, timings = time.monotonic(), {}
@@ -179,6 +200,9 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
     crack = None
     # The new photo is already saved, so never compare it with itself.
     earlier = before if before is not None else last_photo_for_spot(spot_id, exclude_id=report_id)
+    compare_pending = bool(earlier and compare_later and not signs.get("ai_unavailable"))
+    if compare_pending:
+        earlier = None      # done after the resident has the result (finish_crack_compare)
     if earlier:
         earlier_bytes, earlier_date = earlier
         step("2/5 Gemini is comparing with the earlier photo (can take up to a minute)")
@@ -208,18 +232,7 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
 
     # 4. Level 3 / 2 / 1 / no warning signs
     step("4/5 Deciding the alert level")
-    crack_change = crack["change"] if crack and crack.get("same_spot") != "no" else None
-    # A close-up of a crack can look "not relevant" on its own, but if Gemini is
-    # confident it matches the earlier photo, it is usable for tracking change.
-    tracked = bool(crack and crack.get("same_spot") == "yes"
-                   and crack.get("change") != "cannot_tell"
-                   and crack.get("confidence", 0) >= 0.7)
-    image_usable = signs["image_usable"] or tracked
-    try:
-        decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable,
-                                nbro_level=nbro["level"])
-    except TypeError:   # stand-in rules without nbro_level
-        decision = decide_level(signs["signs"], crack_change, rain["rain_24h"], image_usable)
+    decision = _decide(signs, crack, rain, nbro)
 
     from core import assessment as A
     if signs.get("ai_unavailable"):
@@ -256,6 +269,8 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
         **status,
     }
     report["level_history"] = A.first_history(report)
+    if compare_pending:
+        report["compare_pending"] = True
 
     # 5. What the resident is told
     report["resident_message"] = resident_message(decision["level"], language, place)
@@ -309,6 +324,55 @@ def write_officer_summary(report: dict, officer_language: str = "si") -> dict:
         return {"officer_summary": text, "officer_summary_by_lang": {officer_language: text}, "summary_pending": False}
     except Exception as e:
         return {"summary_pending": False, "summary_error": str(e)[:200]}
+
+
+_RANK = {"green": 0, "yellow": 1, "amber": 2, "red": 3}
+
+
+def finish_crack_compare(report: dict, image_bytes: bytes, mime_type: str = "image/jpeg",
+                         create_alerts: bool = True) -> dict:
+    """Compare the new photo with the spot's earlier one, after the resident already has the result.
+
+    Returns the fields to save. The level can only go UP (e.g. a crack that got wider in heavy
+    rain), never down: the resident was already told the first level. A level the GN set by hand
+    is never touched (the caller checks that)."""
+    out = {"compare_pending": False}
+    earlier = last_photo_for_spot(report.get("spot_id"), exclude_id=report.get("id"))
+    if not earlier:
+        return out
+    earlier_bytes, earlier_date = earlier
+    t0 = time.monotonic()
+    try:
+        crack = ai.compare_crack(earlier_bytes, image_bytes, earlier_date,
+                                 report.get("taken_at") or datetime.now().isoformat(timespec="seconds"), mime_type)
+    except Exception as e:
+        return {**out, "compare_error": str(e)[:200]}   # the GN compares the photos on the board
+    timings = dict(report.get("timings") or {})
+    timings["crack_compare_after"] = round(time.monotonic() - t0, 1)
+    out.update(crack=crack, timings=timings)
+    decision = _decide(report["signs"], crack, report["rain"], report.get("nbro") or {"level": 0})
+    old = report.get("level") or "green"
+    if _RANK.get(decision["level"], 0) > _RANK.get(old, 0):
+        from core import assessment as A
+        entry = {"at": datetime.now().isoformat(timespec="seconds"), "by": "system",
+                 "note": "crack comparison with the earlier photo", "from_level": old,
+                 "to_level": decision["level"], "from_source": report.get("assessment_source"),
+                 "to_source": report.get("assessment_source"),
+                 "from_status": report.get("verification_status"), "to_status": report.get("verification_status")}
+        out.update(level=decision["level"], reasons=decision["reasons"],
+                   resident_message=resident_message(decision["level"], report.get("language") or "si",
+                                                     report.get("place") or ""),
+                   level_history=(report.get("level_history") or []) + [entry])
+        if create_alerts and decision["level"] == "red":
+            try:
+                alert = raise_gn_alert({**report, **out})
+                out["gn_alert_id"] = alert["id"] if alert else None
+            except Exception as e:
+                out["gn_alert_pending"] = True
+                A.queue_red_alert({**report, **out}, str(e))
+    print(f"  ... report {report.get('id')} crack compared in {timings['crack_compare_after']} s, "
+          f"level {old} -> {out.get('level', old)}", flush=True)
+    return out
 
 
 # ---------- Run from the terminal ----------

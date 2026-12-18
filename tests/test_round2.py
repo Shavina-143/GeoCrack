@@ -206,3 +206,53 @@ def test_low_thinking_falls_back_when_a_model_has_no_thinking_setting(monkeypatc
     assert ai._ask(["x"], "p", {"type": "object"}, fast=True) == {"ok": True}
     if calls[0] is not None:                                                      # this SDK knows thinking settings
         assert len(calls) == 2 and calls[1] is None
+
+
+def test_a_repeat_photo_gets_its_result_before_the_crack_comparison(app, monkeypatch):
+    """19 Dec: a slow comparison with the earlier photo (208 s on a busy day) no longer delays the resident."""
+    import time as _t
+    import core.ai as ai
+    client, _ = app
+    from test_security import JPEG, wait_job
+    from core.storage import load_reports
+    tok = resident(client)
+    first = client.post("/api/report", headers=auth(tok), data={"lat": HATTON[0], "lng": HATTON[1], "lang": "en"},
+                        files={"photo": ("a.jpg", JPEG, "image/jpeg")}).json()
+    wait_job(client, first["job"])
+    slow = []
+    def compare(*a, **k):
+        _t.sleep(1.5); slow.append(1)
+        return {"same_spot": "yes", "change": "wider", "confidence": 0.8, "evidence": "gap wider"}
+    monkeypatch.setattr(ai, "compare_crack", compare)
+    t0 = _t.monotonic()
+    r = client.post("/api/report", headers=auth(tok), data={"lat": HATTON[0], "lng": HATTON[1], "lang": "en"},
+                    files={"photo": ("b.jpg", JPEG, "image/jpeg")}).json()
+    res = wait_job(client, r["job"])["result"]
+    assert _t.monotonic() - t0 < 1.4 and not slow                                # the resident did not wait
+    for _i in range(60):
+        rep = next(x for x in load_reports() if x["id"] == res["id"])
+        if not rep.get("compare_pending"):
+            break
+        _t.sleep(0.1)
+    assert slow and not rep.get("compare_pending") and rep["crack"]["change"] == "wider"
+    assert "crack_compare_after" in rep["timings"]
+
+
+def test_the_later_comparison_can_raise_the_level_but_never_lower_it(monkeypatch):
+    import core.pipeline as P
+    import core.ai as ai
+    monkeypatch.setattr(P, "last_photo_for_spot", lambda spot, exclude_id=None: (b"old", "2026-12-10T08:00:00"))
+    base = {"id": "r-t", "spot_id": "s", "place": "Hatton", "language": "en", "taken_at": "2026-12-19T08:00:00",
+            "signs": {"image_usable": True, "signs": [{"type": "ground_crack", "severity": "low", "confidence": 0.9}]},
+            "rain": {"rain_24h": 120.0}, "nbro": {"level": 0}, "level_history": [], "timings": {}}
+    monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "wider", "confidence": 0.8})
+    up = P.finish_crack_compare({**base, "level": "yellow"}, b"new", create_alerts=False)
+    assert up["level"] == "red" and up["level_history"][-1]["from_level"] == "yellow" and not up["compare_pending"]
+    monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "no_visible_change",
+                                                               "confidence": 0.9})
+    up = P.finish_crack_compare({**base, "level": "red"}, b"new", create_alerts=False)
+    assert "level" not in up and up["crack"]["change"] == "no_visible_change"         # never lowered
+    def down(*a, **k): raise RuntimeError("503 overloaded")
+    monkeypatch.setattr(ai, "compare_crack", down)
+    up = P.finish_crack_compare({**base, "level": "yellow"}, b"new", create_alerts=False)
+    assert "level" not in up and up["compare_error"] and not up["compare_pending"]

@@ -144,7 +144,7 @@ pytest
 
 ## Tests
 
-`pytest` runs **65 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
+`pytest` runs **67 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
 
 | File | What it checks |
 |---|---|

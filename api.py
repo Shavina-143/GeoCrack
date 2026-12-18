@@ -752,7 +752,7 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
         report = analyze_report(image, where_["spot_id"], where_["lat"], where_["lng"], lang, demo,
                                 place=where_["place"], mime_type=mime, note=full or None,
                                 user=user, gn=where_["gn"], progress=progress, report_id=rid,
-                                summary_later=True)
+                                summary_later=True, compare_later=True)
     # Merge into the saved report: what the resident sent (photo, note, time, client_ref) stays as saved.
     keep = {"taken_at", "photo_path", "photo_mime", "audio_path", "audio_mime", "client_ref", "status", "reported_by",
             "reporter_home_gn", "history", "info_request", "assigned_to"}
@@ -773,6 +773,17 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
             from core.pipeline import write_officer_summary
             update_report(rid, **write_officer_summary(r))
         threading.Thread(target=summary, daemon=True).start()
+    if report.get("compare_pending"):
+        # The crack comparison with the earlier photo runs now, after the resident has the result.
+        # It can only raise the level, and never overrides a level the GN set by hand.
+        def compare(r=dict(report)):
+            from core.pipeline import finish_crack_compare
+            upd = finish_crack_compare(r, image, mime)
+            now = next((x for x in load_reports() if x.get("id") == rid), {})
+            if now.get("assessment_source") == A.MANUAL:
+                upd = {k: v for k, v in upd.items() if k in ("crack", "compare_pending", "compare_error", "timings")}
+            update_report(rid, **upd)
+        threading.Thread(target=compare, daemon=True).start()
     _step(job, "pstep_saved")
     for s in job["steps"]:
         s["done"] = True
