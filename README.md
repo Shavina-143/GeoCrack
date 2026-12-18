@@ -28,6 +28,9 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - **Status line on the home screen:** "No warnings for Hatton South · 8 mm of rain expected in the next 24 h · Keep watching for new cracks", or the highest warning and why. If nothing could be checked it says so in grey, never green.
 - **Hazard watch:** one screen for landslide & rain, flood, and storm & cyclone. It shows the highest active level first, why (in plain words), the rain against NBRO's 75 / 100 / 150 mm lines, the next 24 hours of rain and wind, and the official warnings for the area.
 - **Safety centres** opened by a GN officer, only within 15 km. If there are none, the app says so, gives 117, and links to schools and halls nearby on Google Maps, marked as not checked by a GN officer.
+- **Felt a tremor?** Three taps (how strong, any damage, what they did) go only to the GN officer, who sees reports from the same division within an hour grouped as one event and decides whether to send a Tremor or Evacuation notice. The app never predicts earthquakes and never orders an evacuation itself. Added after the minor tremors near Badulla on 16 Dec 2026.
+- **Latest DMC situation report** (for example Cyclone Kaani) with its source, the same in demo and live mode.
+- **Demo mode** swaps in only the rain of Cyclone Ditwah's wettest day at that place, marked as demo everywhere it appears; official warnings stay live.
 - **Ask for help**, including **"Someone from my home is missing"**: it goes only to that area's GN officer (top of their list, never public, no photos or ID numbers) and tells the family to call Police 119 or DMC 117 as well.
 - **Also:** report a blocked road, a map, SOS, emergency numbers, and an assistant for questions. If Gemini is down, the assistant still answers its suggested questions from the app's own data.
 
@@ -49,6 +52,7 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - The AI **never sets the level** and **never approves a return home**. Fixed rules and the GN officer decide.
 - Fixed safety messages in Sinhala and Tamil are **hand-written**, not machine translated. They are marked as drafts in the code until native speakers have checked every line.
 - **Photos, voice notes and locations are private.** They need a login to open, and each GN officer sees only their own area. The public map shows only GN-verified road hazards.
+- **Speed:** the photo check asks Gemini for little "thinking", fetches rain and forecasts at the same time, and writes the officer's summary after the resident has the result. Each report records how long each step took, and the result card shows the total.
 - Officer sessions end after 12 hours; five wrong PINs lock sign-in for a minute; with no officer accounts set, officer sign-in is switched off.
 - National ID numbers are **never stored in full**. Only the last 4 characters are kept.
 - The Gemini API key stays on the server and is never sent to the browser. An optional backup key takes over if the first one runs out of quota.
@@ -140,27 +144,29 @@ pytest
 
 ## Tests
 
-`pytest` runs **45 tests** in about 2 seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
+`pytest` runs **65 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
 
 | File | What it checks |
 |---|---|
 | `tests/test_rules.py` | The NBRO-based level rules (25 tests) |
 | `tests/test_met_feed.py` | Reading Department of Meteorology warnings: levels, the Department's own Sinhala and Tamil text, district and DS matching, sea warnings, expired warnings |
 | `tests/test_warnings_age.py` | Old NBRI notices: a notice counts for 24 hours, a 25-hour-old one gives no warning, an unreadable date still warns |
-| `tests/test_round2.py` | Safety centres within 15 km only, the typed address never changes the GN division, "someone is missing" goes to the top of that GN's list, the rain watch list, assistant answers without Gemini, and the AI key status kept private |
+| `tests/test_round2.py` | Safety centres within 15 km only, the typed address never changes the GN division, "someone is missing" goes to the top of that GN's list, the rain watch list, assistant answers without Gemini, the AI key status kept private, the DMC situation card (same in demo and live mode), demo mode changing only the rain, tremor reports grouped for the GN, GN notices starting on the officer's own division, and the faster photo check (timings, the officer summary written afterwards, low thinking with a fallback) |
 | `tests/test_security.py` | Officer sign-in (off with no accounts, wrong PIN, a name typed in the ID box, area from the account, lockout, expired sessions), officers seeing only their own area, private photos, saving reports when Gemini is down, NIC privacy, no resident alert before the officer confirms, and the API key never appearing in a response |
 
 ---
 
 ## Evaluation
 
-`eval/run_eval.py` asks Gemini the same questions the app asks about a labelled set of photos (`eval/labels.csv`) and writes the results to [`eval/results/summary.md`](eval/results/summary.md), with the model, date and number of photos at the top. Photos are sent at most 1600 px on the long side, as the app does.
+`eval/run_eval.py` asks Gemini the same questions the app asks about a labelled set of photos (`eval/labels.csv`) and writes the results to [`eval/results/summary.md`](eval/results/summary.md), with the model, date and number of photos at the top. Photos are sent at most 1280 px on the long side, as the app does.
 
 ```bash
 python -m eval.run_eval
 ```
 
-First run (12 photos): Gemini found a sign in all 7 photos that had one and agreed with a person on photo quality 12/12, but raised a medium/high sign on 2 of the 5 photos with no sign (40% false alarms). That false-alarm rate is why the AI only describes what it sees, and the level is set by fixed rules and confirmed by the GN officer. Results are reported separately for our own, web and AI-generated test photos; the next step is a larger set of field photos labelled by NBRO officers.
+Latest run (17 Dec 2026, 30 labelled photos: 6 our own, 9 from the web, 15 AI-generated, reported separately): Gemini found a sign in all 23 photos that had one (95% CI 86–100%, Wilson), named the right type in 21 of 23, and agreed with a person on photo quality 30/30, but raised a medium/high sign on 1 of the 3 photos with no sign. Our one before/after crack pair was judged wrongly, so the crack-change check is not relied on yet. That is why the AI only describes what it sees, and the level is set by fixed rules and confirmed by the GN officer. The next step is a larger set of field photos labelled by NBRI officers.
+
+**Cyclone Ditwah forecast test** (`eval/ditwah/`): using the real record of 140 DS divisions (92 reached Level 3) and the forecasts that were available a day ahead, a 100 mm-in-24-hours rule flagged 91 of the 92 red divisions before their red warning (95% CI 94–99.8%), a median of 32 hours ahead, and also flagged 32 of the 48 divisions that never went red. One storm only; not yet reviewed by NBRI.
 
 ---
 
