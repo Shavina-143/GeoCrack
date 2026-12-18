@@ -91,7 +91,7 @@ function Screens({ lang, setLang }) {
   const [role, setRole] = useState(() => store.get('bimsanna_role', null))
   const [user, setUser] = useState(() => store.get('bimsanna_user', null))
   const [officer, setOfficer] = useState(() => store.get('bimsanna_officer', null))
-  const [demo, setDemoState] = useState(() => store.get('bimsanna_demo', false))
+  const [demo, setDemoState] = useState(() => store.get('bimsanna_demo', true))
   const [meta, setMeta] = useState(null)
   const [tab, setTab] = useState('today')
   const setDemo = v => { setDemoState(v); store.set('bimsanna_demo', v) }
