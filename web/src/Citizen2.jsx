@@ -20,14 +20,12 @@ export function SituationCard({ where, demo }) {
       <div className="row"><h3 className="grow">📊 {t('sit_title')}: {s.event_text || s.event}</h3>
         {s.yours && <span className="badge sos-badge">📍 {t('sit_yours')}</span>}</div>
       <div className="sit-grid">
-        <div><b>{n(s.people_affected)}</b><span>{t('sit_affected')}</span></div>
-        <div><b>{n(s.missing)}</b><span>{t('sit_missing')}</span></div>
-        <div><b>{n(s.houses_damaged)}</b><span>{t('sit_houses')}</span></div>
-        <div><b>{n(s.safety_centres)}</b><span>{t('sit_centres')}</span></div>
-        <div><b>{n(s.people_in_centres)}</b><span>{t('sit_in_centres')}</span></div>
-        {s.deaths != null && <div><b>{n(s.deaths)}</b><span>{t('sit_deaths')}</span></div>}
+        {[['people_affected', 'sit_affected'], ['deaths', 'sit_deaths'], ['injured', 'sit_injured'], ['missing', 'sit_missing'],
+          ['houses_damaged', 'sit_houses'], ['safety_centres', 'sit_centres'], ['people_in_centres', 'sit_in_centres']]
+          .filter(([k]) => s[k] != null).map(([k, l]) => <div key={k}><b>{n(s[k])}</b><span>{t(l)}</span></div>)}
       </div>
-      <p className="small" style={{ margin: '.6rem 0 0' }}><b>{t('sit_districts')}:</b> {s.districts_text.join(', ')}
+      <p className="small" style={{ margin: '.6rem 0 0' }}><b>{t('sit_districts')}:</b>{' '}
+        {s.districts_text?.length ? s.districts_text.join(', ') : s.districts_count ? fill(t('sit_districts_n'), { n: s.districts_count }) : '–'}
         {s.worst && <> · {t('sit_worst')}: <b>{s.worst}</b></>}</p>
       <p className="small muted" style={{ margin: '.3rem 0 0' }}>{s.issuer} · {s.as_of}{s.demo ? ` · ${t('sit_demo')}` : ''} · <a href={s.source_url} target="_blank" rel="noreferrer">{s.source} ↗</a></p>
     </section>
@@ -80,17 +78,19 @@ export function Notices({ where }) {
 }
 
 /* ---------- ask for help ---------- */
-const ASSIST = ['missing', 'transport', 'food_water', 'medical', 'shelter', 'other']
-export function AssistForm({ where }) {
+const ASSIST = ['tremor', 'missing', 'transport', 'food_water', 'medical', 'shelter', 'other']
+const TREMOR_Q = [['strength', ['weak', 'strong', 'fell']], ['damage', ['none', 'cracks', 'house']], ['action', ['stayed', 'outside']]]
+export function AssistForm({ where, initial = '', go }) {
   const { t } = useT()
-  const [kind, setKind] = useState('')
+  const [kind, setKind] = useState(initial)
+  const [tr, setTr] = useState({})
   const [people, setPeople] = useState(1)
   const [note, setNote] = useState('')
   const [done, setDone] = useState(null)
   const [busy, setBusy] = useState(false)
   const send = async () => {
     setBusy(true)
-    try { setDone(await post('/api/assist', { type: kind, people, note, lat: where.lat, lng: where.lng })) } catch { setDone({ error: true }) }
+    try { setDone(await post('/api/assist', { type: kind, people, note, lat: where.lat, lng: where.lng, ...(kind === 'tremor' ? { tremor: tr } : {}) })) } catch { setDone({ error: true }) }
     setBusy(false)
   }
   if (done && !done.error) return <>
@@ -98,6 +98,9 @@ export function AssistForm({ where }) {
     {kind === 'missing' && <div className="notice bad" style={{ marginTop: '.7rem' }}><span className="ico">📞</span><div>
       <b>{t('missing_call')}</b>
       <div className="row" style={{ marginTop: '.5rem' }}><a className="btn danger" href="tel:119">📞 119</a><a className="btn danger" href="tel:117">📞 117</a></div></div></div>}
+    {kind === 'tremor' && ['cracks', 'house'].includes(tr.damage) && <div className="notice warn" style={{ marginTop: '.7rem' }}><span className="ico">⛰️</span><div>
+      <b>{t('tr_crack_next')}</b>{go && <div style={{ marginTop: '.5rem' }}><button className="btn primary" onClick={() => go('crack')}>⛰️ {t('tile_crack')}</button></div>}</div></div>}
+    {kind === 'tremor' && <div className="notice info" style={{ marginTop: '.7rem' }}><span className="ico">📢</span><div>{t('tr_watch')}</div></div>}
   </>
   return (
     <div className="panel">
@@ -106,11 +109,18 @@ export function AssistForm({ where }) {
           <span className="box" aria-hidden="true">{kind === k ? '✓' : ''}</span>{t(`as_${k}`)}</label>)}
       </fieldset>
       {kind === 'missing' && <div className="notice info small"><span className="ico">🔒</span><div>{t('missing_private')}</div></div>}
-      <label className="field"><span>{t(kind === 'missing' ? 'missing_people' : 'assist_people')}</span>
-        <input className="input" type="number" min="1" max="200" value={people} onChange={e => setPeople(e.target.value)} style={{ maxWidth: 120 }} /></label>
+      {kind === 'tremor' && <>
+        {TREMOR_Q.map(([q, opts]) => <fieldset key={q} className="tick tremor-q"><legend>{t(`tr_${q}`)}</legend>
+          {opts.map(o => <label key={o} className={tr[q] === o ? 'on' : ''}><input type="radio" name={`tr-${q}`} checked={tr[q] === o} onChange={() => setTr({ ...tr, [q]: o })} />
+            <span className="box" aria-hidden="true">{tr[q] === o ? '✓' : ''}</span>{t(`tr_${q[0]}_${o}`)}</label>)}
+        </fieldset>)}
+        <div className="notice info small"><span className="ico">🌍</span><div>{t('tr_note')}</div></div>
+      </>}
+      {kind !== 'tremor' && <label className="field"><span>{t(kind === 'missing' ? 'missing_people' : 'assist_people')}</span>
+        <input className="input" type="number" min="1" max="200" value={people} onChange={e => setPeople(e.target.value)} style={{ maxWidth: 120 }} /></label>}
       <label className="field"><span>{t(kind === 'missing' ? 'missing_note' : 'assist_note')}</span><textarea className="input" value={note}
         placeholder={kind === 'missing' ? t('missing_note_hint') : ''} onChange={e => setNote(e.target.value)} /></label>
-      <button className="btn primary big" disabled={!kind || !where || busy} onClick={send}>{busy ? t('web_sending') : `🙋 ${t('assist_send')}`}</button>
+      <button className="btn primary big" disabled={!kind || !where || busy || (kind === 'tremor' && TREMOR_Q.some(([q]) => !tr[q]))} onClick={send}>{busy ? t('web_sending') : `🙋 ${t('assist_send')}`}</button>
       {done?.error && <div className="notice bad" style={{ marginTop: '.7rem' }}>{t('web_offline')}</div>}
     </div>
   )

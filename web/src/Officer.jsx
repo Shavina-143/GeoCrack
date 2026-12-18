@@ -430,7 +430,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
             <div style={{ marginTop: '.8rem' }}><SituationCard demo={demo} /></div>
             <Today d={d} reload={reload} toast={setMsg} onOpen={setGoto} />
           </>}
-          {tab === 'board' && <Board toast={setMsg} />}
+          {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices'); window.scrollTo(0, 0) }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
           {tab === 'analytics' && <Analytics onOpen={setGoto} />}

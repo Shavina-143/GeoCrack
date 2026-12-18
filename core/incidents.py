@@ -97,10 +97,14 @@ def add_history(item: dict, by: str, action: str, note: str = "", **extra) -> di
 # ---------- assistance requests ----------
 
 ASSIST_FILE = "assist.json"
-ASSIST_TYPES = ("missing", "food_water", "transport", "medical", "shelter", "other")
+ASSIST_TYPES = ("tremor", "missing", "food_water", "transport", "medical", "shelter", "other")
+TREMOR_ANSWERS = {"strength": ("weak", "strong", "fell"), "damage": ("none", "cracks", "house"), "action": ("stayed", "outside")}
+TREMOR_GROUP_MINUTES = 60      # tremor reports within an hour of each other in one GN division are one event
+TREMOR_SHOW_HOURS = 24
 
 
-def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None) -> dict:
+def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None,
+               tremor: dict | None = None) -> dict:
     items = _load(ASSIST_FILE)
     a = {"id": "as-" + uuid.uuid4().hex[:6], "kind": "assist", "assist_type": kind if kind in ASSIST_TYPES else "other",
          "people": max(1, int(people or 1)), "note": note, "lat": lat, "lng": lng,
@@ -109,6 +113,12 @@ def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: 
          "reported_by": (user or {}).get("id"), "taken_at": _now(), "stage": "new", "history": [],
          # someone missing goes to the top of the GN's list; it is never shown to the public
          "level": "red" if kind == "missing" else "amber"}
+    if a["assist_type"] == "tremor":
+        # "I felt a tremor": three answers, checked against fixed choices. GeoCrack never decides
+        # anything from them; the GN reads them and decides. A damaged house goes to the top.
+        t = tremor or {}
+        a["tremor"] = {k: (t.get(k) if t.get(k) in ok else ok[0]) for k, ok in TREMOR_ANSWERS.items()}
+        a["level"] = "red" if a["tremor"]["damage"] == "house" else "amber"
     add_history(a, (user or {}).get("name", "resident"), "submitted")
     items.append(a)
     _save(ASSIST_FILE, items)
@@ -170,10 +180,45 @@ def set_shelter_open(sid: str, is_open: bool, officer: str) -> None:
     _save(SHELTER_FILE, items)
 
 
+def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
+    """Tremor reports of the last day, grouped per GN division: reports less than an hour apart are one event.
+    Newest event first. Only counts and times: the GN decides what it means."""
+    now = now or datetime.now()
+    rows = []
+    for a in items:
+        if a.get("assist_type") != "tremor":
+            continue
+        try:
+            at = datetime.fromisoformat(a["taken_at"])
+        except (KeyError, ValueError):
+            continue
+        if (now - at).total_seconds() <= TREMOR_SHOW_HOURS * 3600:
+            rows.append((at, a))
+    rows.sort(key=lambda x: x[0])
+    groups: list[dict] = []
+    for at, a in rows:
+        key = (a.get("gn") or "", a.get("ds") or "")
+        g = next((g for g in groups if g["key"] == key and (at - g["_last"]).total_seconds() <= TREMOR_GROUP_MINUTES * 60), None)
+        if not g:
+            g = {"key": key, "gn": key[0], "ds": key[1], "district": a.get("district") or "", "count": 0,
+                 "strong": 0, "damage": 0, "first": at, "_last": at, "ids": []}
+            groups.append(g)
+        t = a.get("tremor") or {}
+        g["count"] += 1
+        g["strong"] += t.get("strength") in ("strong", "fell")
+        g["damage"] += t.get("damage") in ("cracks", "house")
+        g["_last"] = at
+        g["ids"].append(a["id"])
+    out = [{**{k: v for k, v in g.items() if k not in ("key", "_last", "first")},
+            "first_at": g["first"].isoformat(timespec="minutes"), "last_at": g["_last"].isoformat(timespec="minutes")}
+           for g in groups]
+    return sorted(out, key=lambda g: g["last_at"], reverse=True)
+
+
 # ---------- GN notices (local warnings written by an officer) ----------
 
 NOTICE_FILE = "notices.json"
-NOTICE_KINDS = ("evacuate", "landslide", "flood", "road", "weather", "general")
+NOTICE_KINDS = ("evacuate", "tremor", "landslide", "flood", "road", "weather", "general")
 
 
 def add_notice(kind: str, level: str, title: str, message: str, area: dict, officer: str) -> dict:
@@ -221,15 +266,33 @@ DEMO_SITUATION = {
 }
 
 
+# The last DMC situation report a person on the team checked by hand (13 Dec 2026, 6 a.m., reported by Xinhua).
+# Shown in demo and live mode alike while it is recent; a newer report found by the live search replaces it.
+CHECKED_SITUATION = {
+    "event": "Cyclone Kaani", "as_of": "2026-12-13", "issuer": "Disaster Management Centre (via Xinhua)",
+    "people_affected": 90410, "families": 27882, "districts_count": 23, "deaths": 1, "injured": 10,
+    "missing": None, "houses_damaged": 1363, "safety_centres": 85, "people_in_centres": 9223,
+    "districts": [], "worst": "", "source": "Xinhua",
+    "source_url": "https://english.news.cn/asiapacific/20261213/f3b47d42f86845c796256cc9ba9ce585/c.html",
+    "demo": False, "checked": True,
+}
+
+
 def situation(fresh: bool = False, demo: bool = False) -> dict | None:
-    if demo:
-        return dict(DEMO_SITUATION)
+    """The latest DMC situation report. The demo switch does not change it: demo only swaps the rain."""
+    item = _situation_live(fresh)
+    if item and (item.get("as_of") or "") >= CHECKED_SITUATION["as_of"]:
+        return item
+    return dict(CHECKED_SITUATION) if _recent(CHECKED_SITUATION) else item
+
+
+def _situation_live(fresh: bool = False) -> dict | None:
     from core import bg
     cache = _load(SITUATION_FILE) or {}
     if isinstance(cache, dict) and cache.get("at") and not fresh and time.time() - cache["at"] < SITUATION_SECONDS:
         return cache.get("item")
     if bg.FAST.get() and not fresh:
-        bg.run_once("situation", situation, True)
+        bg.run_once("situation", _situation_live, True)
         return cache.get("item") if isinstance(cache, dict) else None
     try:
         from google.genai import types

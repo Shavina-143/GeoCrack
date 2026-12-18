@@ -133,9 +133,9 @@ def _result(cache: dict, ok: bool, **extra) -> dict:
 
 def current(fresh: bool = False, demo: bool = False) -> dict:
     """{items, ok, checked_at, source}. Never raises; on failure returns the last good list."""
-    if demo:
-        return {"items": _with_ids([dict(d) for d in DEMO], demo=True), "ok": True, "checked_at": time.time(),
-                "source": "demo"}
+    if demo:                           # demo: today's real warnings stay, the labelled samples are added after them
+        real = current(fresh=fresh, demo=False)
+        return {**real, "items": list(real.get("items") or []) + _with_ids([dict(d) for d in DEMO], demo=True)}
     from core import bg
     cache = _load()
     now = time.time()

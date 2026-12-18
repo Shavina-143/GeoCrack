@@ -1225,6 +1225,14 @@ def conditions(lat: float, lng: float, lang: str = "en", demo: bool = False):
         rw = {"rain_past_24h": 160.0, "rain_next_24h": 95.0, "rain_next_48h": 140.0, "gust_max_24h": 62,
               "hourly_next": [2, 3, 6, 8, 9, 7, 5, 4, 4, 3, 3, 4, 5, 6, 5, 4, 3, 2, 2, 1, 1, 1, 2, 2],
               "gust_hourly_next": [40, 44, 52, 58, 62, 60, 55, 50, 48, 45, 44, 46, 50, 54, 52, 48, 44, 40, 38, 35, 34, 33, 34, 36]}
+    if demo and rw:              # demo swaps ONLY the rain that has fallen: Cyclone Ditwah's wettest day at this spot
+        from core.rainfall import get_ditwah_rainfall
+        try:
+            dw = C._cached(("ditwah", round(lat, 2), round(lng, 2)), 86400, lambda: get_ditwah_rainfall(lat, lng))
+        except Exception:
+            dw = None
+        if dw and dw.get("rain_24h") is not None:
+            rw = {**rw, "rain_past_24h": dw["rain_24h"], "rain_mode": "ditwah"}
     fl = C.flood(lat, lng)
     tc = C.cyclone()
     return {"rain": rw, "flood": fl, "cyclone": tc, "official": C.OFFICIAL,
@@ -1861,10 +1869,14 @@ def find_id(q: str, lang: str = "en", authorization: str | None = Header(None)):
 @app.get("/api/officer/board")
 def board(lang: str = "en", authorization: str | None = Header(None)):
     o = _officer(authorization)
-    cards = [_incident_card(it, lang, k) for it, k in _board_items(o["gn"])]
+    items = _board_items(o["gn"])
+    cards = [_incident_card(it, lang, k) for it, k in items]
     order = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
     cards.sort(key=lambda c: (order.get(c["level"], 4), -(datetime.fromisoformat(c["at_iso"]).timestamp() if c.get("at_iso") else 0)))
-    return {"stages": INC.STAGES, "cards": cards}
+    tremors = INC.tremor_groups([it for it, k in items if k == "assist"])
+    for g in tremors:
+        g["at_text"] = f"{g['first_at'][11:16]}–{g['last_at'][11:16]}" if g["first_at"] != g["last_at"] else g["first_at"][11:16]
+    return {"stages": INC.STAGES, "cards": cards, "tremors": tremors}
 
 
 def _find_incident(iid: str):
@@ -1907,7 +1919,7 @@ def incident(iid: str, lang: str = "en", authorization: str | None = Header(None
            "review_note": item.get("review_note"), "submitted_at": words.nice_time(item.get("taken_at")),
            "has_audio": bool(item.get("audio_path")), "voice_text": item.get("voice_text") or "",
            "level_history": [{**h, "at": words.nice_time(h.get("at"))} for h in item.get("level_history") or []]}
-    return {**card, **details, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"),
+    return {**card, **details, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"), "tremor": item.get("tremor"),
             "people": item.get("people"), "history": item.get("history", []), "info_request": item.get("info_request"),
             "ai": ai_part, "next": [s for s in INC.STAGES if INC.can_move(item, s)]}
 
@@ -2073,7 +2085,8 @@ async def assist(req: Request, authorization: str | None = Header(None)):
         raise HTTPException(400, "location needed")
     place = find_gn(b["lat"], b["lng"])
     a = INC.add_assist(b.get("type", "other"), b.get("people", 1), str(b.get("note", ""))[:500], place,
-                       b["lat"], b["lng"], _resident(authorization))
+                       b["lat"], b["lng"], _resident(authorization),
+                       tremor=b.get("tremor") if isinstance(b.get("tremor"), dict) else None)
     return {"id": a["id"], "ref": INC.ref_of(a), "gn": place.get("gn")}
 
 

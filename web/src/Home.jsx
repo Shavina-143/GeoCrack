@@ -175,13 +175,14 @@ function HomeStatus({ w, demo, go, c, n }) {
   const first = here.find(x => (LV_RANK[x.level] || 0) === lvl)
   const title = loading ? t('web_loading') : unknown ? t('home_unknown') : lvl ? t(`hub_lv_${lvl}`) : fill(t('home_none'), { p: place })
   const why = lvl ? (nbriLv === lvl ? fill(t('hub_r_nbri'), { d: n.your_district }) : first ? first.title : fill(t('hub_r_rain'), { mm: Math.round(r?.rain_past_24h || 0), n: rainLv, line: [null, 75, 100, 150][rainLv] })) : ''
+  const whyDemo = lvl && nbriLv !== lvl && (first ? first.demo : r?.rain_mode === 'ditwah')
   const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
   const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
   return (
     <button className={`home-status lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
       <span className="hs-dot" aria-hidden="true" />
       <span className="grow"><b>{title}</b>
-        {why && <span className="hs-line">{why}</span>}
+        {why && <span className="hs-line">{why}{whyDemo ? ` · 🎬 ${first ? t('warn_demo_tag') : t('demo_ditwah_short')}` : ''}</span>}
         <span className="hs-line">{[rainLine, !lvl && !loading && !unknown ? t('home_keep_watching') : ''].filter(Boolean).join(' · ')}</span></span>
       <span aria-hidden="true">›</span>
     </button>
@@ -345,6 +346,24 @@ function HourlyChart({ rain = [], gust = [] }) {
   )
 }
 
+function WindBar({ kmh = 0 }) {
+  const { t } = useT()
+  const top = 120
+  const colour = kmh >= 80 ? 'var(--red)' : kmh >= 60 ? 'var(--amber)' : 'var(--rain)'
+  return (
+    <div>
+      <div className="small muted">{t('wind_scale')}</div>
+      <div className="rain-mm" style={{ color: colour }}>{Math.round(kmh)} km/h</div>
+      <div className="rainbar" role="img" aria-label={`${Math.round(kmh)} km/h`}>
+        <div className="fill" style={{ width: `${Math.min(kmh, top) / top * 100}%`, background: colour }} />
+        {[[60, 'var(--amber)'], [80, 'var(--red)']].map(([v, c]) =>
+          <span key={v} className="mark" style={{ left: `${v / top * 100}%`, color: c }}>{v}</span>)}
+      </div>
+      <div className="small muted">{t('wind_lines')}</div>
+    </div>
+  )
+}
+
 function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   const { t } = useT()
   const c = useConditions(w.where, demo)
@@ -369,9 +388,9 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   useEffect(() => { if (!picked && top && top !== tab) setTab(top) }, [top, picked])
   const line = [null, 75, 100, 150][rainLv]
   const reasons = [
-    ...here.map(x => `${HAZ_ICON[x.hazard] || '⚠️'} ${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}`),
+    ...here.map(x => `${HAZ_ICON[x.hazard] || '⚠️'} ${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}${x.demo ? ` · 🎬 ${t('warn_demo_tag')}` : ''}`),
     nbriLv ? `🏛️ ${fill(t('hub_r_nbri'), { d: n.your_district })}` : null,
-    rainLv ? `🌧️ ${fill(t('hub_r_rain'), { mm: Math.round(r.rain_past_24h), n: rainLv, line })}` : null,
+    rainLv ? `🌧️ ${fill(t('hub_r_rain'), { mm: Math.round(r.rain_past_24h), n: rainLv, line })}${r.rain_mode === 'ditwah' ? ` · 🎬 ${t('demo_ditwah_short')}` : ''}` : null,
   ].filter(Boolean)
   const compound = overall > 0 && (rainLv || nbriLv || here.some(x => ['heavy_rain', 'cyclone', 'flood', 'strong_wind', 'lightning'].includes(x.hazard)))
   const sea = (wr?.all || []).filter(x => x.hazard === 'marine')
@@ -388,19 +407,10 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
           <button className="btn small" onClick={() => go('crack')}>⛰️ {t('tile_crack')}</button></p>}
       </section>
 
-      <div className="hub-tabs" role="tablist">
-        {HUB_TABS.map(([k, icon, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${LV_NAME[lv[k]]}${tab === k ? ' on' : ''}`}
-            onClick={() => { setTab(k); setPicked(true) }}>
-            <span aria-hidden="true">{icon}</span> {t(label)} <i className="hub-pip" />
-            {top === k && <span className="hub-top">▲ {t('hub_highest')}</span>}
-          </button>))}
-      </div>
-
       <div className="hub-grid">
         <div className="hub-tile"><div className="k">🌧️ {t('hub_t_rain24')}</div>
-          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} <small>mm</small></> : '–'}</div>
-          <div className="s">{r ? fill(t('hub_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''}</div></div>
+          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} <small>mm</small>{r.rain_mode === 'ditwah' && <small> 🎬</small>}</> : '–'}</div>
+          <div className="s">{r ? (r.rain_mode === 'ditwah' ? t('demo_ditwah_short') : fill(t('hub_rain_next'), { mm: Math.round(r.rain_next_24h) })) : ''}</div></div>
         <div className="hub-tile"><div className="k">💨 {t('wind_gust')}</div>
           <div className="v">{r ? <>{Math.round(r.gust_max_24h)} <small>km/h</small></> : '–'}</div>
           <div className="s">{t('rain_next')}</div></div>
@@ -412,23 +422,36 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
           <div className="s">{st ? fill(t('hub_roads_n'), { n: st.roads ?? 0 }) : ''}</div></button>
       </div>
 
-      {tab === 'landslide' && <>
-        {r ? <div className="panel"><RainBar mm={r.rain_past_24h} /><div className="small muted">{t('rain_past')}</div></div>
-          : c && <div className="empty">{t('map_rain_unavailable')}</div>}
-        <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />
-      </>}
+      <SituationCard where={w.where} demo={demo} />
+
+      <div className="hub-tabs" role="tablist">
+        {HUB_TABS.map(([k, icon, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${LV_NAME[lv[k]]}${tab === k ? ' on' : ''}`}
+            onClick={() => { setTab(k); setPicked(true) }}>
+            <span aria-hidden="true">{icon}</span> {t(label)} <i className="hub-pip" />
+            {top === k && <span className="hub-top">▲ {t('hub_highest')}</span>}
+          </button>))}
+      </div>
+
+      <h3 className="hub-sec">{t('hub_here_now')}</h3>
+      {tab === 'landslide' && (r ? <div className="panel"><RainBar mm={r.rain_past_24h} />
+          <div className={`small ${r.rain_mode === 'ditwah' ? 'demo-note' : 'muted'}`}>{r.rain_mode === 'ditwah' ? `🎬 ${t('rain_demo_ditwah')}` : t('rain_past')}</div></div>
+        : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
+      {tab === 'flood' && <div className="notice info"><span className="ico">🌊</span><div>{t('hub_rivers')}{' '}
+        <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} ↗</a></div></div>}
+      {tab === 'storm' && (r ? <div className="panel"><WindBar kmh={r.gust_max_24h} /></div>
+        : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
+
+      <h3 className="hub-sec">{t('hub_official_box')}</h3>
+      {tab === 'landslide' && <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />}
       <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast quietWhenEmpty />
-      {tab === 'flood' && <>
-        <div className="notice info"><span className="ico">🌊</span><div>{t('hub_rivers')}{' '}
-          <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} ↗</a></div></div>
-        <SituationCard where={w.where} demo={demo} />
-      </>}
-      {tab === 'storm' && <>
-        <SituationCard where={w.where} demo={demo} />
-        {sea.length > 0 && <section className="warnings"><h2>⚓ {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
-      </>}
+      {tab === 'storm' && sea.length > 0 && <section className="warnings"><h2>⚓ {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
+      {wr && tab !== 'landslide' && !here.some(x => kinds.includes(x.hazard)) && !(tab === 'storm' && sea.length) &&
+        <p className="none-line">{t(tab === 'flood' ? 'none_flood' : 'none_storm')}</p>}
+
       {r && (Math.max(0, ...(r.hourly_next || [])) >= 0.5 || Math.max(0, ...(r.gust_hourly_next || [])) >= 40) &&
         <HourlyChart rain={r.hourly_next || []} gust={r.gust_hourly_next || []} />}
+      <button className="btn tremor-btn" onClick={() => go('tremor')}>🌍 {t('tr_hub_btn')}</button>
       <OfficialNote which={tab === 'flood' ? ['irrigation', 'dmc', 'met'] : tab === 'storm' ? ['met', 'dmc'] : ['met', 'dmc']} gov />
     </Shell>
   )
@@ -565,10 +588,10 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
       </Shell>)
     case 'trip': return (
       <Shell title={t('trip_title')} sub={t('trip_sub')} onBack={back}><TripCheck where={w.where} demo={demo} /></Shell>)
-    case 'assist': return (
+    case 'assist': case 'tremor': return (
       <Shell title={t('assist_title')} sub={t('assist_sub')} onBack={back}>
         <div className="panel" style={{ marginBottom: '.8rem' }}><WherePicker w={w} compact /></div>
-        <AssistForm where={w.where} />
+        <AssistForm key={screen} where={w.where} initial={screen === 'tremor' ? 'tremor' : ''} go={go} />
         <Shelters where={w.where} />
       </Shell>)
     case 'notices': return (

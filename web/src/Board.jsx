@@ -15,7 +15,7 @@ const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
 const next = s => STAGES[STAGES.indexOf(s) + 1]
 
 /* ---------- Incident Response Board (Kanban) ---------- */
-export function Board({ toast }) {
+export function Board({ toast, onNotice }) {
   const { t, lang } = useT()
   const [data, setData] = useState(null)
   const [q, setQ] = useState('')
@@ -59,6 +59,14 @@ export function Board({ toast }) {
           <button aria-pressed={view === 'list'} onClick={() => setView('list')}>☰ {t('board_view_list')}</button>
         </div>
       </div>
+      {(data.tremors || []).map(g => (
+        <div key={g.ids[0]} className="tremor-banner" role="status">
+          <span style={{ fontSize: '1.5rem' }} aria-hidden="true">🌍</span>
+          <div className="grow"><h4>{fill(t('tg_banner'), { n: g.count, gn: g.gn || g.ds })} · {g.at_text}</h4>
+            <div className="small">{fill(t('tg_detail'), { s: g.strong, d: g.damage })}</div>
+            <div className="small muted" style={{ marginTop: '.3rem' }}>{t('tg_hint')}</div></div>
+          {onNotice && <button className="btn small" onClick={onNotice}>📢 {t('tg_notice_btn')}</button>}
+        </div>))}
       <p className="small muted" style={{ margin: '.2rem 0 .7rem' }}>{t('board_drag_hint')}</p>
       {view === 'kanban' ? (
         <div className="kanban">
@@ -211,7 +219,11 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             {d.assessment?.has_audio && <SecureAudio src={audioUrl('report', id)} transcript={d.assessment.voice_text} />}
             {!d.assessment?.has_audio && d.assessment?.voice_text && <p className="small">🎙️ “{d.assessment.voice_text}”</p>}
             {d.assessment?.submitted_at && <p className="small muted">{t('as_submitted')}: {d.assessment.submitted_at}{d.gn ? ` · ${d.gn}` : ''}</p>}
-            {d.kind === 'assist' && <p>🙋 {t(`as_${d.assist_type}`)} · {d.people} 👤</p>}
+            {d.kind === 'assist' && d.assist_type !== 'tremor' && <p>🙋 {t(`as_${d.assist_type}`)} · {d.people} 👤</p>}
+            {d.assist_type === 'tremor' && d.tremor && <ul className="tremor-answers">
+              <li>🌍 {t('tr_strength')} <b>{t(`tr_s_${d.tremor.strength}`)}</b></li>
+              <li>🏚️ {t('tr_damage')} <b>{t(`tr_d_${d.tremor.damage}`)}</b></li>
+              <li>🚶 {t('tr_action')} <b>{t(`tr_a_${d.tremor.action}`)}</b></li></ul>}
             {(d.has_photo || d.previous) && <div className="photos">
               {d.has_photo && <figure><SecureImg src={photoUrl('report', id)} alt="" /><figcaption>{t('latest_photo')} · {d.at}</figcaption></figure>}
               {d.previous && <figure><SecureImg src={photoUrl('report', d.previous.id)} alt="" /><figcaption>{t('previous_photo')} · {d.previous.at}</figcaption></figure>}
@@ -313,7 +325,7 @@ export function NoticesTab({ toast }) {
         <h3 style={{ marginBottom: '.7rem' }}>📢 {t('nt_new')}</h3>
         <div className="picker-grid">
           <label className="field"><span>{t('nt_kind')}</span><select className="input" value={f.kind} onChange={set('kind')}>
-            {['evacuate', 'landslide', 'flood', 'road', 'weather', 'general'].map(k => <option key={k} value={k}>{t(`nk_${k}`)}</option>)}</select></label>
+            {['evacuate', 'tremor', 'landslide', 'flood', 'road', 'weather', 'general'].map(k => <option key={k} value={k}>{t(`nk_${k}`)}</option>)}</select></label>
           <label className="field"><span>{t('nt_level')}</span><select className="input" value={f.level} onChange={set('level')}>
             {['red', 'amber', 'yellow', 'advisory'].map(k => <option key={k} value={k}>{t(`lvl_${k}`)}</option>)}</select></label>
         </div>

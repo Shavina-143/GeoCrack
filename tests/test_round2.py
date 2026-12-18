@@ -93,4 +93,71 @@ def test_the_last_real_dmc_report_stays_for_a_week_when_gemini_finds_nothing_new
     assert INC.situation(fresh=True)["event"] == "Cyclone Kaani"            # 4 days old: still shown, with its date
     monkeypatch.setattr(INC, "_load", lambda name: {"at": 0, "item": None, "last_good": {
         "event": "Old storm", "as_of": (dt.date.today() - dt.timedelta(days=9)).isoformat()}})
-    assert INC.situation(fresh=True) is None                                 # 9 days old: not shown
+    assert INC._situation_live(fresh=True) is None                           # 9 days old: not shown
+
+
+def test_the_situation_card_is_the_same_in_demo_and_live_mode(app, monkeypatch, tmp_path):
+    import datetime as dt
+    import core.incidents as INC
+    from core import ai
+    monkeypatch.setattr(INC, "DATA", tmp_path)
+    monkeypatch.setattr(INC, "_load", lambda name: {})
+    monkeypatch.setattr(ai, "_call_gemini", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quota")))
+    checked = {**INC.CHECKED_SITUATION, "as_of": (dt.date.today() - dt.timedelta(days=5)).isoformat()}
+    monkeypatch.setattr(INC, "CHECKED_SITUATION", checked)
+    live, demo = INC.situation(fresh=True), INC.situation(fresh=True, demo=True)
+    assert live == demo and live["people_affected"] == 90410 and live["source_url"].startswith("https://")
+    assert not live["demo"]                                                  # a real report, never labelled demo
+    monkeypatch.setattr(INC, "CHECKED_SITUATION", {**checked, "as_of": (dt.date.today() - dt.timedelta(days=9)).isoformat()})
+    assert INC.situation(fresh=True) is None                                 # too old: the card goes away
+
+
+def test_demo_mode_keeps_the_real_official_warnings(app, monkeypatch):
+    from core import official_warnings as OW
+    real = {"hazard": "strong_wind", "level": "yellow", "title": "Sea area bulletin", "summary": "s",
+            "issuer": "Department of Meteorology", "areas": {}, "source_url": "https://www.meteo.gov.lk", "id": "w-real", "demo": False}
+    monkeypatch.setattr(OW, "_load", lambda: {"at": 9e18, "items": [real], "source": "met"})
+    items = OW.current(demo=True)["items"]
+    assert items[0]["id"] == "w-real" and not items[0]["demo"]               # today's real warning stays first
+    assert len(items) > 1 and all(it["demo"] for it in items[1:])            # the samples are added, labelled demo
+
+
+def test_the_demo_switch_only_swaps_the_rain_that_fell(app):
+    client, _ = app
+    q = {"lat": 6.89, "lng": 79.86, "lang": "en"}
+    live = client.get("/api/conditions", params=q).json()["rain"]
+    demo = client.get("/api/conditions", params={**q, "demo": "true"}).json()["rain"]
+    assert live["rain_past_24h"] == 12.0 and demo["rain_past_24h"] == 160.0 and demo["rain_mode"] == "ditwah"
+    drop = ("rain_past_24h", "rain_mode")
+    assert {k: v for k, v in demo.items() if k not in drop} == {k: v for k, v in live.items() if k not in drop}  # forecast, wind: today's
+
+
+def test_tremor_reports_reach_the_gn_grouped_and_the_gn_decides(app):
+    client, _ = app
+    tok = resident(client)
+    def felt(strength, damage, action="outside"):
+        return client.post("/api/assist", headers=auth(tok), json={
+            "type": "tremor", "lat": HATTON[0], "lng": HATTON[1],
+            "tremor": {"strength": strength, "damage": damage, "action": action}}).json()
+    felt("weak", "none"); felt("strong", "cracks"); house = felt("fell", "house")
+    odd = felt("huge!", "<script>")                                       # answers are checked against fixed choices
+    hat = login(client, "7391", "gn-hatton").json()["token"]
+    board = client.get("/api/officer/board", headers=auth(hat)).json()
+    g = board["tremors"][0]
+    assert g["count"] >= 4 and g["strong"] >= 2 and g["damage"] >= 2 and g["gn"]
+    card = next(c for c in board["cards"] if c["id"] == house["id"])
+    assert card["level"] == "red"                                         # a damaged house goes to the top
+    d = client.get(f"/api/officer/incident/{odd['id']}", headers=auth(hat)).json()
+    assert d["tremor"] == {"strength": "weak", "damage": "none", "action": "outside"}
+    assert "tremors" not in client.get("/api/shelters").text             # never in a public list
+
+
+def test_tremor_reports_an_hour_apart_are_separate_events():
+    import datetime as dt
+    import core.incidents as INC
+    t0 = dt.datetime(2026, 12, 16, 19, 29)
+    row = lambda i, mins: {"id": f"as-{i}", "assist_type": "tremor", "gn": "Hali-Ela", "ds": "Hali-Ela",
+                           "taken_at": (t0 + dt.timedelta(minutes=mins)).isoformat(), "tremor": {"strength": "strong", "damage": "none"}}
+    groups = INC.tremor_groups([row(1, 0), row(2, 6), row(3, 200)], now=t0 + dt.timedelta(hours=4))
+    assert [g["count"] for g in groups] == [1, 2]                         # newest event first
+    assert INC.tremor_groups([row(1, 0)], now=t0 + dt.timedelta(days=2)) == []   # older than a day: gone
