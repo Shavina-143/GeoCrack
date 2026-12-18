@@ -23,7 +23,9 @@ Try it:
 
 import argparse
 import json
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from core import ai
@@ -101,7 +103,7 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
                    before: tuple[bytes, str] | None = None,
                    create_alerts: bool = True, note: str | None = None,
                    user: dict | None = None, gn: dict | None = None, progress=None,
-                   report_id: str | None = None) -> dict:
+                   report_id: str | None = None, summary_later: bool = False) -> dict:
     """Run the full GeoCrack check on one photo and return the report dict.
 
     report_id: the id of the report that was ALREADY saved (with its photo) before this check.
@@ -119,12 +121,15 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
             to the GN of the place where the sign IS, not the reporter's home GN.
     progress: optional function called with each step's message ("1/5 ...") - the app
             uses it to tick off steps in its "Checking your report" box.
+    summary_later: the app writes the officer's Gemini summary after the resident has the result
+            (write_officer_summary), so the resident does not wait for a second Gemini call.
     """
     global _progress
     _progress = progress
     try:
         return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
-                        officer_language, mime_type, before, create_alerts, note, user, gn, report_id)
+                        officer_language, mime_type, before, create_alerts, note, user, gn, report_id,
+                        summary_later)
     finally:
         _progress = None
 
@@ -134,15 +139,36 @@ FALLBACK_REASON = ("AI analysis could not be completed. This report has been tem
                    "Manual verification by the relevant GN officer is required.")
 
 
+def _forecast(lat, lng, demo_mode):
+    if demo_mode:
+        return 90.0
+    from core.rainfall import get_forecast_24h
+    return get_forecast_24h(lat, lng)
+
+
+def _timed(timings, key, fn, *a):
+    t0 = time.monotonic()
+    try:
+        return fn(*a)
+    finally:
+        timings[key] = round(time.monotonic() - t0, 1)
+
+
 def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer_language,
-             mime_type, before, create_alerts, note, user, gn, report_id=None) -> dict:
+             mime_type, before, create_alerts, note, user, gn, report_id=None, summary_later=False) -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     place = place or get_spot(spot_id)["place"]
+    t_start, timings = time.monotonic(), {}
+    # Speed: rain and forecast are fetched while Gemini looks at the photo, not after it.
+    pool = ThreadPoolExecutor(max_workers=2)
+    rain_job = pool.submit(_timed, timings, "rain", get_ditwah_rainfall if demo_mode else get_rainfall, lat, lng)
+    forecast_job = pool.submit(_timed, timings, "forecast", _forecast, lat, lng, demo_mode)
+    pool.shutdown(wait=False)
 
     # 1. What does Gemini see?
     step("1/5 Gemini is checking the photo for warning signs")
     try:
-        signs = ai.check_signs(image_bytes, mime_type)
+        signs = _timed(timings, "photo_check", ai.check_signs, image_bytes, mime_type)
     except Exception as e:
         # Gemini unreachable (quota, network). Never drop the report and never imply "no danger":
         # the photo counts as not checked, which the fixed rules treat as Level 2 for the GN to look at.
@@ -157,13 +183,13 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
         earlier_bytes, earlier_date = earlier
         step("2/5 Gemini is comparing with the earlier photo (can take up to a minute)")
         try:
-            crack = ai.compare_crack(earlier_bytes, image_bytes, earlier_date, now, mime_type)
+            crack = _timed(timings, "crack_compare", ai.compare_crack, earlier_bytes, image_bytes, earlier_date, now, mime_type)
         except Exception:
             crack = None    # comparison not available; the GN compares the photos on the board
 
     # 3. Rainfall
     step("3/5 Getting rainfall")
-    rain = get_ditwah_rainfall(lat, lng) if demo_mode else get_rainfall(lat, lng)
+    rain = rain_job.result()
 
     # 3b. Where is it, and has NBRI issued a warning for that DS division?
     if gn is None:
@@ -239,6 +265,11 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
     if signs.get("ai_unavailable"):
         report["officer_summary"] = A.STATUS_TEXT + ". " + FALLBACK_REASON
         report["officer_summary_by_lang"] = {}
+    elif summary_later:
+        # The resident does not wait for this: the app asks Gemini for it right after (write_officer_summary).
+        report["officer_summary"] = "; ".join(decision["reasons"])
+        report["officer_summary_by_lang"] = {}
+        report["summary_pending"] = True
     else:
       # Written in officer_language now; views.officer_view() makes other languages on demand.
       try:
@@ -251,8 +282,7 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
 
     # 7. Follow-up and GN alert. Heavy rain forecast for tomorrow -> ask for the next photo sooner.
     try:
-        from core.rainfall import get_forecast_24h
-        report["forecast_24h"] = get_forecast_24h(lat, lng) if not demo_mode else 90.0
+        report["forecast_24h"] = forecast_job.result()
     except Exception:
         report["forecast_24h"] = None
     report["follow_up_due_at"] = next_check_due(report)
@@ -266,7 +296,19 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
             report["gn_alert_pending"] = True
             A.queue_red_alert(report, str(e))
 
+    timings["total"] = round(time.monotonic() - t_start, 1)
+    report["timings"] = timings
+    print(f"  ... report {report['id']} checked in {timings['total']} s {timings}", flush=True)
     return report
+
+
+def write_officer_summary(report: dict, officer_language: str = "si") -> dict:
+    """The officer's two-sentence Gemini summary, written after the resident already has the result."""
+    try:
+        text = ai.summarise(report, officer_language)
+        return {"officer_summary": text, "officer_summary_by_lang": {officer_language: text}, "summary_pending": False}
+    except Exception as e:
+        return {"summary_pending": False, "summary_error": str(e)[:200]}
 
 
 # ---------- Run from the terminal ----------

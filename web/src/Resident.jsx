@@ -216,6 +216,7 @@ function Result({ r }) {
         <div>
           <RainBar mm={r.rain_24h} />
           <p className="small muted">72 h: {Math.round(r.rain_72h)} mm · {r.rain_source}</p>
+          {r.checked_in_s != null && <p className="small muted">⏱ {fill(t('checked_in'), { s: Math.round(r.checked_in_s) })}</p>}
           {r.nbri_level > 0 && <p className="small">{t('nbro_level_here')}: <b>{t({ 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }[r.nbri_level])}</b></p>}
         </div>
       </div>

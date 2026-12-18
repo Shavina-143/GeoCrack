@@ -171,3 +171,38 @@ def test_gn_notice_form_starts_on_the_officers_own_division(app):
     sup = login(client, "4821").json()["token"]
     assert client.get("/api/officer/home_area", headers=auth(sup)).json() == {}   # supervisor picks by hand
     assert client.get("/api/officer/home_area").status_code == 401
+
+
+def test_photo_check_is_timed_and_the_officer_summary_comes_after(app):
+    import time as _t
+    client, _ = app
+    from test_security import JPEG, wait_job
+    from core.storage import load_reports
+    tok = resident(client)
+    r = client.post("/api/report", headers=auth(tok), data={"lat": HATTON[0], "lng": HATTON[1], "lang": "en"},
+                    files={"photo": ("a.jpg", JPEG, "image/jpeg")}).json()
+    res = wait_job(client, r["job"])["result"]
+    assert res["checked_in_s"] is not None and res["checked_in_s"] >= 0          # shown to the resident
+    for _i in range(50):                                                          # summary written afterwards
+        rep = next(x for x in load_reports() if x["id"] == res["id"])
+        if not rep.get("summary_pending"):
+            break
+        _t.sleep(0.1)
+    assert not rep.get("summary_pending") and rep["officer_summary"]
+    assert {"photo_check", "rain", "total"} <= set(rep["timings"])
+
+
+def test_low_thinking_falls_back_when_a_model_has_no_thinking_setting(monkeypatch):
+    import core.ai as ai
+    calls = []
+    class R:
+        text = '{"ok": true}'
+    def fake(parts, config=None, tries=2):
+        calls.append(getattr(config, "thinking_config", None))
+        if len(calls) == 1 and calls[0] is not None:
+            raise RuntimeError("400 thinking_level is not supported for this model")
+        return R()
+    monkeypatch.setattr(ai, "_call_gemini", fake)
+    assert ai._ask(["x"], "p", {"type": "object"}, fast=True) == {"ok": True}
+    if calls[0] is not None:                                                      # this SDK knows thinking settings
+        assert len(calls) == 2 and calls[1] is None

@@ -250,21 +250,40 @@ def _call_gemini_models(contents, config=None, tries=2):
     raise last_error
 
 
-def _ask(parts, system_prompt, schema, tries=2):
+# Speed: a photo check is a short, structured answer, so Gemini's long "thinking" mostly adds waiting
+# (Round 1 judges saw ~1 minute per photo). Keep it low; BIMSANNA_FAST_THINKING=0 switches this off.
+FAST_THINKING = os.getenv("BIMSANNA_FAST_THINKING", "1") == "1"
+
+
+def _low_thinking():
+    """A ThinkingConfig asking for little thinking, in whichever form this SDK version knows."""
+    if not FAST_THINKING or not hasattr(types, "ThinkingConfig"):
+        return None
+    for kw in ({"thinking_level": "low"}, {"thinking_budget": 512}):
+        try:
+            return types.ThinkingConfig(**kw)
+        except Exception:
+            continue
+    return None
+
+
+def _ask(parts, system_prompt, schema, tries=2, fast=False):
     """Send images + text to Gemini and return the JSON answer as a Python dict."""
-    response = _call_gemini(
-        parts,
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            response_mime_type="application/json",
-            response_schema=schema,
-        ),
-        tries=tries,
-    )
+    def config(thinking):
+        extra = {"thinking_config": thinking} if thinking is not None else {}
+        return types.GenerateContentConfig(system_instruction=system_prompt, response_mime_type="application/json",
+                                           response_schema=schema, **extra)
+    thinking = _low_thinking() if fast else None
+    try:
+        response = _call_gemini(parts, config=config(thinking), tries=tries)
+    except Exception as e:
+        if thinking is None or "think" not in str(e).lower():
+            raise
+        response = _call_gemini(parts, config=config(None), tries=tries)    # this model has no thinking setting
     return json.loads(response.text)
 
 
-MAX_SIDE = 1600  # pixels; plenty of detail for cracks, much faster to upload
+MAX_SIDE = 1280  # pixels; still plenty of detail for cracks, and a smaller upload is faster
 
 
 def _shrink(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
@@ -293,7 +312,7 @@ def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
         "Check this photo.",
     ]
-    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA)
+    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA, fast=True)
 
 
 def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str,
@@ -308,7 +327,7 @@ def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str
         types.Part.from_bytes(data=after, mime_type=after_mime),
         "Compare these two photos.",
     ]
-    return _ask(parts, CRACK_PROMPT, CRACK_SCHEMA)
+    return _ask(parts, CRACK_PROMPT, CRACK_SCHEMA, fast=True)
 
 
 LANGUAGE_NAMES = {"si": "Sinhala", "ta": "Tamil", "en": "English"}

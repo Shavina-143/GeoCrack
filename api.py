@@ -683,6 +683,7 @@ def _resident_result(r: dict, lang: str) -> dict:
         "follow_up_due_at": words.nice_time(r.get("follow_up_due_at")),
         "lat": r.get("lat"), "lng": r.get("lng"),
         "hospitals": hospitals_link(r["lat"], r["lng"]) if r.get("lat") is not None else None,
+        "checked_in_s": (r.get("timings") or {}).get("total"),
         **_assessment_part(r, lang),
     }
 
@@ -707,22 +708,36 @@ def _apply_fallback(rid: str, error: str) -> dict | None:
 def _run_report(job, rid, image, mime, audio, audio_mime, note, where_, lang, demo, user):
     from core.pipeline import analyze_report
     _step(job, "pstep_received")
+    # Speed: the voice note is written down while Gemini checks the photo, not before it.
+    heard: dict = {}
+    voice = None
+    if audio:
+        def listen():
+            try:
+                heard["text"] = _voice(job, audio, audio_mime)
+            except Exception:
+                heard["text"] = ""
+        voice = threading.Thread(target=listen, daemon=True)
+        voice.start()
+    result, err = None, None
     try:
-        spoken = _voice(job, audio, audio_mime)
-    except Exception:
-        spoken = ""
-    if spoken:
-        update_report(rid, voice_text=spoken)   # the transcript sits next to the original recording
-    full = " ".join(x for x in [note, spoken] if x)
-    try:
-        return _check_report(job, rid, image, mime, full, where_, lang, demo, user)
+        result = _check_report(job, rid, image, mime, note, where_, lang, demo, user)
     except Exception as e:     # anything went wrong in the check: the report is already saved
         traceback.print_exc()
-        upd = _apply_fallback(rid, f"{type(e).__name__}: {e}")
-        _step(job, "pstep_saved")
-        for s_ in job["steps"]:
-            s_["done"] = True
-        return _resident_result(upd or {"id": rid}, lang)
+        err = e
+    if voice:
+        voice.join(timeout=90)
+        spoken = heard.get("text") or ""
+        if spoken:   # the transcript sits next to the original recording, and joins the typed note
+            full = " ".join(x for x in [note, spoken] if x)
+            update_report(rid, voice_text=spoken, note={"text": full, "language": lang})
+    if err is None:
+        return result
+    upd = _apply_fallback(rid, f"{type(err).__name__}: {err}")
+    _step(job, "pstep_saved")
+    for s_ in job["steps"]:
+        s_["done"] = True
+    return _resident_result(upd or {"id": rid}, lang)
 
 
 def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
@@ -736,7 +751,8 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
     with _pipeline_lock:
         report = analyze_report(image, where_["spot_id"], where_["lat"], where_["lng"], lang, demo,
                                 place=where_["place"], mime_type=mime, note=full or None,
-                                user=user, gn=where_["gn"], progress=progress, report_id=rid)
+                                user=user, gn=where_["gn"], progress=progress, report_id=rid,
+                                summary_later=True)
     # Merge into the saved report: what the resident sent (photo, note, time, client_ref) stays as saved.
     keep = {"taken_at", "photo_path", "photo_mime", "audio_path", "audio_mime", "client_ref", "status", "reported_by",
             "reporter_home_gn", "history", "info_request", "assigned_to"}
@@ -751,6 +767,12 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
     report = next((x for x in load_reports() if x.get("id") == rid), report)
     if A.is_fallback(report):
         A.notify_gn(report)
+    if report.get("summary_pending"):
+        # The officer's Gemini summary is written now, after the resident has the result.
+        def summary(r=dict(report)):
+            from core.pipeline import write_officer_summary
+            update_report(rid, **write_officer_summary(r))
+        threading.Thread(target=summary, daemon=True).start()
     _step(job, "pstep_saved")
     for s in job["steps"]:
         s["done"] = True
