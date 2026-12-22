@@ -19,6 +19,8 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 ## What it does
 
 ### For residents
+- **No sign-in for an emergency or a crack report.** The first screen has an Emergency button (in all three languages, before a language is even chosen) and Call 117; the next screen offers "Emergency" and "Report a crack" without an account. A person without an account may leave a call-back number. An account is only for following your reports and getting alerts.
+- **Add to home screen and alerts on the phone:** GeoCrack installs like an app (it still opens when the network drops), and with Firebase Cloud Messaging a phone gets a notification **only when the GN officer confirms a warning** or sends a notice for that area.
 - **Report a warning sign** with a photo, GPS location and an optional voice note. Before the camera opens, the app says how to take the photo safely: stay off the slope, put a coin beside the crack if it can be reached safely, and take it in daylight.
 - **Pick on the map** shows the street address of the pin (OpenStreetMap) in a box the person can correct. It is sent to the officer as a note; the GN division always comes from the pin itself.
 - The app finds the **GN division** from the location using Survey Department boundaries, and shows which GN officer the report goes to.
@@ -39,6 +41,9 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - **Rain watch list** for every DS division, updated by itself: divisions expecting 75, 100 or 150 mm in the next 24 hours (NBRO's lines), with open crack reports first. A GN officer sees their own division and district. It is labelled as a forecast, not an NBRO warning. In demo mode it shows the wettest day of Cyclone Ditwah.
 - An **inbox sorted by level** with the photo, signs found, crack comparison, rainfall and a short Gemini summary.
 - The officer **confirms, changes or dismisses** the level. Residents are alerted **only after the officer confirms**.
+- **Reports about one event are grouped:** open reports from one GN division less than 6 hours apart show as one banner ("5 reports from Hatton South · 4 different people or phones · highest Level 2"), and the event more people report goes higher. Each report keeps its own card and status, so one fake cannot ride along with real ones.
+- **Who sent it:** each card shows signals to help the GN check, never to decide: sent without an account, the same photo sent before, a photo **Google Cloud Vision** finds on the web, a low **Google reCAPTCHA** score, earlier dismissed reports from the same phone, and a call-back number.
+- **Phone report:** for people without a smartphone or internet who call the GN or 117, the officer enters the report on the board (their own division only), marked as a phone report.
 - A road-hazard board, an overview of all reports with filters, follow-up photos, NBRI bulletin upload, and an assistant for drafting notes to the DS office.
 
 ### Official warnings
@@ -53,6 +58,7 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - Fixed safety messages in Sinhala and Tamil are **hand-written**, not machine translated. They are marked as drafts in the code until native speakers have checked every line.
 - **Photos, voice notes and locations are private.** They need a login to open, and each GN officer sees only their own area. The public map shows only GN-verified road hazards.
 - **Speed:** the photo check asks Gemini for little "thinking", fetches rain and forecasts at the same time, and writes the officer's summary after the resident has the result. Each report records how long each step took, and the result card shows the total.
+- **Floods of reports:** without an account, one phone can send 6 reports an hour (30 with an account; both can be changed). An **emergency is never limited**: the same phone pressing it again within 10 minutes is joined to its first emergency instead of alerting the GN twice. reCAPTCHA and the other signals only mark a report for the GN; they never hide it.
 - Officer sessions end after 12 hours; five wrong PINs lock sign-in for a minute; with no officer accounts set, officer sign-in is switched off.
 - National ID numbers are **never stored in full**. Only the last 4 characters are kept.
 - The Gemini API key stays on the server and is never sent to the browser. An optional backup key takes over if the first one runs out of quota.
@@ -60,14 +66,21 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 
 ---
 
-## Google AI used
+## Google products used
 
 | Product | What it does in GeoCrack |
 |---|---|
 | **Gemini API** | Checks photos for NBRO warning signs (structured JSON), compares two photos of the same crack, checks road-blockage photos, transcribes voice notes (Sinhala, Tamil, English and mixed), reads NBRI bulletin PDFs, writes short GN summaries, and translates notes people type. Backup models are used if the main model is busy. |
 | **Grounding with Google Search** | Landslide and road-closure news, each with a source link, and official warnings when meteo.gov.lk can't be reached. News stays marked "not verified" until a GN confirms it. |
 | **Agent Development Kit (ADK)** | The resident and GN officer assistants. They can only call small read-only tools over GeoCrack's own data. |
+| **Vertex AI** | Optional: the same Gemini calls through the Google Cloud project instead of an AI Studio key (no free-tier daily cap; Cloud Run's own service account, no key). One setting, see [docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md). |
 | **Google AI Studio** | Used to write and test the prompts and JSON schemas. |
+| **Cloud Vision API** | Web detection: is this photo already on the web? Shown to the GN as a signal, never used to reject a report. |
+| **reCAPTCHA** | Reports sent without an account get a score; a likely script is marked for the GN, never refused. |
+| **Firebase Cloud Messaging** | Phone notifications of warnings the GN has confirmed and of GN notices, in the resident's language. |
+| **Cloud Run, Cloud Build, Secret Manager, Cloud Storage** | Hosting, building from source, the Gemini keys and officer accounts, and the data and photos. |
+| **Cloud Firestore** | Optional live copy of reports and alerts (without ID numbers or photos). |
+| **Google Maps** | Walking directions to a safety centre, and nearby hospitals, schools and halls (plain links, no API key). |
 
 ---
 
@@ -144,7 +157,7 @@ pytest
 
 ## Tests
 
-`pytest` runs **67 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
+`pytest` runs **82 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
 
 | File | What it checks |
 |---|---|
@@ -152,6 +165,7 @@ pytest
 | `tests/test_met_feed.py` | Reading Department of Meteorology warnings: levels, the Department's own Sinhala and Tamil text, district and DS matching, sea warnings, expired warnings |
 | `tests/test_warnings_age.py` | Old NBRI notices: a notice counts for 24 hours, a 25-hour-old one gives no warning, an unreadable date still warns |
 | `tests/test_round2.py` | Safety centres within 15 km only, the typed address never changes the GN division, "someone is missing" goes to the top of that GN's list, the rain watch list, assistant answers without Gemini, the AI key status kept private, the DMC situation card (same in demo and live mode), demo mode changing only the rain, tremor reports grouped for the GN, GN notices starting on the officer's own division, and the faster photo check (timings, the officer summary written afterwards, low thinking with a fallback) |
+| `tests/test_finals.py` | Final round: reports and emergencies without an account, the call-back number, the limit per phone (never for an emergency), a repeat emergency joined to the first, the same photo found again after resizing, Cloud Vision web matches and low reCAPTCHA scores shown to the GN (never refused), reports grouped per GN division and person, phone reports only in the officer's own division, phone notifications only after the GN confirms, and Gemini through Vertex AI |
 | `tests/test_security.py` | Officer sign-in (off with no accounts, wrong PIN, a name typed in the ID box, area from the account, lockout, expired sessions), officers seeing only their own area, private photos, saving reports when Gemini is down, NIC privacy, no resident alert before the officer confirms, and the API key never appearing in a response |
 
 ---
@@ -180,6 +194,11 @@ Latest run (17 Dec 2026, 30 labelled photos: 6 our own, 9 from the web, 15 AI-ge
 | `GEMINI_FALLBACK_MODELS` | Backup models if the main one is busy |
 | `API_SECRET` | Sign-in secret (otherwise created in `data/`) |
 | `TZ` | Set to `Asia/Colombo` on servers that run on UTC |
+| `GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | Gemini through Vertex AI instead of an API key (`true`, your project ID, `global`) |
+| `VISION_WEB_CHECK` | `1` turns on the Cloud Vision web check of photos |
+| `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET` | reCAPTCHA for reports sent without an account |
+| `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_APP_ID`, `FCM_VAPID_KEY` | Phone notifications with Firebase Cloud Messaging |
+| `BIMSANNA_LIMIT_ANON`, `BIMSANNA_LIMIT_USER` | Reports an hour from one phone without / with an account (default 6 and 30) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS`, `GN_EMAIL_TO`, `APP_URL` | Optional email alerts to the GN officer |
 
 ---
@@ -202,7 +221,7 @@ Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: 
 | `eval/` | Gemini evaluation: labels, runner and results |
 | `tests/` | Automatic tests (`pytest`), run on every push by `.github/workflows/tests.yml` |
 | `tools/` | Helper scripts: GN data packing, Tamil names, backup and bucket checks |
-| `docs/` | Cloud Run deployment guide and the architecture diagram |
+| `docs/` | Cloud Run deployment guide, Google services setup (`GOOGLE_SETUP.md`) and the architecture diagram |
 
 ---
 
@@ -217,6 +236,8 @@ Step-by-step PowerShell commands are in **[`docs/DEPLOY.md`](docs/DEPLOY.md)**: 
 - Our labelled photo test set is small, and some test photos are from the web or AI-generated (reported separately). That is why the AI never sets the level on its own.
 - The Department of Meteorology feed is the list its own website uses, not a published service; if it changes, GeoCrack falls back to Google Search.
 - On the free Gemini tier, heavy use can hit the daily quota. Reports are then sent to the GN for manual review.
+- Phone notifications need Firebase set up; on an iPhone they work only after GeoCrack is added to the home screen (iOS 16.4 or later).
+- Signing in does not prove who someone is (the SMS code is simulated and ID numbers are not checked against government records). GeoCrack relies on the GN officer, grouped reports and the signals above instead.
 - Laptops without GPS give an approximate location. The app warns about this and offers "Pick on the map".
 
 ## What's next

@@ -1,11 +1,11 @@
 import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { get, photoUrl, postForm, store, waitForJob } from './api'
+import { captcha, get, photoUrl, postForm, store, waitForJob } from './api'
 import { SecureImg } from './Secure'
 import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import { Dot, EmergencyCard, HazardItem, HelpStrip, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
+import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
 import { useT } from './i18n'
 import { useEscape } from './ui'
 
@@ -258,6 +258,7 @@ export function SignForm({ where, demo, onSent }) {
   const [result, setResult] = useState(null)
   const [fp, setFp] = useState(null)
   const [saved, setSaved] = useState(null)
+  const [phone, setPhone] = useState('')
   const ref = useRef(null)
   useEffect(() => { ref.current = null }, [photo])     // a new photo is a new report
   useEffect(() => {
@@ -278,6 +279,8 @@ export function SignForm({ where, demo, onSent }) {
     form.append('lat', where.lat); form.append('lng', where.lng)
     if (!ref.current) ref.current = newRef()
     form.append('client_ref', ref.current)
+    form.append('contact_phone', phone)
+    form.append('recaptcha', await captcha('report'))
     setResult(null); setSaved(null)
     setJob({ state: 'running', steps: [{ key: 'pstep_received', done: false }] })
     let stored = null
@@ -290,7 +293,7 @@ export function SignForm({ where, demo, onSent }) {
     } catch (e) {
       setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
       // Not saved -> say so and offer the same submission again. Saved -> it is safe in My reports.
-      setErr(stored ? t('as_pending') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
+      setErr(stored ? t('as_pending') : e.code === 'too_many' ? t('too_many') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
     }
   }
   const running = job?.state === 'running'
@@ -309,6 +312,7 @@ export function SignForm({ where, demo, onSent }) {
       <StepHead n="3">{t('step_note')}</StepHead>
       <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={t('describe_note')} aria-label={t('describe_note')} />
       <div style={{ marginTop: '.6rem' }}><VoiceNote value={voice} onChange={setVoice} /></div>
+      <div style={{ marginTop: '.8rem' }}><CallBack value={phone} onChange={setPhone} /></div>
       <div style={{ marginTop: '1.2rem' }}>
         <button className="btn primary big" onClick={send} disabled={running || !where}>{running ? t('web_sending') : t('check_button')}</button>
       </div>
@@ -373,7 +377,7 @@ export function RoadForm({ where }) {
       if (s.state === 'done') { setDone(s.result); ref.current = null; setPhoto(null); setRoad(''); setNote(''); setVoice(null); setBlockage(''); setKind('') } else setErr(t('error_check'))
     } catch (e) {
       setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
-      setErr(stored ? t('as_pending') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
+      setErr(stored ? t('as_pending') : e.code === 'too_many' ? t('too_many') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
     }
   }
   const running = job?.state === 'running'

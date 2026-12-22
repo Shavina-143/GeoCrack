@@ -55,7 +55,7 @@ export function LangSwitch({ lang, setLang }) {
   )
 }
 
-export function LanguageScreen({ onPick }) {
+export function LanguageScreen({ onPick, onEmergency }) {
   return (
     <>
       <h2 className="start-h tri"><span lang="si">භාෂාව තෝරන්න</span><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><span lang="en">Choose your language</span></h2>
@@ -66,15 +66,30 @@ export function LanguageScreen({ onPick }) {
           </button>
         ))}
       </div>
+      {/* Emergency before anything else: no language, no sign-in. */}
+      <div className="start-sos">
+        <button className="btn sos-btn tri" onClick={onEmergency}><Ic n="sos" size={22} />
+          <span><span lang="si">හදිසි අවස්ථාව</span> · <span lang="ta">அவசரம்</span> · <span lang="en">Emergency</span></span></button>
+        <a className="btn call" href="tel:117"><Ic n="phone" /> 117</a>
+      </div>
     </>
   )
 }
 
-export function RoleScreen({ onResident, onOfficer }) {
+export function RoleScreen({ onResident, onOfficer, onGuest }) {
   const { t } = useT()
   return (
     <>
+      {/* No sign-in needed for an emergency or a crack report: an account only follows your reports and brings alerts. */}
+      <div className="guest-choices">
+        <button className="choice guest-sos spot" onClick={() => onGuest('sos')}>
+          <Ic n="sos" size={30} /><span className="grow"><b>{t('start_sos')}</b><span className="sub">{t('start_sos_sub')}</span></span><Ic n="next" size={24} /></button>
+        <button className="choice guest-crack spot" onClick={() => onGuest('crack')}>
+          <Ic n="camera" size={30} /><span className="grow"><b>{t('start_crack')}</b><span className="sub">{t('start_crack_sub')}</span></span><Ic n="next" size={24} /></button>
+        <a className="call-117" href="tel:117"><Ic n="phone" /> {t('start_call')}</a>
+      </div>
       <h2 className="start-h">{t('web_choose_role')}</h2>
+      <p className="small muted start-why">{t('start_account_why')}</p>
       <div className="choices">
         {[['home', 'role_resident', onResident], ['shield', 'role_officer', onOfficer]].map(([icon, k, go]) => (
           <button key={k} className="choice role spot" onClick={go}>

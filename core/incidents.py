@@ -97,14 +97,15 @@ def add_history(item: dict, by: str, action: str, note: str = "", **extra) -> di
 # ---------- assistance requests ----------
 
 ASSIST_FILE = "assist.json"
-ASSIST_TYPES = ("tremor", "missing", "food_water", "transport", "medical", "shelter", "other")
+ASSIST_TYPES = ("tremor", "missing", "food_water", "transport", "medical", "shelter", "other",
+                "emergency", "sign_seen")    # the last two: entered by a GN officer from a phone call
 TREMOR_ANSWERS = {"strength": ("weak", "strong", "fell"), "damage": ("none", "cracks", "house"), "action": ("stayed", "outside")}
 TREMOR_GROUP_MINUTES = 60      # tremor reports within an hour of each other in one GN division are one event
 TREMOR_SHOW_HOURS = 24
 
 
 def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None,
-               tremor: dict | None = None) -> dict:
+               tremor: dict | None = None, extra: dict | None = None) -> dict:
     items = _load(ASSIST_FILE)
     a = {"id": "as-" + uuid.uuid4().hex[:6], "kind": "assist", "assist_type": kind if kind in ASSIST_TYPES else "other",
          "people": max(1, int(people or 1)), "note": note, "lat": lat, "lng": lng,
@@ -112,14 +113,16 @@ def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: 
          "names_local": {k: place.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")},
          "reported_by": (user or {}).get("id"), "taken_at": _now(), "stage": "new", "history": [],
          # someone missing goes to the top of the GN's list; it is never shown to the public
-         "level": "red" if kind == "missing" else "amber"}
+         "level": "red" if kind in ("missing", "emergency") else "amber"}
     if a["assist_type"] == "tremor":
         # "I felt a tremor": three answers, checked against fixed choices. GeoCrack never decides
         # anything from them; the GN reads them and decides. A damaged house goes to the top.
         t = tremor or {}
         a["tremor"] = {k: (t.get(k) if t.get(k) in ok else ok[0]) for k, ok in TREMOR_ANSWERS.items()}
         a["level"] = "red" if a["tremor"]["damage"] == "house" else "amber"
-    add_history(a, (user or {}).get("name", "resident"), "submitted")
+    a.update({k: v for k, v in (extra or {}).items() if v not in (None, "")})
+    add_history(a, a.get("entered_by") or (user or {}).get("name", "resident"),
+                "entered_by_officer" if a.get("entered_by") else "submitted")
     items.append(a)
     _save(ASSIST_FILE, items)
     return a
@@ -213,6 +216,64 @@ def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
             "first_at": g["first"].isoformat(timespec="minutes"), "last_at": g["_last"].isoformat(timespec="minutes")}
            for g in groups]
     return sorted(out, key=lambda g: g["last_at"], reverse=True)
+
+
+# ---------- many reports about one event ----------
+
+AREA_GROUP_HOURS = 6           # open reports from one GN division less than 6 hours apart are one event
+_LEVEL_RANK = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
+
+
+def area_groups(rows: list[tuple[dict, dict]], hours: float = AREA_GROUP_HOURS) -> list[dict]:
+    """rows: (stored item, board card). Groups open crack reports, emergencies and help requests
+    (not tremors, which have their own grouping) per GN division and time.
+
+    Each report keeps its own card and its own status: the group only tells the GN how many
+    people are seeing the same thing, so one fake cannot look like seven real ones, and seven
+    real ones are not missed. Returns groups of 2 or more; marks every member card with
+    group_id, group_size and corroborated_by (reports from OTHER people or devices)."""
+    open_rows = []
+    for item, card in rows:
+        if card.get("stage") == "resolved" or item.get("assist_type") == "tremor":
+            continue
+        try:
+            at = datetime.fromisoformat(item.get("taken_at") or "")
+        except ValueError:
+            continue
+        open_rows.append((at, item, card))
+    open_rows.sort(key=lambda x: x[0])
+    groups: list[dict] = []
+    for at, item, card in open_rows:
+        gn = item.get("gn") or ""
+        if not gn:
+            continue
+        g = next((g for g in groups if g["gn"] == gn and (at - g["_last"]).total_seconds() <= hours * 3600), None)
+        if not g:
+            g = {"gn": gn, "ds": item.get("ds") or "", "district": item.get("district") or "",
+                 "_first": at, "_last": at, "members": [], "who": set(), "photos": 0, "kinds": {}}
+            groups.append(g)
+        g["_last"] = at
+        g["members"].append(card)
+        g["who"].add(item.get("reported_by") or item.get("device") or item["id"])
+        g["photos"] += bool(item.get("photo_path"))
+        kind = card.get("kind") or "report"
+        g["kinds"][kind] = g["kinds"].get(kind, 0) + 1
+    out = []
+    for g in groups:
+        if len(g["members"]) < 2:
+            continue
+        gid = "g-" + g["members"][0]["id"]
+        worst = min((c.get("level") or "amber" for c in g["members"]), key=lambda lv: _LEVEL_RANK.get(lv, 4))
+        people = len(g["who"])
+        for c in g["members"]:
+            c["group_id"], c["group_size"] = gid, len(g["members"])
+            c["corroborated_by"] = people - 1
+        out.append({"id": gid, "gn": g["gn"], "ds": g["ds"], "district": g["district"],
+                    "count": len(g["members"]), "people": people, "photos": g["photos"], "kinds": g["kinds"],
+                    "worst": worst, "ids": [c["id"] for c in g["members"]],
+                    "first_at": g["_first"].isoformat(timespec="minutes"),
+                    "last_at": g["_last"].isoformat(timespec="minutes")})
+    return sorted(out, key=lambda g: (_LEVEL_RANK.get(g["worst"], 4), -g["count"], -datetime.fromisoformat(g["last_at"]).timestamp()))
 
 
 # ---------- GN notices (local warnings written by an officer) ----------

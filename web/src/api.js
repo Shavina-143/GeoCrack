@@ -13,11 +13,43 @@ export const store = {
   set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch {} },
 }
 
+// A random id for this browser, so the GN can see several reports came from one phone and the server can
+// limit floods. Only a salted hash of it is stored on the server.
+export function deviceId() {
+  let id = store.get('geocrack_device')
+  if (!id) { id = (crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`).replace(/[^a-z0-9-]/gi, ''); store.set('geocrack_device', id) }
+  return id
+}
+
 export function authHeader() {
   const officer = store.get('bimsanna_officer')
   const user = store.get('bimsanna_user')
   const token = officer?.token || user?.token
-  return token ? { Authorization: `Bearer ${token}` } : {}
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Device': deviceId() }
+}
+
+// Not signed in (an emergency or a report without an account)?
+export const isGuest = () => !store.get('bimsanna_user')?.token && !store.get('bimsanna_officer')?.token
+
+// Google services switched on for this server (filled from /api/meta by App.jsx).
+export const google = { recaptcha: '', push: { on: false } }
+
+// Google reCAPTCHA (invisible): only for reports sent without an account. Returns '' when it is off or
+// cannot load (no internet to Google): the report is still sent and the GN still gets it.
+let recaptchaLoad = null
+export async function captcha(action) {
+  if (!google.recaptcha || !isGuest()) return ''
+  try {
+    recaptchaLoad ||= new Promise((ok, bad) => {
+      const s = document.createElement('script')
+      s.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(google.recaptcha)}`
+      s.async = true; s.onload = ok; s.onerror = bad
+      document.head.appendChild(s)
+    })
+    await recaptchaLoad
+    await new Promise(r => window.grecaptcha.ready(r))
+    return await Promise.race([window.grecaptcha.execute(google.recaptcha, { action }), new Promise(r => setTimeout(() => r(''), 4000))])
+  } catch { return '' }
 }
 
 export class ApiError extends Error {

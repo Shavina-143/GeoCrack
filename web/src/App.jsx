@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { get, store } from './api'
+import { get, google, store } from './api'
 import Chat from './Chat'
 import { AnimatePresence, motion } from 'motion/react'
 import { LangSwitch, LanguageScreen, OfficerLogin, RoleScreen, SignupScreen, StartFrame } from './Start'
@@ -56,6 +56,7 @@ function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) 
 }
 
 function Screens({ lang, setLang }) {
+  const { t } = useT()
   const [role, setRole] = useState(() => store.get('bimsanna_role', null))
   const [user, setUser] = useState(() => store.get('bimsanna_user', null))
   const [officer, setOfficer] = useState(() => store.get('bimsanna_officer', null))
@@ -64,13 +65,16 @@ function Screens({ lang, setLang }) {
   const [tab, setTab] = useScreenHistory('tab', 'today')
   const setDemo = v => { setDemoState(v); store.set('bimsanna_demo', v) }
 
-  useEffect(() => { get('/api/meta').then(setMeta).catch(() => {}) }, [])
+  useEffect(() => { get('/api/meta').then(m => { google.recaptcha = m.recaptcha_site_key || ''; google.push = m.push || { on: false }; setMeta(m) }).catch(() => {}) }, [])
   // A saved resident token is checked once; if the server no longer knows it, sign up again.
   // Only on the resident side: an officer's token is not a resident token, and the check would sign them out.
   useEffect(() => { if (role === 'resident' && user?.token) get('/api/me').then(u => { setUser(u); store.set('bimsanna_user', u) }).catch(e => { if (e.status === 401) signOut() }) }, [])
 
   const fresh = () => history.replaceState(null, '', location.pathname + location.search)      // the next person starts on the first screen
   const pickRole = r => { setRole(r); store.set('bimsanna_role', r) }
+  // No sign-in: straight to the emergency or the crack report. Back goes to the guest home page.
+  const startGuest = screen => { history.replaceState({ screen: 'home', depth: 0 }, ''); history.pushState({ screen, depth: 1 }, ''); pickRole('guest'); window.scrollTo(0, 0) }
+  const signUp = () => { fresh(); pickRole('resident') }
   const changeRole = () => { fresh(); pickRole(null); setOfficer(null); store.set('bimsanna_officer', null) }
   const signOut = () => { fresh(); setUser(null); setOfficer(null); pickRole(null); store.set('bimsanna_user', null); store.set('bimsanna_officer', null) }
   const account = <AccountMenu user={role === 'resident' ? user : null} officer={role === 'officer' ? officer : null}
@@ -85,6 +89,11 @@ function Screens({ lang, setLang }) {
       <Suspense fallback={null}><Officer officer={officer} demo={demo} meta={meta} tab={tab} setTab={setTab} /></Suspense>
       <Chat role="officer" mainQuestions={meta?.main_questions?.officer || ['G1', 'G2', 'G4']} allQuestions={meta?.officer_questions} />
     </div>)
+  if (lang && role === 'guest') return (
+    <div className="resident-app guest">
+      <TopBar lang={lang} setLang={setLang} account={<button className="btn small acc-signup" onClick={signUp}><Ic n="person" /> {t('guest_signup')}</button>} />
+      <Suspense fallback={null}><ResidentApp user={null} demo={demo} meta={meta} onSignUp={signUp} /></Suspense>
+    </div>)
   if (lang && role === 'resident' && user) return (
     <div className="resident-app">
       <TopBar lang={lang} setLang={setLang} account={account} />
@@ -94,14 +103,17 @@ function Screens({ lang, setLang }) {
   const step = !lang ? 'lang' : !role ? 'role' : role === 'resident' ? 'signup' : 'login'
   return (
     <StartFrame step={step} lang={lang} setLang={setLang}>
-      {step === 'lang' && <LanguageScreen onPick={setLang} />}
-      {step === 'role' && <RoleScreen onResident={() => pickRole('resident')} onOfficer={() => pickRole('officer_login')} />}
+      {step === 'lang' && <LanguageScreen onPick={setLang} onEmergency={() => { setLang(guessLang()); startGuest('sos') }} />}
+      {step === 'role' && <RoleScreen onResident={() => pickRole('resident')} onOfficer={() => pickRole('officer_login')} onGuest={startGuest} />}
       {step === 'signup' && <SignupScreen onBack={() => pickRole(null)} onDone={u => { setUser(u); store.set('bimsanna_user', u); window.scrollTo(0, 0) }} />}
       {step === 'login' && <OfficerLogin onBack={() => pickRole(null)}
         onDone={o => { setOfficer(o); store.set('bimsanna_officer', o); pickRole('officer'); window.scrollTo(0, 0) }} />}
     </StartFrame>
   )
 }
+
+// Before a language is chosen, an emergency starts in the phone's language (Tamil or Sinhala; English otherwise).
+const guessLang = () => { const l = (navigator.language || '').slice(0, 2); return l === 'ta' ? 'ta' : l === 'en' ? 'en' : 'si' }
 
 export default function App() {
   const [lang, setLangState] = useState(() => store.get('bimsanna_lang', null))

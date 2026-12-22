@@ -1,12 +1,13 @@
 import { Ic } from './icons'
 import { useEffect, useState } from 'react'
-import { get, postForm, store } from './api'
+import { captcha, get, postForm, store } from './api'
 import MapView from './MapView'
-import { Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto, StepHead } from './common'
+import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto, StepHead } from './common'
 import { Pill, Terrain } from './ui'
 import { useT } from './i18n'
 import { AssistForm, Notices, Shelters, SituationCard, TripCheck } from './Citizen2'
 import { MyReports, NbriChip, NoSignal, RoadForm, SignForm, WherePicker } from './Resident'
+import { StayAlerted } from './Stay'
 
 /* {x} placeholders in labels */
 export const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
@@ -251,6 +252,7 @@ export function ResidentHome({ user, w, demo, go }) {
         {TILES.slice(2, 4).map(tile)}
       </div>
       <div className="tiles">{TILES.slice(4).map(tile)}</div>
+      <StayAlerted where={w.where} />
     </div>
   )
 }
@@ -282,6 +284,7 @@ function SosScreen({ w, onBack }) {
   const [photo, setPhoto] = useState(null)
   const [state, setState] = useState('ask')         // ask -> sending -> sent | offline
   const [res, setRes] = useState(null)
+  const [phone, setPhone] = useState('')
   const where = w.where
   const send = async () => {
     setState('sending')
@@ -290,6 +293,7 @@ function SosScreen({ w, onBack }) {
     f.append('lang', lang)
     if (where?.src === 'demo') f.append('spot_id', where.spot_id)
     f.append('lat', where.lat); f.append('lng', where.lng); f.append('address', where.address || '')
+    f.append('contact_phone', phone); f.append('recaptcha', await captcha('sos'))
     try { setRes(await postForm('/api/sos', f)); setState('sent') } catch { setState('offline') }
   }
   const smsBody = `GeoCrack EMERGENCY: ground moving at ${where?.gn_line || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}).`
@@ -303,6 +307,7 @@ function SosScreen({ w, onBack }) {
           </button>
           {where && <p className="sos-to"><Ic n="pin" /> <span>{t('sent_to_gn')}: <b>{(where.gn_line || '').split(' · ')[0]}</b></span></p>}
           <p className="sos-warn"><Ic n="warn" /> {t('sos_no_photo')}</p>
+          <CallBack value={phone} onChange={setPhone} />
           <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
           <label className="btn gallery-btn">
             <Ic n="image" /> {photo ? `✓ ${photo.name.slice(0, 24)}` : t('sos_add_photo')}
@@ -576,7 +581,7 @@ function ClosedRoadsScreen({ w, onBack }) {
 }
 
 /* ---------- screens router ---------- */
-export function ResidentScreen({ screen, user, w, demo, go }) {
+export function ResidentScreen({ screen, user, w, demo, go, onSignUp }) {
   const { t } = useT()
   const back = to => go(typeof to === 'string' ? to : 'home')
   const [sent, setSent] = useState(0)
@@ -624,7 +629,13 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
       <Shell title={t('notices_title')} sub={t('notices_sub')} onBack={back}><div className="stack"><Notices where={w.where} /></div></Shell>)
     case 'map': return (
       <div className="page screen screen-map"><PageHead title={t('map_page')} sub={t('web_map_sub')} /><div className="page-body"><MapView demo={demo} where={w.where} /></div></div>)
-    case 'reports': return (
+    case 'reports': if (!user) return (
+      <div className="page screen"><PageHead title={t('my_reports')} sub={t('web_reports_sub')} />
+        <div className="page-body"><div className="notice info big"><span className="ico"><Ic n="person" /></span><div>
+          <b>{t('guest_reports')}</b>
+          {onSignUp && <div style={{ marginTop: '.6rem' }}><button className="btn primary" onClick={onSignUp}><Ic n="person" /> {t('guest_signup')}</button></div>}
+        </div></div></div></div>)
+      return (
       <div className="page screen"><PageHead title={t('my_reports')} sub={t('web_reports_sub')} />
         <div className="page-body"><MyReports refresh={sent} onUpdate={r => { if (r.lat != null) w.setPoint(r.lat, r.lng); go('crack') }} /></div></div>)
     default: return <ResidentHome user={user} w={w} demo={demo} go={go} />

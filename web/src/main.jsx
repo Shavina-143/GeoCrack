@@ -13,4 +13,10 @@ window.addEventListener('vite:preloadError', e => {
   e.preventDefault(); location.reload()
 })
 
+// Installable app: the service worker (public/sw.js) and Chrome's "Add to home screen" offer, kept for our own button.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__gcInstall = e; window.dispatchEvent(new Event('gc-installable')) })
+
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>)

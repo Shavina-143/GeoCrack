@@ -44,8 +44,25 @@ _key_rest_until: dict[int, float] = {}
 _key_fails: dict[int, int] = {}
 
 
+# Vertex AI (Google Cloud) instead of an AI Studio key: set GOOGLE_GENAI_USE_VERTEXAI=true and
+# GOOGLE_CLOUD_PROJECT (GOOGLE_CLOUD_LOCATION defaults to "global"). Calls then run on the Cloud project
+# with Cloud Run's own service account: no API key, no free-tier daily cap, billed to the project.
+USE_VERTEX = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in ("1", "true", "yes")
+if USE_VERTEX:
+    API_KEYS = []
+    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
+
+
+def backend_name() -> str:
+    """Shown on /api/health and the officer status card: which Gemini service answers."""
+    return "Vertex AI" if USE_VERTEX else "Gemini API (AI Studio key)"
+
+
 def _new_client() -> genai.Client:
     opts = types.HttpOptions(timeout=TIMEOUT_MS)
+    if USE_VERTEX:
+        return genai.Client(vertexai=True, project=os.getenv("GOOGLE_CLOUD_PROJECT") or None,
+                            location=os.getenv("GOOGLE_CLOUD_LOCATION", "global"), http_options=opts)
     if API_KEYS:
         return genai.Client(api_key=API_KEYS[_key_idx], http_options=opts)
     return genai.Client(http_options=opts)

@@ -29,11 +29,14 @@ export function Board({ toast, onNotice }) {
   const [open, setOpen] = useState(null)          // {id, moveTo?}
   const [drag, setDrag] = useState(null)
   const [warn, setWarn] = useState('')
+  const [group, setGroup] = useState('')
+  const [enter, setEnter] = useState(false)
   const load = () => get('/api/officer/board', { lang }).then(setData).catch(() => setData({ cards: [] }))
   useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [lang])
   const cards = useMemo(() => (data?.cards || []).filter(c =>
     (!q || `${c.ref} ${c.place} ${c.title} ${c.gn}`.toLowerCase().includes(q.toLowerCase())) &&
-    (!level || c.level === level) && (!kind || c.kind === kind) && (!district || c.district === district) && (!manual || c.manual_needed)), [data, q, level, kind, district, manual])
+    (!level || c.level === level) && (!kind || c.kind === kind) && (!district || c.district === district) && (!manual || c.manual_needed)
+    && (!group || c.group_id === group)), [data, q, level, kind, district, manual, group])
   const districts = [...new Set((data?.cards || []).map(c => c.district).filter(Boolean))].sort()
   if (!data) return <p className="muted">{t('web_loading')}</p>
   const drop = (stage, id) => {
@@ -56,6 +59,7 @@ export function Board({ toast, onNotice }) {
           <option value="">{t('area_district')}</option>{districts.map(d => <option key={d}>{d}</option>)}</select>}
         <button className={`chip-toggle${manual ? ' on' : ''}`} aria-pressed={manual} onClick={() => setManual(m => !m)}>
           <Ic n="warn" /> {t('as_filter_manual')} ({(data?.cards || []).filter(c => c.manual_needed).length})</button>
+        <button className="btn small enter-btn" onClick={() => setEnter(true)}><Ic n="callin" /> {t('enter_btn')}</button>
         <div className="seg small-seg" role="group">
           <button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>{view === 'kanban' && <Pill id="bview" />}<Ic n="board" /> {t('board_view_kanban')}</button>
           <button aria-pressed={view === 'list'} onClick={() => setView('list')}>{view === 'list' && <Pill id="bview" />}<Ic n="list" /> {t('board_view_list')}</button>
@@ -68,6 +72,15 @@ export function Board({ toast, onNotice }) {
             <div className="small">{fill(t('tg_detail'), { s: g.strong, d: g.damage })}</div>
             <div className="small muted" style={{ marginTop: '.3rem' }}>{t('tg_hint')}</div></div>
           {onNotice && <button className="btn small" onClick={onNotice}><Ic n="notice" /> {t('tg_notice_btn')}</button>}
+        </div>))}
+      {(data.groups || []).map(g => (
+        <div key={g.id} className={`group-banner lv-${g.worst}`} role="status">
+          <span className="ico" aria-hidden="true"><Ic n="people" /></span>
+          <div className="grow"><h4>{fill(t('grp_banner'), { n: g.count, gn: g.place || g.gn })} · {g.at_text}</h4>
+            <div className="small">{fill(t('grp_detail'), { p: g.people, ph: g.photos })} · {t('grp_worst')}: {t(`level_${g.worst}`).split(' - ')[0]}</div>
+            <div className="small muted" style={{ marginTop: '.3rem' }}>{t('grp_hint')}</div></div>
+          <button className="btn small" aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? '' : g.id)}>
+            <Ic n={group === g.id ? 'close' : 'list'} /> {group === g.id ? t('grp_show_all') : t('grp_show')}</button>
         </div>))}
       <p className="small muted" style={{ margin: '.2rem 0 .7rem' }}>{t('board_drag_hint')}</p>
       {view === 'kanban' ? (
@@ -96,9 +109,92 @@ export function Board({ toast, onNotice }) {
       {open && <IncidentPanel id={open.id} moveTo={open.moveTo} card={data.cards.find(c => c.id === open.id)} onClose={() => setOpen(null)}
         onChanged={() => { load() }} toast={toast}
         onMoved={(id, to) => setData(d => ({ ...d, cards: d.cards.map(c => (c.id === id ? { ...c, stage: to } : c)) }))} />}
+      {enter && <EnterReport onClose={() => setEnter(false)} cards={data.cards} toast={toast} onDone={() => { setEnter(false); load() }} />}
       <Toast text={warn} onDone={() => setWarn('')} />
     </div>
   )
+}
+
+/* Small signs on a card: how many people report the same thing, and anything the GN may want to check. */
+function TrustChips({ c }) {
+  const { t } = useT()
+  const tr = c.trust || {}
+  const chips = []
+  if (c.group_size > 1) chips.push(['people', fill(t('grp_n_of'), { n: c.group_size }), 'ok'])
+  if (tr.entered_by) chips.push(['callin', t('ts_entered_short'), ''])
+  else if (tr.anonymous) chips.push(['anon', t('ts_no_account'), ''])
+  if (tr.same_photo_as) chips.push(['sameimg', fill(t('ts_same_photo'), { ref: tr.same_photo_as }), 'bad'])
+  if (tr.web_found) chips.push(['web', t('ts_web'), 'bad'])
+  if (tr.maybe_automated) chips.push(['bot', t('ts_bot'), 'bad'])
+  if (tr.earlier_dismissed > 0) chips.push(['warn', fill(t('ts_dismissed_short'), { n: tr.earlier_dismissed }), 'bad'])
+  if (!chips.length) return null
+  return <div className="trust-chips">{chips.map(([i, text, tone]) => <span key={text} className={`tchip ${tone}`}><Ic n={i} /> {text}</span>)}</div>
+}
+
+/* In the incident panel: who sent it and what we know about the photo. Signals only: the GN decides. */
+function TrustBox({ d }) {
+  const { t } = useT()
+  const tr = d.trust || {}
+  const rows = []
+  if (tr.entered_by) rows.push(['callin', fill(t('ts_entered'), { name: tr.entered_by }) + (tr.caller ? ` · ${tr.caller}` : '')])
+  else rows.push(tr.anonymous ? ['anon', t('ts_no_account_long')] : ['person', t('ts_account')])
+  if (d.group_size > 1) rows.push(['people', fill(t('ts_corrob'), { n: d.corroborated_by || 0, total: d.group_size })])
+  if (tr.same_photo_as) rows.push(['sameimg', fill(t('ts_same_photo_long'), { ref: tr.same_photo_as })])
+  if (tr.web_found) rows.push(['web', fill(t('ts_web_long'), { n: tr.web_full + tr.web_partial })])
+  else if (tr.web_checked) rows.push(['web', t('ts_web_clear')])
+  if (tr.maybe_automated) rows.push(['bot', fill(t('ts_bot_long'), { s: tr.recaptcha_score })])
+  if (tr.earlier > 0) rows.push(['clock', fill(t('ts_history'), { n: tr.earlier, d: tr.earlier_dismissed })])
+  return (
+    <div className="trust-box">
+      <h3 className="side-h"><Ic n="shieldok" /> {t('ts_title')}</h3>
+      <ul>{rows.map(([i, text]) => <li key={text}><Ic n={i} /> {text}</li>)}</ul>
+      {tr.web_pages?.length > 0 && <div className="small">{tr.web_pages.map(u => <div key={u}><a href={u} target="_blank" rel="noreferrer">{u.replace(/^https?:\/\//, '').slice(0, 60)} <Ic n="out" /></a></div>)}</div>}
+      {tr.contact_phone && <a className="btn small" href={`tel:${tr.contact_phone}`}><Ic n="phone" /> {t('ts_call_back')} {tr.contact_phone}</a>}
+      <p className="small muted">{t('ts_note')}</p>
+    </div>)
+}
+
+/* A report from a phone call: for people without a smartphone or internet. */
+const ENTER_TYPES = ['emergency', 'sign_seen', 'missing', 'medical', 'transport', 'food_water', 'shelter', 'other']
+function EnterReport({ onClose, onDone, cards, toast }) {
+  const { t } = useT()
+  const [f, setF] = useState({ type: 'sign_seen', note: '', caller_name: '', caller_phone: '', address: '', people: 1 })
+  const [pt, setPt] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const centre = cards.find(c => c.lat != null) || { lat: 7.0, lng: 80.7 }
+  const save = async () => {
+    setBusy(true); setErr('')
+    try { const r = await post('/api/officer/enter_report', { ...f, lat: pt[0], lng: pt[1] }); toast?.(fill(t('enter_done'), { ref: r.ref })); onDone() }
+    catch (e) { setErr(e.code === 'not_your_area' ? t('enter_not_area') : t('web_offline')) }
+    setBusy(false)
+  }
+  return (
+    <SidePanel onClose={onClose} label={t('enter_title')}>{shut => <>
+      <header className="side-head"><div className="grow"><h2><Ic n="callin" /> {t('enter_title')}</h2>
+        <div className="small" style={{ opacity: .8 }}>{t('enter_sub')}</div></div>
+        <button className="btn glass icon-btn" onClick={shut} aria-label={t('web_close')}><Ic n="close" /></button></header>
+      <div className="side-body">
+        <label className="field"><span>{t('enter_type')}</span>
+          <select className="input" value={f.type} onChange={e => setF({ ...f, type: e.target.value })}>
+            {ENTER_TYPES.map(k => <option key={k} value={k}>{t(`as_${k}`)}</option>)}</select></label>
+        <label className="field"><span>{t('enter_note')}</span>
+          <textarea className="input" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+        <div className="row" style={{ gap: '.6rem' }}>
+          <label className="field grow"><span>{t('enter_caller')}</span><input className="input" value={f.caller_name} onChange={e => setF({ ...f, caller_name: e.target.value })} /></label>
+          <label className="field grow"><span>{t('enter_phone')}</span><input className="input" type="tel" value={f.caller_phone} onChange={e => setF({ ...f, caller_phone: e.target.value })} /></label>
+        </div>
+        <label className="field"><span>{t('addr_given')}</span><input className="input" value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></label>
+        <p className="small" style={{ margin: '0 0 .4rem', fontWeight: 600 }}>{t('enter_where')}</p>
+        <div className="mini-map tall"><MapContainer center={[centre.lat, centre.lng]} zoom={13}>
+          <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <PickPoint onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />}
+        </MapContainer></div>
+        {err && <div className="notice bad" style={{ marginTop: '.6rem' }}>{err}</div>}
+        <button className="btn primary" style={{ marginTop: '.7rem' }} disabled={busy || !pt || !f.note.trim()} onClick={save}><Ic n="send" /> {t('enter_save')}</button>
+        <p className="small muted" style={{ marginTop: '.5rem' }}>{t('enter_hint')}</p>
+      </div></>}
+    </SidePanel>)
 }
 
 function Card({ c, onOpen, onDrag, onDragEnd }) {
@@ -109,6 +205,7 @@ function Card({ c, onOpen, onDrag, onDragEnd }) {
       <div className="kc-top"><span className="kc-ref">{c.ref}</span><span className={`kc-lv lv-${c.level}`}>{t(`level_${c.level}`).split(' - ')[0]}</span></div>
       <div className="kc-title">{KIND_ICON[c.kind]} {c.title}</div>
       {c.manual_needed && <div className="kc-manual"><Ic n="warn" /> {t('as_ver_PENDING_MANUAL_REVIEW')} · {t('as_temp')}</div>}
+      <TrustChips c={c} />
       {c.assessment_status === 'PENDING' && <div className="kc-meta"><Ic n="wait" /> {t('as_src_PENDING')}</div>}
       <div className="kc-meta"><Ic n="pin" /> {c.place}</div>
       <div className="kc-foot">
@@ -200,6 +297,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             <p className="small muted" style={{ margin: '.4rem 0' }}><Ic n="pin" /> {d.place} · <Ic n="clock" /> {d.at}{d.visitor_from ? ` · ${t('reported_by_visitor')}: ${d.visitor_from}` : ''}</p>
             {d.address && <p className="small" style={{ margin: '0 0 .4rem' }}><Ic n="home" /> {t('addr_given')}: <b>{d.address}</b></p>}
             <MiniMap lat={d.lat} lng={d.lng} />
+            <TrustBox d={{ ...d, group_size: card?.group_size, corroborated_by: card?.corroborated_by }} />
 
             {d.alert?.status === 'awaiting_gn' && (
               <div className="decide">

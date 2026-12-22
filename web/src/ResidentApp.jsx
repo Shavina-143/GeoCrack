@@ -6,6 +6,7 @@ import { useT } from './i18n'
 import { Ic } from './icons'
 import { useWhere } from './Resident'
 import { Pill, useScreenHistory } from './ui'
+import { listenWhileOpen } from './Stay'
 
 /* Reminds the resident when an update photo is due (one notification per report). */
 function useDueReminders(user) {
@@ -27,15 +28,16 @@ function useDueReminders(user) {
   }, [user?.id, lang])
 }
 
-export default function ResidentApp({ user, demo, meta }) {
+export default function ResidentApp({ user, demo, meta, onSignUp }) {
   const { t, lang } = useT()
   const [screen, go] = useScreenHistory('screen', 'home')
   const w = useWhere(lang)
   useDueReminders(user)
+  useEffect(() => { if (meta) listenWhileOpen() }, [meta])
   const tab = ['map', 'reports'].includes(screen) ? screen : 'home'
   return (
     <>
-      <ResidentScreen screen={screen} user={user} w={w} demo={demo} go={go} />
+      <ResidentScreen screen={screen} user={user} w={w} demo={demo} go={go} onSignUp={onSignUp} />
       <nav className="dock" aria-label="GeoCrack">
         {[['home', 'home', t('web_tab_home')], ['map', 'map', t('web_map_tab')], ['reports', 'reports', t('my_reports')]].map(([k, i, label]) => (
           <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>

@@ -52,6 +52,9 @@ def _work_dir() -> Path:
 
 
 def _install_fakes():
+    # generous limits in tests (one test lowers them on purpose); the app's defaults are 6 and 30 an hour
+    os.environ.setdefault("BIMSANNA_LIMIT_ANON", "1000")
+    os.environ.setdefault("BIMSANNA_LIMIT_USER", "1000")
     from google.genai import errors
     import core.ai as ai
 

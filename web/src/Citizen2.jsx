@@ -2,8 +2,8 @@ import { Ic } from './icons'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import { get, post } from './api'
-import { Dot, HazardItem } from './common'
+import { captcha, get, post } from './api'
+import { CallBack, Dot, HazardItem } from './common'
 import { useT } from './i18n'
 import { useEscape } from './ui'
 
@@ -90,9 +90,13 @@ export function AssistForm({ where, initial = '', go }) {
   const [note, setNote] = useState('')
   const [done, setDone] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [phone, setPhone] = useState('')
   const send = async () => {
     setBusy(true)
-    try { setDone(await post('/api/assist', { type: kind, people, note, lat: where.lat, lng: where.lng, ...(kind === 'tremor' ? { tremor: tr } : {}) })) } catch { setDone({ error: true }) }
+    try {
+      setDone(await post('/api/assist', { type: kind, people, note, lat: where.lat, lng: where.lng, contact_phone: phone,
+        recaptcha: await captcha('assist'), ...(kind === 'tremor' ? { tremor: tr } : {}) }))
+    } catch (e) { setDone({ error: true, code: e.code }) }
     setBusy(false)
   }
   if (done && !done.error) return <>
@@ -122,8 +126,9 @@ export function AssistForm({ where, initial = '', go }) {
         <input className="input" type="number" min="1" max="200" value={people} onChange={e => setPeople(e.target.value)} style={{ maxWidth: 120 }} /></label>}
       <label className="field"><span>{t(kind === 'missing' ? 'missing_note' : 'assist_note')}</span><textarea className="input" value={note}
         placeholder={kind === 'missing' ? t('missing_note_hint') : ''} onChange={e => setNote(e.target.value)} /></label>
+      <div style={{ margin: '.2rem 0 .8rem' }}><CallBack value={phone} onChange={setPhone} /></div>
       <button className="btn primary big" disabled={!kind || !where || busy || (kind === 'tremor' && TREMOR_Q.some(([q]) => !tr[q]))} onClick={send}>{busy ? t('web_sending') : <><Ic n="assist" /> {t('assist_send')}</>}</button>
-      {done?.error && <div className="notice bad" style={{ marginTop: '.7rem' }}>{t('web_offline')}</div>}
+      {done?.error && <div className="notice bad" style={{ marginTop: '.7rem' }}>{t(done.code === 'too_many' ? 'too_many' : 'web_offline')}</div>}
     </div>
   )
 }

@@ -53,6 +53,8 @@ from core import assessment as A  # noqa: E402
 from core.safe_json import update_json  # noqa: E402
 from core.views import LANG_NAMES, officer_view, resident_view  # noqa: E402
 from core import users as U  # noqa: E402
+from core import trust as T  # noqa: E402
+from core import push as PUSH  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
 WEB_DIST = (Path("web") / "dist").resolve()
@@ -222,6 +224,10 @@ def meta():
         "officer_login_on": bool(_officer_accounts()),
         "road_blockages": list(hz_BLOCKAGES), "road_types": list(hz_TYPES),
         "emergency": [{"number": n["number"]} for n in EMERGENCY_NUMBERS],
+        # Google services that are switched on (public values only)
+        "recaptcha_site_key": T.RECAPTCHA_SITE_KEY if T.recaptcha_on() else "",
+        "push": PUSH.public_config(),
+        "photo_web_check": T.VISION_ON,
     }
 
 
@@ -824,6 +830,63 @@ def _clean_address(text: str | None) -> str | None:
     return t or None
 
 
+def _ip(request: Request | None) -> str | None:
+    if request is None:
+        return None
+    fwd = request.headers.get("x-forwarded-for", "")
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else None)
+
+
+def _contact(phone: str | None) -> str | None:
+    """A call-back number a resident without an account may leave for the GN officer."""
+    p = re.sub(r"[^0-9+]", "", phone or "")[:16]
+    return p if len(re.sub(r"\D", "", p)) >= 9 else None
+
+
+LIMIT_ANON = int(os.getenv("BIMSANNA_LIMIT_ANON", "6"))      # reports an hour from one device without an account
+LIMIT_USER = int(os.getenv("BIMSANNA_LIMIT_USER", "30"))     # ... with an account
+
+
+def _limit(what: str, user: dict | None, device: str | None, ip: str | None) -> None:
+    """Too many reports from one device: 429 with a friendly message (call 117 if it is urgent).
+    Never used for an emergency (SOS): a repeat SOS is joined to the first one instead."""
+    who = (user or {}).get("id") or device or ip
+    if who and not T.allow(f"{what}:{who}", LIMIT_USER if user else LIMIT_ANON, 3600):
+        raise HTTPException(429, "too_many")
+
+
+def _trust_fields(image: bytes | None, user: dict | None, device: str | None, captcha: str | None,
+                  action: str, contact: str | None = None) -> dict:
+    """Signals for the GN officer, saved with the report. They never block or change the level."""
+    reports = load_reports()
+    out = {"device": device, "anonymous": user is None,
+           "device_record": T.record(reports, device, (user or {}).get("id"))}
+    if contact:
+        out["contact_phone"] = contact
+    if image:
+        fp = T.fingerprint(image)
+        out["photo_fp"] = fp
+        same = T.same_photo(reports, fp)
+        if same:
+            out["same_photo_as"] = same["id"]
+    if user is None:
+        score = T.recaptcha_score(captcha, action)
+        if score is not None:
+            out["recaptcha_score"] = round(score, 2)
+    return out
+
+
+def _web_check_later(kind: str, iid: str, image: bytes) -> None:
+    """Google Cloud Vision looks for the photo on the web, after the resident has the result."""
+    if not (image and T.VISION_ON):
+        return
+    def run():
+        res = T.web_check(image)
+        if res is not None:
+            update_report(iid, web_check=res)
+    threading.Thread(target=run, daemon=True).start()
+
+
 _ADDR_CACHE: dict = {}
 
 
@@ -866,9 +929,12 @@ def address(lat: float, lng: float, lang: str = "en"):
 async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(None),
                  note: str = Form(""), lang: str = Form("si"), demo: bool = Form(False),
                  spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-                 client_ref: str = Form(""), address: str = Form(""), authorization: str | None = Header(None)):
+                 client_ref: str = Form(""), address: str = Form(""), contact_phone: str = Form(""),
+                 recaptcha: str = Form(""), request: Request = None, x_device: str | None = Header(None),
+                 authorization: str | None = Header(None)):
     """1. Save the original photo and the report. 2. Reply. 3. Check it (AI or fallback) in the background.
-    The report never depends on Gemini answering."""
+    The report never depends on Gemini answering. No account is needed; a resident without one
+    may leave a call-back number."""
     image = await photo.read()
     if not image:
         raise HTTPException(400, "need_photo")
@@ -882,6 +948,9 @@ async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(
         if not (jid and jid in JOBS):
             jid = _done_job(_resident_result(dup, lang))
         return {"job": jid, "report_id": dup["id"], "ref": INC.ref_of(dup), "duplicate": True}
+    device = T.device_key(x_device, _ip(request))
+    _limit("report", user, device, _ip(request))
+    trust = _trust_fields(image, user, device, recaptcha, "report", _contact(contact_phone))
     rid = "r-" + uuid.uuid4().hex[:6]
     try:
         photo_path = save_photo(image, w["spot_id"])          # original bytes, unchanged
@@ -898,6 +967,7 @@ async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(
             "client_ref": client_ref or None, "demo_mode": demo, "status": "new",
             "address_note": _clean_address(address),
             "level": A.FALLBACK_LEVEL, **A.pending(),    # placeholder until the check finishes
+            **trust,
         })
     except Exception:
         traceback.print_exc()
@@ -906,6 +976,7 @@ async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(
                audio.content_type if audio else "", note.strip(), w, lang, demo, user)
     if client_ref:
         REF_JOBS[client_ref] = jid
+    _web_check_later("report", rid, image)
     return {"job": jid, "report_id": rid, "ref": INC.ref_of({"id": rid})}
 
 
@@ -1220,16 +1291,38 @@ def _run_sos_check(job, report_id, image, mime):
     return {"id": report_id}
 
 
+SOS_JOIN_MINUTES = 10
+
+
+def _recent_sos(device: str | None, user: dict | None) -> dict | None:
+    if not (device or user):
+        return None
+    cutoff = (datetime.now() - timedelta(minutes=SOS_JOIN_MINUTES)).isoformat(timespec="seconds")
+    mine = [r for r in load_reports() if r.get("kind") == "sos" and (r.get("taken_at") or "") >= cutoff
+            and ((device and r.get("device") == device) or (user and r.get("reported_by") == user["id"]))]
+    return max(mine, key=lambda r: r.get("taken_at", "")) if mine else None
+
+
 @app.post("/api/sos")
 async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang: str = Form("si"),
               lat: float | None = Form(None), lng: float | None = Form(None), spot_id: str | None = Form(None),
-              address: str = Form(""), authorization: str | None = Header(None)):
+              address: str = Form(""), contact_phone: str = Form(""), recaptcha: str = Form(""),
+              request: Request = None, x_device: str | None = Header(None),
+              authorization: str | None = Header(None)):
     """Emergency: the GN is alerted at once, before any AI check. Fixed rule, not AI:
-    a resident saying the ground is moving now = Level 3 until the GN decides."""
+    a resident saying the ground is moving now = Level 3 until the GN decides.
+    Never refused: no account needed, no limit. The same device pressing it again within
+    10 minutes is joined to its first emergency instead of alerting the GN twice."""
     from core.alerts import raise_sos
     w = _where(lat, lng, spot_id, lang)
     user = _resident(authorization)
     image = await photo.read() if photo else b""
+    device = T.device_key(x_device, _ip(request))
+    again = _recent_sos(device, user)
+    if again:
+        return {"id": again["id"], "ref": INC.ref_of(again), "alert": again.get("gn_alert_id"), "gn_line": w["gn_line"],
+                "place": place_of(again, lang), "safe_places": centres_near(w["lat"], w["lng"]),
+                "hospitals": hospitals_link(w["lat"], w["lng"]), "job": None, "already_sent": True}
     now = datetime.now().isoformat(timespec="seconds")
     gn = w["gn"] or {}
     report = {
@@ -1245,6 +1338,7 @@ async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang:
         # Not an AI result: an emergency is Level 3 by a fixed rule until the GN decides.
         "assessment_status": A.EMERGENCY, "assessment_source": A.RESIDENT_SOS,
         "verification_status": A.PENDING_REVIEW,
+        **_trust_fields(image or None, user, device, recaptcha, "sos", _contact(contact_phone)),
     }
     report["level_history"] = A.first_history(report)
     save_report(report)                       # saved first: a failed alert can never lose the SOS
@@ -1255,6 +1349,7 @@ async def sos(photo: UploadFile | None = File(None), note: str = Form(""), lang:
         alert = {"id": None}
         A.queue_red_alert(report, str(e), kind="sos_alert")
     jid = _job(_run_sos_check, report["id"], image, photo.content_type if photo else "") if image else None
+    _web_check_later("report", report["id"], image)
     safe = centres_near(w["lat"], w["lng"])
     return {"id": report["id"], "ref": INC.ref_of(report), "alert": alert["id"], "gn_line": w["gn_line"], "place": place_of(report, lang),
             "safe_places": safe, "hospitals": hospitals_link(w["lat"], w["lng"]), "job": jid}
@@ -1587,7 +1682,24 @@ async def api_confirm(aid: str, req: Request, authorization: str | None = Header
     a = next((x for x in list_alerts() if x["id"] == aid), {})
     sent = confirm_alert(aid, o["name"], safe_place=str(b.get("safe_place", "")).strip()) or []
     SENT[aid] = {"place": a.get("place", ""), "messages": _sent_lines(sent)}
-    return {"sent": len(sent)}
+    pushed = _push_confirmed(a)
+    return {"sent": len(sent), "pushed": pushed.get("sent", 0)}
+
+
+def _push_confirmed(alert: dict) -> dict:
+    """Phones saved for this GN division get the confirmed warning, each in its own language.
+    Only after the GN confirms, like the SMS. A push failure never stops the confirmation."""
+    gn = alert.get("gn_division") or ""
+    if not (gn and PUSH.is_on()):
+        return {"sent": 0}
+    from core.messages import area_alert_message
+    rep_ = next((r for r in load_reports() if r.get("id") in set(alert.get("report_ids") or [alert.get("report_id")])), alert)
+    try:
+        return PUSH.send(PUSH.subscribers(lambda x: (x.get("gn") or "").lower() == gn.lower()),
+                         lambda lang: ("GeoCrack", area_alert_message(lang, place_of(rep_, lang))))
+    except Exception as e:
+        print("push failed:", e, flush=True)
+        return {"sent": 0, "error": str(e)[:120]}
 
 
 @app.post("/api/officer/alerts/{aid}/dismiss")
@@ -1797,7 +1909,22 @@ def _incident_card(item: dict, lang: str, kind: str) -> dict:
             "alert_id": item.get("gn_alert_id"), "return_allowed": bool(item.get("return_allowed")),
             "assessment_status": item.get("assessment_status"), "assessment_source": item.get("assessment_source"),
             "verification_status": item.get("verification_status"), "manual_needed": A.needs_manual(item),
-            "address": item.get("address_note") or ""}
+            "address": item.get("address_note") or "", "trust": _trust_card(item)}
+
+
+def _trust_card(item: dict) -> dict:
+    """What the GN sees about who sent it and the photo. Signals only: the GN decides."""
+    same = item.get("same_photo_as")
+    web = item.get("web_check") or {}
+    rec = item.get("device_record") or {}
+    score = item.get("recaptcha_score")
+    return {"anonymous": bool(item.get("anonymous")), "contact_phone": item.get("contact_phone"),
+            "entered_by": item.get("entered_by"), "caller": item.get("caller_name"),
+            "same_photo_as": INC.ref_of({"id": same}) if same else None, "same_photo_id": same,
+            "web_found": bool(web.get("found")), "web_full": web.get("full", 0), "web_partial": web.get("partial", 0),
+            "web_pages": web.get("pages") or [], "web_checked": bool(web) and not web.get("error"),
+            "maybe_automated": score is not None and score < T.RECAPTCHA_LOW, "recaptcha_score": score,
+            "earlier": rec.get("earlier", 0), "earlier_dismissed": rec.get("dismissed", 0)}
 
 
 def _board_items(officer_gn: str) -> list[tuple[dict, str]]:
@@ -1916,12 +2043,18 @@ def board(lang: str = "en", authorization: str | None = Header(None)):
     o = _officer(authorization)
     items = _board_items(o["gn"])
     cards = [_incident_card(it, lang, k) for it, k in items]
+    groups = INC.area_groups([(it, c) for (it, _k), c in zip(items, cards)])
+    for g in groups:
+        g["at_text"] = f"{g['first_at'][11:16]}–{g['last_at'][11:16]}" if g["first_at"] != g["last_at"] else g["first_at"][11:16]
+        g["place"] = place_name(g["gn"], lang) if g.get("gn") else ""
     order = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
-    cards.sort(key=lambda c: (order.get(c["level"], 4), -(datetime.fromisoformat(c["at_iso"]).timestamp() if c.get("at_iso") else 0)))
+    # most urgent first; among equals, the event more people are reporting goes higher
+    cards.sort(key=lambda c: (order.get(c["level"], 4), -c.get("group_size", 1),
+                              -(datetime.fromisoformat(c["at_iso"]).timestamp() if c.get("at_iso") else 0)))
     tremors = INC.tremor_groups([it for it, k in items if k == "assist"])
     for g in tremors:
         g["at_text"] = f"{g['first_at'][11:16]}–{g['last_at'][11:16]}" if g["first_at"] != g["last_at"] else g["first_at"][11:16]
-    return {"stages": INC.STAGES, "cards": cards, "tremors": tremors}
+    return {"stages": INC.STAGES, "cards": cards, "tremors": tremors, "groups": groups}
 
 
 def _find_incident(iid: str):
@@ -2124,14 +2257,18 @@ def my_assist(lang: str = "en", authorization: str | None = Header(None)):
 # ---------- help requests (citizen) ----------
 
 @app.post("/api/assist")
-async def assist(req: Request, authorization: str | None = Header(None)):
+async def assist(req: Request, authorization: str | None = Header(None), x_device: str | None = Header(None)):
     b = await req.json()
     if b.get("lat") is None:
         raise HTTPException(400, "location needed")
+    user = _resident(authorization)
+    device = T.device_key(x_device, _ip(req))
+    _limit("assist", user, device, _ip(req))
     place = find_gn(b["lat"], b["lng"])
     a = INC.add_assist(b.get("type", "other"), b.get("people", 1), str(b.get("note", ""))[:500], place,
-                       b["lat"], b["lng"], _resident(authorization),
-                       tremor=b.get("tremor") if isinstance(b.get("tremor"), dict) else None)
+                       b["lat"], b["lng"], user,
+                       tremor=b.get("tremor") if isinstance(b.get("tremor"), dict) else None,
+                       extra=_trust_fields(None, user, device, b.get("recaptcha"), "assist", _contact(b.get("contact_phone"))))
     return {"id": a["id"], "ref": INC.ref_of(a), "gn": place.get("gn")}
 
 
@@ -2216,6 +2353,13 @@ async def add_notice(req: Request, authorization: str | None = Header(None)):
     if not (str(b.get("title", "")).strip() and str(b.get("message", "")).strip() and (b.get("area") or {}).get("name")):
         raise HTTPException(400, "need_note")
     n = INC.add_notice(b.get("kind", "general"), b.get("level", "advisory"), b["title"], b["message"], b["area"], o["name"])
+    if PUSH.is_on():
+        try:
+            n["pushed"] = PUSH.send(PUSH.subscribers(lambda x: INC.notice_applies(n, x)),
+                                    lambda lang: (translate_text(n["title"], lang)["text"],
+                                                  translate_text(n["message"], lang)["text"]))["sent"]
+        except Exception as e:
+            print("push failed:", e, flush=True)
     return n
 
 
@@ -2472,12 +2616,92 @@ def storage_check(authorization: str | None = Header(None)):
             "notifications_waiting": A.queue_size()}
 
 
+def _gemini_backend() -> str:
+    try:
+        from core import ai
+        return ai.backend_name()
+    except Exception:
+        return "unavailable"
+
+
+# ---------- push notifications (Firebase Cloud Messaging) ----------
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(req: Request, authorization: str | None = Header(None)):
+    """Save this phone's Firebase token with the GN division of the resident's location."""
+    if not PUSH.is_on():
+        raise HTTPException(404, "push_off")
+    b = await req.json()
+    user = _resident(authorization)
+    if b.get("lat") is not None and b.get("lng") is not None:
+        place = find_gn(float(b["lat"]), float(b["lng"]))
+    elif user:
+        place = {"gn": user.get("home_gn"), "ds": user.get("home_ds"), "district": user.get("home_district")}
+    else:
+        raise HTTPException(400, "location needed")
+    if not place.get("gn"):
+        raise HTTPException(400, "location needed")
+    try:
+        PUSH.subscribe(str(b.get("token", "")), place, str(b.get("lang", "si")), (user or {}).get("id"))
+    except ValueError:
+        raise HTTPException(400, "bad_token")
+    return {"ok": True, "gn": place.get("gn")}
+
+
+@app.post("/api/push/unsubscribe")
+async def push_unsubscribe(req: Request):
+    b = await req.json()
+    PUSH.unsubscribe(str(b.get("token", "")))
+    return {"ok": True}
+
+
+@app.get("/api/push/sw-config.js")
+def push_sw_config():
+    """Loaded by the service worker (sw.js): the public Firebase web config, or nothing."""
+    cfg = PUSH.web_config() if PUSH.is_on() else None
+    return Response(f"self.GEOCRACK_FIREBASE = {json.dumps(cfg)};", media_type="application/javascript",
+                    headers={"Cache-Control": "no-cache"})
+
+
+# ---------- GN officer enters a report from a phone call ----------
+
+ENTER_TYPES = ("emergency", "sign_seen", "missing", "medical", "transport", "food_water", "shelter", "other")
+
+
+@app.post("/api/officer/enter_report")
+async def enter_report(req: Request, authorization: str | None = Header(None)):
+    """For people without a smartphone or internet: they call the GN (or 117) and the GN enters it.
+    Goes on the board like any other report, marked "entered by the GN officer". Only in the officer's
+    own division. No AI and no alert to households: the GN decides what to do next, as always."""
+    o = _officer(authorization)
+    b = await req.json()
+    kind = str(b.get("type", "")).strip()
+    if kind not in ENTER_TYPES:
+        raise HTTPException(400, "bad_type")
+    if b.get("lat") is None or b.get("lng") is None:
+        raise HTTPException(400, "location needed")
+    lat, lng = float(b["lat"]), float(b["lng"])
+    place = find_gn(lat, lng)
+    if not _in_gn({"gn": place.get("gn"), "lat": lat, "lng": lng}, o["gn"]):
+        raise HTTPException(403, "not_your_area")
+    note = str(b.get("note", "")).strip()[:500]
+    if not note:
+        raise HTTPException(400, "need_note")
+    a = INC.add_assist(kind, int(b.get("people") or 1), note, place, lat, lng, None,
+                       extra={"entered_by": o["name"], "caller_name": str(b.get("caller_name", "")).strip()[:80],
+                              "contact_phone": _contact(b.get("caller_phone")),
+                              "address_note": _clean_address(b.get("address"))})
+    return {"id": a["id"], "ref": INC.ref_of(a), "gn": place.get("gn")}
+
+
 @app.get("/api/health")
 def health(authorization: str | None = Header(None)):
     out = {"ok": True, "time": datetime.now().isoformat(timespec="seconds"), "firestore": cloud_sync.status(),
            "notifications_waiting": A.queue_size(),
            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1",
-           "official_warnings": _warnings_health()}
+           "official_warnings": _warnings_health(),
+           "google": {"gemini": _gemini_backend(), "photo_web_check": T.VISION_ON, "recaptcha": T.recaptcha_on(),
+                      "push": PUSH.is_on()}}
     try:                                     # whether the AI key is resting is for signed-in officers only
         _officer(authorization)
         out["gemini_keys"] = _gemini_key_health()
@@ -2509,6 +2733,10 @@ if WEB_DIST.exists():
     def spa(path: str):
         f = WEB_DIST / path
         if path and f.is_file() and WEB_DIST in f.resolve().parents:
+            if path == "sw.js":            # the service worker must always be fresh, or an update never arrives
+                return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+            if path == "manifest.webmanifest":
+                return FileResponse(f, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
             return FileResponse(f)
         # The page must be re-checked on every visit, or browsers keep showing an old version after
         # an update (the build stamps files with a 1980 date, which makes browsers cache them for years).

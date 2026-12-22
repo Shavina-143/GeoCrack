@@ -1,11 +1,24 @@
 import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { get, store } from './api'
+import { get, isGuest, store } from './api'
 import { useT } from './i18n'
 import { useEscape } from './ui'
 
 export const LEVEL_NUM = { red: 3, amber: 2, yellow: 1, green: 0 }
+
+/* Only for someone not signed in: a number the GN officer can call back (optional). */
+export function CallBack({ value, onChange }) {
+  const { t } = useT()
+  if (!isGuest()) return null
+  return (
+    <label className="field callback"><span>{t('cb_label')}</span>
+      <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={value}
+        onChange={e => onChange(e.target.value)} placeholder="07X XXX XXXX" /></label>)
+}
+
+/* Google Maps walking directions from here to a place (no API key: a normal Google Maps link). */
+export const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`
 
 /* Page heading. On a wide screen it sits beside the content; on a phone it sits above. */
 export function PageHead({ title, sub, onBack, back }) {
