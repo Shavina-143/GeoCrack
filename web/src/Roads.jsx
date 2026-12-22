@@ -1,8 +1,10 @@
+import { Ic } from './icons'
 import { useEffect, useMemo, useState } from 'react'
 import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
 import { Toast } from './common'
 import { useT } from './i18n'
+import { SidePanel } from './ui'
 
 const COLS = ['reported', 'verified', 'clearing', 'closed']
 const BLK = ['completely_blocked', 'one_lane_blocked', 'passable_with_caution']
@@ -18,7 +20,7 @@ export function CopyLink({ refId }) {
     try { await navigator.clipboard.writeText(linkFor(refId)) } catch { /* old browser: the hash still works */ }
     setDone(true); setTimeout(() => setDone(false), 1500)
   }
-  return <button className="btn glass small-btn" onClick={copy}>🔗 {done ? t('web_copied') : t('web_copy_link')}</button>
+  return <button className="btn glass small-btn" onClick={copy}><Ic n="link" /> {done ? t('web_copied') : t('web_copy_link')}</button>
 }
 
 /* ---------- Road hazards board ---------- */
@@ -36,7 +38,7 @@ export function RoadBoard({ toast }) {
   return (
     <div className="board-wrap">
       <div className="board-tools">
-        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={`🔎 ${t('board_search')}`} aria-label={t('board_search')} />
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={`${t('board_search')}`} aria-label={t('board_search')} />
       </div>
       <p className="small muted" style={{ margin: '.2rem 0 .7rem' }}>{t('rb_hint')}</p>
       <div className="kanban">
@@ -63,14 +65,14 @@ function RoadCard({ c, onOpen }) {
   return (
     <button className={`kcard lv-${lv}`} onClick={onOpen}>
       <div className="kc-top"><span className="kc-ref">{c.ref}</span><span className={`kc-lv lv-${lv}`}>{c.col === 'closed' ? c.status_text : c.blockage_text}</span></div>
-      <div className="kc-title">🚧 {c.title}</div>
-      {c.manual_needed && c.col === 'reported' && <div className="kc-manual">⚠ {t('as_ver_PENDING_MANUAL_REVIEW')}</div>}
-      <div className="kc-meta">📍 {c.place}</div>
+      <div className="kc-title"><Ic n="road" /> {c.title}</div>
+      {c.manual_needed && c.col === 'reported' && <div className="kc-manual"><Ic n="warn" /> {t('as_ver_PENDING_MANUAL_REVIEW')}</div>}
+      <div className="kc-meta"><Ic n="pin" /> {c.place}</div>
       <div className="kc-foot">
-        <span>🕒 {c.at.slice(5)}</span>
-        {c.has_photo && <span>📷</span>}
-        {c.from_news && <span>📰 {t('rb_from_news')}</span>}
-        {c.said && <span>🧑 {t('web_resident_said')}</span>}
+        <span><Ic n="clock" /> {c.at.slice(5)}</span>
+        {c.has_photo && <span><Ic n="camera" /></span>}
+        {c.from_news && <span><Ic n="news" /> {t('rb_from_news')}</span>}
+        {c.said && <span><Ic n="person" /> {t('web_resident_said')}</span>}
       </div>
     </button>)
 }
@@ -95,41 +97,40 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
   }
   const c = h && !h.error ? h : card
   return (
-    <div className="side-wrap" onClick={onClose}>
-      <aside className="side" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={c?.ref}>
+    <SidePanel onClose={onClose} label={c?.ref}>{shut => <>
         <header className="side-head">
           <div className="grow"><div className="small" style={{ opacity: .8 }}>{c?.ref} · {c?.status_text}</div>
-            <h2>🚧 {c?.title || '…'}</h2></div>
+            <h2><Ic n="road" /> {c?.title || '…'}</h2></div>
           <CopyLink refId={c?.ref} />
-          <button className="btn glass" onClick={onClose} aria-label={t('web_close')}>✕</button>
+          <button className="btn glass icon-btn" onClick={shut} aria-label={t('web_close')}><Ic n="close" /></button>
         </header>
         {!h ? <p className="muted" style={{ padding: '1rem' }}>{t('web_loading')}</p> : h.error ? <p style={{ padding: '1rem' }}>{t('web_offline')}</p> : (
           <div className="side-body">
             <div className="row" style={{ gap: '.4rem' }}>
               <span className={`kc-lv lv-${blkLevel(h.blockage)}`}>{h.blockage_text}</span>
               <span className="badge">{h.status_text}</span>
-              {h.from_news && <span className="badge">📰 {t('rb_from_news')}</span>}
+              {h.from_news && <span className="badge"><Ic n="news" /> {t('rb_from_news')}</span>}
             </div>
-            <p className="small muted" style={{ margin: '.4rem 0' }}>📍 {h.place} · 🕒 {h.created}
-              {h.maps && <> · <a href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} ↗</a></>}</p>
+            <p className="small muted" style={{ margin: '.4rem 0' }}><Ic n="pin" /> {h.place} · <Ic n="clock" /> {h.created}
+              {h.maps && <> · <a href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} <Ic n="out" /></a></>}</p>
             {h.has_photo && <figure className="hz-photo"><SecureImg src={photoUrl('hazard', h.id)} alt={t('rb_photo')} /><figcaption>{t('rb_photo')}</figcaption></figure>}
-            {(h.said_type || h.said_blockage) && <p>🧑 <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
-            {h.ai_off && <div className="manual-box"><b>⚠ {t('as_status_text')}</b><p>{t('ai_off')}</p></div>}
-            {h.ai_pending && <p className="small muted">⏳ {t('as_src_PENDING')}</p>}
+            {(h.said_type || h.said_blockage) && <p><Ic n="person" /> <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
+            {h.ai_off && <div className="manual-box"><b><Ic n="warn" /> {t('as_status_text')}</b><p>{t('ai_off')}</p></div>}
+            {h.ai_pending && <p className="small muted"><Ic n="wait" /> {t('as_src_PENDING')}</p>}
             {h.has_audio && <SecureAudio src={audioUrl('hazard', h.id)} transcript={h.voice_text} />}
-            {!h.has_audio && h.voice_text && <p className="small">🎙️ {t('as_voice')}: “{h.voice_text}”</p>}
-            {!h.from_news && !h.ai_off && !h.ai_pending && <div className="ai-box"><p style={{ margin: 0 }}>🤖 <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}
+            {!h.has_audio && h.voice_text && <p className="small"><Ic n="mic" /> {t('as_voice')}: “{h.voice_text}”</p>}
+            {!h.from_news && !h.ai_off && !h.ai_pending && <div className="ai-box"><p style={{ margin: 0 }}><Ic n="bot" /> <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}
               {h.confidence != null && <> · {t('rb_conf')}: <b>{Math.round(h.confidence * 100)}%</b></>}</p>
               {h.evidence && <p className="small" style={{ margin: '.3rem 0 0' }}>{h.evidence}</p>}</div>}
-            {h.note && <p>💬 {h.note}</p>}
-            {h.source_url && <p><a href={h.source_url} target="_blank" rel="noreferrer">{t('roads_source')} ↗</a></p>}
-            {h.gn_note && <p>✅ {h.gn_note}</p>}
-            {h.dismiss_reason && <p>✖ <b>{t('rb_reason')}:</b> {h.dismiss_reason}</p>}
+            {h.note && <p><Ic n="note" /> {h.note}</p>}
+            {h.source_url && <p><a href={h.source_url} target="_blank" rel="noreferrer">{t('roads_source')} <Ic n="out" /></a></p>}
+            {h.gn_note && <p><Ic n="ok" /> {h.gn_note}</p>}
+            {h.dismiss_reason && <p><Ic n="close" /> <b>{t('rb_reason')}:</b> {h.dismiss_reason}</p>}
 
             {h.status === 'reported' && <>
               <h3 className="side-h">{t('rb_decide')}</h3>
               <div className="move-box">
-                <label className="field"><span>🚧</span>
+                <label className="field"><span><Ic n="road" /></span>
                   <select className="input" value={blk} onChange={e => setBlk(e.target.value)}>
                     {BLK.map(b => <option key={b} value={b}>{t(`blk_${b}`)}</option>)}
                   </select></label>
@@ -146,14 +147,13 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
               </div></>}
             {err && <div className="notice bad small" style={{ marginTop: '.6rem' }}>{err}</div>}
 
-            <h3 className="side-h">🕒 {t('board_history')}</h3>
+            <h3 className="side-h"><Ic n="clock" /> {t('board_history')}</h3>
             <ol className="hist">
               {(h.history || []).map((x, i) => <li key={i}><span className="tl-at">{x.at.replace('T', ' ').slice(0, 16)}</span> <b>{t(`hz_${x.status}`)}</b> · {x.by === 'resident' ? t('web_resident') : x.by}
                 {x.gn_note ? ` — ${x.gn_note}` : x.dismiss_reason ? ` — ${x.dismiss_reason}` : ''}</li>)}
             </ol>
           </div>)}
-      </aside>
-    </div>
+      </>}</SidePanel>
   )
 }
 
@@ -181,7 +181,7 @@ export function GotoId({ onOpen }) {
       {hits && <div className="goto-hits">
         {!hits.length ? <p className="small" style={{ margin: '.4rem .6rem' }}>{t('goto_none')}</p>
           : hits.map(x => <button type="button" key={x.id} onClick={() => { onOpen(x); setHits(null); setQ('') }}>
-            <b>{x.ref}</b> {x.kind === 'hazard' ? '🚧' : ''} {x.title}<span className="small muted"> · {x.place}</span></button>)}
+            <b>{x.ref}</b> {x.kind === 'hazard' ? <Ic n="road" /> : ''} {x.title}<span className="small muted"> · {x.place}</span></button>)}
       </div>}
     </form>
   )

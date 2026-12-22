@@ -1,7 +1,10 @@
+import { Ic } from './icons'
 import { useCallback, useEffect, useState } from 'react'
-import { get, photoUrl, post, postForm } from './api'
+import { get, photoUrl, post, postForm, store } from './api'
 import { openSecure, SecureImg } from './Secure'
-import { Dot, NbriBanner, RainBar, Toast, Topo } from './common'
+import { Dot, NbriBanner, RainBar, Toast } from './common'
+import { Pill } from './ui'
+import HoloMap from './HoloMap'
 import MapView from './MapView'
 import { useT } from './i18n'
 import { Analytics, Board, IncidentPanel, NoticesTab, SheltersTab } from './Board'
@@ -12,9 +15,9 @@ import { SituationCard } from './Citizen2'
 function TodoRow({ item, children, actions, cls = '' }) {
   return (
     <div className={`item lv-${item.level} ${cls}`}>
-      <Dot level={item.level} />
+      <Dot level={item.level} icon={item.kind === 'road' ? 'road' : undefined} />
       <div className="grow">
-        <h4>{item.title}</h4>
+        <h4>{typeof item.title === 'string' && item.title.startsWith('🆘') ? <><Ic n="sos" /> {item.title.replace(/^🆘\s*/, '')}</> : item.title}</h4>
         <div className="sub">{item.sub}</div>
       </div>
       {actions && <div className="acts">{actions}</div>}
@@ -43,7 +46,7 @@ function AlertTodo({ a, reload, toast }) {
     <TodoRow item={a} actions={<>
       <button className="btn danger" aria-expanded={open === 'c'} onClick={() => setOpen(open === 'c' ? null : 'c')}>{t('confirm_alert')}</button>
       <button className="btn" aria-expanded={open === 'd'} onClick={() => setOpen(open === 'd' ? null : 'd')}>{t('dismiss_alert')}</button>
-      {a.report_id && <button className="btn ghost" onClick={() => openSecure(photoUrl('report', a.report_id))} aria-label="📷">📷</button>}
+      {a.report_id && <button className="btn ghost" onClick={() => openSecure(photoUrl('report', a.report_id))} aria-label="photo"><Ic n="camera" /></button>}
     </>}>
       {open === 'c' && (
         <div className="drawer">
@@ -82,12 +85,12 @@ function RoadTodo({ item, reload }) {
       {open === 'v' && (
         <div className="drawer">
           {h.has_photo && <SecureImg src={photoUrl('hazard', h.id)} alt="" />}
-          {(h.said_blockage || h.said_type) && <p>🧑 <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
-          <p>🤖 <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}</p>
-          {item.note && <p>💬 {item.note}</p>}
-          {item.evidence && <p className="small muted">🤖 {item.evidence}</p>}
-          <p><a href={h.maps} target="_blank" rel="noreferrer">🗺️ {t('open_maps')} ↗</a></p>
-          <label className="field"><span>🚧</span>
+          {(h.said_blockage || h.said_type) && <p><Ic n="person" /> <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
+          <p><Ic n="bot" /> <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}</p>
+          {item.note && <p><Ic n="note" /> {item.note}</p>}
+          {item.evidence && <p className="small muted"><Ic n="bot" /> {item.evidence}</p>}
+          <p><a href={h.maps} target="_blank" rel="noreferrer"><Ic n="map" /> {t('open_maps')} <Ic n="out" /></a></p>
+          <label className="field"><span><Ic n="road" /></span>
             <select className="input" value={blk} onChange={e => setBlk(e.target.value)}>
               {['completely_blocked', 'one_lane_blocked', 'passable_with_caution'].map(b => <option key={b} value={b}>{t(`blk_${b}`)}</option>)}
             </select></label>
@@ -116,7 +119,7 @@ function ReturnTodo({ item, reload, toast }) {
     toast(`${t('web_sent')}: ${r.sent}`); reload()
   }
   return (
-    <TodoRow item={item} actions={<button className="btn primary" onClick={() => setOpen(!open)}>🏠 {t('allow_return')}</button>}>
+    <TodoRow item={item} actions={<button className="btn primary" onClick={() => setOpen(!open)}><Ic n="home" /> {t('allow_return')}</button>}>
       {open && (
         <div className="drawer">
           <p className="small muted">{t('allow_return_help')}</p>
@@ -146,13 +149,13 @@ function Bulletin({ b, reload }) {
     setBusy(false)
   }
   return (
-    <div className="panel" style={{ marginTop: '.8rem' }}>
+    <div className="panel bulletin">
       <div className="row">
         <div className="grow">
-          {b.available && b.valid ? <>🏛️ <b>{t('nbri_bulletin')}</b> · {b.message_id} · <Dot level="red" /> {b.counts['3']} <Dot level="amber" /> {b.counts['2']} <Dot level="yellow" /> {b.counts['1']} · {t('valid_until')} {b.valid_to}</>
+          {b.available && b.valid ? <><Ic n="gov" /> <b>{t('nbri_bulletin')}</b> · {b.message_id} · <Dot level="red" /> {b.counts['3']} <Dot level="amber" /> {b.counts['2']} <Dot level="yellow" /> {b.counts['1']} · {t('valid_until')} {b.valid_to}</>
             : b.available ? `${t('bulletin_expired')} (${b.message_id})` : t('bulletin_none')}
         </div>
-        <button className="btn" onClick={() => setOpen(!open)}>📄 PDF</button>
+        <button className="btn" onClick={() => setOpen(!open)}><Ic n="file" /> PDF</button>
       </div>
       {open && (
         <div className="drawer" style={{ marginLeft: 0 }}>
@@ -167,16 +170,35 @@ function Bulletin({ b, reload }) {
   )
 }
 
+/* The counts, along the bottom of the map. A number takes its colour only when something is waiting there. */
 function Metrics({ m }) {
   const { t } = useT()
   return (
     <div className="metrics">
-      <div className="m hot"><div className="v">{m.needs_action}</div><div className="k">{t('needs_action')}</div></div>
-      <div className="m lv-red"><div className="v">{m.red}</div><div className="k"><Dot level="red" /> {t('count_red')}</div></div>
-      <div className="m lv-amber"><div className="v">{m.amber}</div><div className="k"><Dot level="amber" /> {t('count_amber')}</div></div>
-      <div className="m lv-yellow"><div className="v">{m.yellow}</div><div className="k"><Dot level="yellow" /> {t('count_yellow')}</div></div>
-      <div className="m lv-road"><div className="v">{m.roads}</div><div className="k">🚧 {t('road_queue')}</div></div>
+      <div className="m hot"><b>{m.needs_action}</b><span>{t('needs_action')}</span></div>
+      {[['red', m.red, 'count_red', 3], ['amber', m.amber, 'count_amber', 2], ['yellow', m.yellow, 'count_yellow', 1]].map(([l, v, k, n]) => (
+        <div key={l} className={`m lv-${l}${v ? ' on' : ''}`}><b>{v}</b><span><i>{n}</i>{t(k)}</span></div>))}
+      <div className={`m${m.roads ? ' on' : ''}`}><b>{m.roads}</b><span><Ic n="road" />{t('road_queue')}</span></div>
     </div>
+  )
+}
+
+/* Two small live charts under the map: new cases per day, and where the open cases are now. */
+function Pulse({ stamp }) {
+  const { t, lang } = useT()
+  const [a, setA] = useState(null)
+  useEffect(() => { get('/api/officer/analytics', { lang }).then(setA).catch(() => {}) }, [lang, stamp])
+  if (!a) return null
+  const max = Math.max(1, ...a.per_day.map(d => d.n))
+  const stages = Object.entries(a.by_stage), most = Math.max(1, ...stages.map(s => s[1]))
+  return (
+    <>
+      <section className="panel mini"><h3>{t('an_per_day')}</h3>
+        <div className="bars">{a.per_day.map((d, i) => <span key={d.day} className={i === a.per_day.length - 1 ? 'now' : ''} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / max) * 100}%` }} />)}</div>
+        <div className="bars-axis small muted"><span>{a.per_day[0].day}</span><span>{a.per_day[a.per_day.length - 1].day}</span></div></section>
+      <section className="panel mini"><h3>{t('an_by_stage')}</h3>
+        <ol className="flow">{stages.map(([k, v]) => <li key={k}><span>{t(`st_${k}`)}</span><em><i style={{ width: `${(v / most) * 100}%` }} /></em><b>{v}</b></li>)}</ol></section>
+    </>
   )
 }
 
@@ -198,7 +220,7 @@ function AllReports({ onOpen, stamp }) {
       <option value="">{t(all)}</option>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>)
   return (
     <section className="all-reports">
-      <h2 style={{ margin: '1.8rem 0 .7rem' }}>{t('all_reports')}</h2>
+      <h2>{t('all_reports')}</h2>
       <div className="board-tools">
         {sel('cat', 'f_all_cat', [['report', t('cat_crack')], ['sos', t('cat_sos')], ['assist', t('cat_assist')], ['road', t('cat_road')]])}
         {sel('level', 'board_all_levels', Object.entries(LV_TEXT).map(([v, k]) => [v, t(k)]))}
@@ -211,10 +233,10 @@ function AllReports({ onOpen, stamp }) {
         {shown.slice(0, 200).map(r => (
           <button key={`${r.open}${r.id}`} className={`ar-row lv-${r.level || 'road'}${r.manual_needed ? ' manual' : ''}`} onClick={() => onOpen?.({ kind: r.open, id: r.id })}>
             <span className="ar-ref">{r.ref}</span>
-            <span className="ar-cat">{r.category === 'road' ? '🚧' : r.category === 'sos' ? '🆘' : r.category === 'assist' ? '🙋' : '⛰️'} {r.category_text}</span>
-            <span className="ar-title">{r.title}<span className="small muted"> · 📍 {r.place}</span></span>
+            <span className="ar-cat">{r.category === 'road' ? <Ic n="road" /> : r.category === 'sos' ? <Ic n="sos" /> : r.category === 'assist' ? <Ic n="assist" /> : <Ic n="slope" />} {r.category_text}</span>
+            <span className="ar-title">{r.title}<span className="small muted"> · <Ic n="pin" /> {r.place}</span></span>
             <span className={`kc-lv lv-${r.level || 'road'}`}>{r.level ? t(LV_TEXT[r.level]).split(' — ')[0] : (r.severity_text || '—')}{r.manual_needed ? ` · ${t('as_temp')}` : ''}</span>
-            <span className="ar-ver">{r.manual_needed ? <b className="ar-manual">⚠ {t('as_ver_PENDING_MANUAL_REVIEW')}</b>
+            <span className="ar-ver">{r.manual_needed ? <b className="ar-manual"><Ic n="warn" /> {t('as_ver_PENDING_MANUAL_REVIEW')}</b>
               : r.assessment_status === 'LEGACY_UNCLASSIFIED' ? t('as_st_LEGACY_UNCLASSIFIED') : r.verification_status ? t(`as_ver_${r.verification_status}`) : ''}</span>
             <span className="ar-at small muted">{r.at}</span>
           </button>))}
@@ -228,23 +250,30 @@ function Today({ d, reload, toast, onOpen }) {
   const visited = async id => { await post(`/api/officer/reports/${id}/status`, { status: 'visited' }); reload() }
   return (
     <>
-      <h2 style={{ margin: '1.6rem 0 .8rem' }}>{t('todo_now')}</h2>
-      {!d.todo.length && <div className="notice ok"><span className="ico">✅</span><div>{t('nothing_todo')}</div></div>}
+      <header className="q-head"><h2>{t('todo_now')}</h2><span className="count">{d.todo.length}</span></header>
+      {!d.todo.length && <div className="notice ok"><span className="ico"><Ic n="ok" /></span><div>{t('nothing_todo')}</div></div>}
       <div className="todo">
         {d.todo.map(item => {
-          if (item.kind === 'manual') return <TodoRow key={`m${item.id}`} item={{ ...item, title: `⚠ ${item.title}` }} cls="todo-manual"
+          if (item.kind === 'manual') return <TodoRow key={`m${item.id}`} item={{ ...item, title: <><Ic n="warn" /> {item.title}</> }} cls="todo-manual"
             actions={<button className="btn primary" onClick={() => onOpen?.({ kind: 'incident', id: item.id })}>{t('as_review_open')}</button>} />
           if (item.kind === 'alert') return <AlertTodo key={item.id} a={item} reload={reload} toast={toast} />
           if (item.kind === 'road') return <RoadTodo key={item.id} item={item} reload={reload} />
           if (item.kind === 'return') return <ReturnTodo key={item.id} item={item} reload={reload} toast={toast} />
           if (item.kind === 'visit') return <TodoRow key={item.id} item={item} actions={<button className="btn primary" onClick={() => visited(item.id)}>{t('mark_visited')}</button>} />
-          if (item.kind === 'overdue') return <TodoRow key={item.id} item={{ ...item, title: `⏰ ${item.title}` }} actions={<button className="btn" disabled={item.reminded} onClick={() => remind(item.id)}>{t('remind_resident')}</button>} />
-          return <TodoRow key={`${item.kind}${item.id}`} item={{ ...item, title: `🌧️ ${item.title}` }} />
+          if (item.kind === 'overdue') return <TodoRow key={item.id} item={{ ...item, title: <><Ic n="clock" /> {item.title}</> }} actions={<button className="btn" disabled={item.reminded} onClick={() => remind(item.id)}>{t('remind_resident')}</button>} />
+          return <TodoRow key={`${item.kind}${item.id}`} item={{ ...item, title: <><Ic n="rain" /> {item.title}</> }} />
         })}
       </div>
-      <AllReports onOpen={onOpen} stamp={d} />
+    </>
+  )
+}
+
+function Sent({ d }) {
+  const { t } = useT()
+  return (
+    <>
       {d.sent.length > 0 && (
-        <details className="panel" style={{ marginTop: '1.2rem' }}>
+        <details className="panel">
           <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('messages_sent')} ({d.sent.length})</summary>
           {d.sent.map((b, i) => <div key={i} style={{ marginTop: '.7rem' }}><b>{b.place}</b>
             <ul className="small">{b.messages.map((m, j) => <li key={j}><b>{m.resident}</b> ({m.language}, {m.channel}) — {m.message}</li>)}</ul></div>)}
@@ -266,12 +295,12 @@ function ReportDetails({ id }) {
         {r.previous && <figure><SecureImg src={photoUrl('report', r.previous.id)} alt="" /><figcaption>{t('previous_photo')} · {r.previous.at}</figcaption></figure>}
       </div>
       {r.summary?.text && <p><b>{t('summary')}:</b> {r.summary.text} {r.summary.machine_written && <span className="badge">{t('ai_written')}</span>}</p>}
-      {r.note?.text && <p>💬 {r.note.text} {r.note.translated && <span className="badge mt" title={r.note.original}>{t('machine_translated')}</span>}</p>}
+      {r.note?.text && <p><Ic n="note" /> {r.note.text} {r.note.translated && <span className="badge mt" title={r.note.original}>{t('machine_translated')}</span>}</p>}
       <div className="two-col">
         <div>
           <b>{t('reasons')}</b>
           <ul>{(r.reasons || []).map((x, i) => <li key={i}>{x}</li>)}</ul>
-          {r.crack && <p className="small muted">📐 {r.crack}</p>}
+          {r.crack && <p className="small muted"><Ic n="ruler" /> {r.crack}</p>}
           {r.visitor_from && <p className="small muted">{t('reported_by_visitor')}: {r.visitor_from}</p>}
         </div>
         <div><RainBar mm={r.rain_24h} /><p className="small muted">72 h: {Math.round(r.rain_72h)} mm · {r.rain_source}</p></div>
@@ -298,7 +327,7 @@ function Reports({ d, statuses, reload }) {
         <span className="grow" />
         <label className="switch"><input type="checkbox" checked={closed} onChange={e => setClosed(e.target.checked)} />{t('show_closed')}</label>
       </div>
-      {!closed && hidden > 0 && <p className="small muted">🗂️ {hidden} {t('closed_hidden')}</p>}
+      {!closed && hidden > 0 && <p className="small muted"><Ic n="file" /> {hidden} {t('closed_hidden')}</p>}
       {!shown.length && <div className="empty">{t('no_reports')}</div>}
       <table className="table"><tbody>
         {shown.map(r => (<FragmentRow key={r.id} r={r} open={open === r.id} onOpen={() => setOpen(open === r.id ? null : r.id)} statuses={statuses} setStatus={setStatus} />))}
@@ -342,19 +371,19 @@ function DivisionWatch({ demo }) {
   if (!d) return <p className="muted">{t('web_loading')}</p>
   return (
     <section className="panel" style={{ marginBottom: '1.2rem' }}>
-      <h3>🌧️ {t('rw_title')}</h3>
+      <h3><Ic n="rain" /> {t('rw_title')}</h3>
       <p className="small muted" style={{ marginTop: 0 }}>{t(d.mode === 'ditwah' ? 'rw_sub_ditwah' : 'rw_sub')}{d.checked ? ` · ${fill(t('warn_checked'), { t: d.checked })}` : ''}</p>
-      {!d.available ? <div className="notice warn"><span className="ico">⚠️</span><div>{t('rw_unavailable')}</div></div> : <>
+      {!d.available ? <div className="notice warn"><span className="ico"><Ic n="warn" /></span><div>{t('rw_unavailable')}</div></div> : <>
         {d.mine && <div className={`item lv-${col[d.mine.level] || 'green'}`} style={{ borderWidth: 2 }}>
-          <Dot level={col[d.mine.level] || 'green'} /><div className="grow"><h4>📍 {d.mine.ds} · {d.mine.district}</h4>
+          <Dot level={col[d.mine.level] || 'green'} /><div className="grow"><h4><Ic n="pin" /> {d.mine.ds} · {d.mine.district}</h4>
             <div className="sub">{fill(t(d.mode === 'ditwah' ? 'rw_mm_fell' : 'rw_mm_next'), { mm: d.mine.mm })}{d.mine.level ? ` · ${t(name[d.mine.level])}` : ` · ${t('rw_below')}`}</div></div></div>}
-        {!d.rows.length ? <div className="notice info"><span className="ico">☁️</span><div>{fill(t('rw_none'), { n: d.divisions })}</div></div>
+        {!d.rows.length ? <div className="notice info"><span className="ico"><Ic n="cloud" /></span><div>{fill(t('rw_none'), { n: d.divisions })}</div></div>
           : d.rows.map(x => (
             <div key={`${x.district_en}|${x.ds_en}`} className={`item lv-${col[x.level]}`}>
               <Dot level={col[x.level]} />
               <div className="grow"><h4>{x.ds} <span className="muted small">· {x.district}</span></h4>
                 <div className="sub"><b>{t(name[x.level])}</b> · {fill(t(d.mode === 'ditwah' ? 'rw_mm_fell' : 'rw_mm_next'), { mm: x.mm })}
-                  {x.open_reports > 0 && <> · ⛰️ {fill(t('rw_open'), { n: x.open_reports })}</>}</div></div>
+                  {x.open_reports > 0 && <> · <Ic n="slope" /> {fill(t('rw_open'), { n: x.open_reports })}</>}</div></div>
             </div>))}
       </>}
       <p className="small muted">{t('rw_not_official')}</p>
@@ -370,10 +399,10 @@ function RainTab({ reload, demo }) {
   return (
     <>
       <DivisionWatch demo={demo} />
-      <h3>⛰️ {t('rw_spots')}</h3>
+      <h3><Ic n="slope" /> {t('rw_spots')}</h3>
       <button className="btn" disabled={busy} onClick={check}>{busy ? t('web_checking') : t('check_forecast')}</button>
       <div style={{ marginTop: '1rem' }}>
-        {rows && !rows.length && <div className="notice ok"><span className="ico">☀️</span><div>{t('no_heavy_rain')}</div></div>}
+        {rows && !rows.length && <div className="notice ok"><span className="ico"><Ic n="sun" /></span><div>{t('no_heavy_rain')}</div></div>}
         {rows?.map(p => <div key={p.spot_id} className={`item lv-${p.level}`}><Dot level={p.level} /><div><h4>{p.place}</h4><div className="sub">{t('forecast_24h')}: <b>{Math.round(p.forecast_24h)} mm</b></div></div></div>)}
       </div>
     </>
@@ -391,44 +420,49 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
   useHashOpen(setGoto)
   const reload = useCallback(() => get('/api/officer/dashboard', { lang }).then(x => { setD(x); setErr('') }).catch(e => setErr(e.status === 401 ? 'login' : t('web_offline'))), [lang])
   useEffect(() => { reload(); const id = setInterval(reload, 30000); return () => clearInterval(id) }, [reload])
-  const tabs = [['today', '📋', t('gn_tab_overview')], ['board', '▦', t('gn_tab_board')],
-    ['roads', '🚧', `${t('road_queue')}${d ? ` (${d.hazards.length})` : ''}`], ['notices', '📢', t('gn_tab_notices')],
-    ['shelters', '🏫', t('gn_tab_shelters')], ['analytics', '📊', t('gn_tab_analytics')],
-    ['rain', '🌧️', t('rain_watch')], ['map', '🗺️', t('map_title')]]
+  const tabs = [['today', <Ic n="reports" />, t('gn_tab_overview')], ['board', <Ic n="board" />, t('gn_tab_board')],
+    ['roads', <Ic n="road" />, t('road_queue'), d?.hazards.length], ['notices', <Ic n="notice" />, t('gn_tab_notices')],
+    ['shelters', <Ic n="school" />, t('gn_tab_shelters')], ['analytics', <Ic n="chart" />, t('gn_tab_analytics')],
+    ['rain', <Ic n="rain" />, t('rain_watch')], ['map', <Ic n="map" />, t('map_title')]]
+  const now = tabs.find(x => x[0] === tab) || tabs[0]
+  const [slim, setSlim] = useState(() => store.get('geocrack_rail_slim', false))
+  const fold = () => setSlim(v => { store.set('geocrack_rail_slim', !v); return !v })
   return (
-    <div className="dash">
+    <div className={`dash${slim ? ' slim' : ''}`}>
       <nav id="gn-menu" className={`rail${menu ? ' open' : ''}`} aria-label={t('officer_title')}>
-        <div className="who"><b>{officer.name}</b>{d?.gn_label}</div>
-        {tabs.map(([k, i, label]) => <button key={k} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMenu(false); window.scrollTo(0, 0) }}><span>{i}</span>{label}</button>)}
+        <div className="who"><b>{officer.name}</b><span>{d?.gn_label}</span></div>
+        {tabs.map(([k, i, label, n]) => (
+          <button key={k} title={slim ? label : undefined} aria-label={label} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMenu(false); window.scrollTo(0, 0) }}>
+            {tab === k && <Pill id="rail" />}{i}<span className="rl">{label}</span>{n > 0 && <span className="rail-n">{n}</span>}</button>))}
+        <button className="rail-fold" onClick={fold} aria-label={t('web_menu')} aria-expanded={!slim}><Ic n="panel" /></button>
       </nav>
       {menu && <div className="rail-backdrop" onClick={() => setMenu(false)} />}
       <main>
         <button className="rail-toggle" aria-expanded={menu} aria-controls="gn-menu" onClick={() => setMenu(m => !m)}>
-          <span className="burger" aria-hidden="true"><i /><i /><i /></span>
-          <span>{t('web_menu')}</span><span className="rt-now">· {(tabs.find(x => x[0] === tab) || tabs[0])[2]}</span>
+          <Ic n={menu ? 'close' : 'menu'} /><span>{t('web_menu')}</span>
         </button>
-        <section className="dash-hero">
-          <Topo />
-          <div className="dash-hero-in">
-            <div className="row" style={{ alignItems: 'flex-start' }}>
-              <div className="grow">
-                <p className="kicker">{t('officer_title')} · {d?.gn_label}</p>
-                <h1>{t('hello')}, {officer.name}</h1>
-                <p className="lede">{t('web_hero_officer')}</p>
-              </div>
-              <div className="hero-actions"><GotoId onOpen={setGoto} />
-                <button className="btn glass" onClick={reload}>↻ {t('web_refresh')}</button></div>
-            </div>
-            {d && <Metrics m={d.metrics} />}
+        <header className="dash-head">
+          <div className="grow">
+            <h1>{tab === 'today' ? `${t('hello')}, ${officer.name}` : now[2]}</h1>
           </div>
-        </section>
+          <div className="hero-actions"><GotoId onOpen={setGoto} />
+            <button className="btn" onClick={reload} aria-label={t('web_refresh')}><Ic n="refresh" /><span className="hide-md">{t('web_refresh')}</span></button></div>
+        </header>
         {err && <div className="notice bad">{err === 'login' ? t('sign_out') : err}</div>}
         {!d ? <p className="muted">{t('web_loading')}</p> : <>
           {tab === 'today' && <>
-            <NbriBanner />
-            <Bulletin b={d.bulletin} reload={reload} />
-            <div style={{ marginTop: '.8rem' }}><SituationCard demo={demo} /></div>
-            <Today d={d} reload={reload} toast={setMsg} onOpen={setGoto} />
+            <div className="deck">
+              <section className="stage">
+                <HoloMap hazards={d.hazards} stamp={d} onOpen={setGoto} />
+                <Metrics m={d.metrics} />
+              </section>
+              <section className="queue"><Today d={d} reload={reload} toast={setMsg} onOpen={setGoto} /></section>
+              <div className="under"><Pulse stamp={d} />
+                <div className="stack"><NbriBanner /><Bulletin b={d.bulletin} reload={reload} /></div></div>
+            </div>
+            <SituationCard demo={demo} />
+            <AllReports onOpen={setGoto} stamp={d} />
+            <Sent d={d} />
           </>}
           {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices'); window.scrollTo(0, 0) }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}

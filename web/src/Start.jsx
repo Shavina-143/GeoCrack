@@ -1,51 +1,89 @@
-import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { get, post } from './api'
-import { Hero } from './common'
+import { Ic } from './icons'
 import { useT } from './i18n'
+import { calm, Terrain, Wordmark } from './ui'
 
 const LANGS = [['si', 'සිංහල'], ['ta', 'தமிழ்'], ['en', 'English']]
 
+/* Start screens share one frame: the living ground map stays in place while the forms change beside it. */
+export function StartFrame({ step, lang, setLang, children }) {
+  const { t } = useT()
+  const art = useRef(), word = useRef()
+  const [cut, setCut] = useState({ x: .6, y: .3 })
+  useLayoutEffect(() => {                             // line the crack in the ground up with the crack in the name
+    const fit = () => {
+      const a = art.current?.getBoundingClientRect(), w = word.current?.getBoundingClientRect()
+      if (a?.width && w?.width) setCut({ x: (w.left + w.width * .505 - a.left) / a.width, y: 1 - (w.top + w.height * .5 - a.top) / a.height })
+    }
+    fit()
+    const ro = new ResizeObserver(fit); ro.observe(art.current); ro.observe(word.current)
+    document.fonts?.ready.then(fit)
+    return () => ro.disconnect()
+  }, [step])
+  return (
+    <div className={`start start-${step}`}>
+      <section className="start-art" ref={art}>
+        <Terrain split={cut.x} splitY={cut.y} />
+        <div className="start-name">
+          <h1><Wordmark innerRef={word} /></h1>
+          {step === 'lang'
+            ? <p className="start-tag tri"><span lang="si">නායයෑමේ අනතුරු ලකුණු</span><span lang="ta">மண்சரிவு எச்சரிக்கை அறிகுறிகள்</span><span lang="en">Landslide warning signs</span></p>
+            : <p className="start-tag">{t('app_subtitle')}</p>}
+        </div>
+      </section>
+      <section className="start-side">
+        {lang && <div className="start-top"><LangSwitch lang={lang} setLang={setLang} /></div>}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={step} className="start-body" initial={calm() ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }}
+            exit={calm() ? undefined : { opacity: 0, x: -16 }} transition={{ duration: .22, ease: [.2, .7, .2, 1] }}>
+            {children}
+          </motion.div>
+        </AnimatePresence>
+      </section>
+    </div>
+  )
+}
+
+const SHORT = [['si', 'සිං'], ['ta', 'த'], ['en', 'EN']]
+export function LangSwitch({ lang, setLang }) {
+  return (
+    <div className="lang-switch" role="group" aria-label="Language">
+      {SHORT.map(([c, n]) => <button key={c} lang={c} aria-pressed={lang === c} onClick={() => setLang(c)}>{n}</button>)}
+    </div>
+  )
+}
+
 export function LanguageScreen({ onPick }) {
   return (
-    <div className="page">
-      <Hero size="lg" kicker="ආයුබෝවන් · வணக்கம் · Welcome" title="GeoCrack"
-        sub="නායයෑමේ අනතුරු ලකුණු · மண்சரிவு எச்சரிக்கை அறிகுறிகள் · Landslide warning signs" />
-      <div className="lift narrow">
-        <p className="lift-title">භාෂාව තෝරන්න · மொழியைத் தேர்ந்தெடுக்கவும் · Choose your language</p>
-        <div className="choices">
+    <>
+      <h2 className="start-h tri"><span lang="si">භාෂාව තෝරන්න</span><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><span lang="en">Choose your language</span></h2>
+      <div className="choices">
         {LANGS.map(([code, name]) => (
-          <button key={code} className="choice lang" onClick={() => onPick(code)} lang={code}>
-            <span className="big">{name}</span>
-            <span className="arrow" aria-hidden="true">›</span>
+          <button key={code} className="choice lang spot" onClick={() => onPick(code)} lang={code}>
+            <span className="big">{name}</span><Ic n="next" size={24} />
           </button>
         ))}
-        </div>
       </div>
-    </div>
+    </>
   )
 }
 
 export function RoleScreen({ onResident, onOfficer }) {
   const { t } = useT()
   return (
-    <div className="page">
-      <Hero size="lg" title="GeoCrack" sub={t('app_subtitle')} />
-      <div className="lift narrow">
-        <p className="lift-title">{t('web_choose_role')}</p>
-        <div className="choices">
-          <button className="choice" onClick={onResident}>
-            <span className="ico">🏠</span>
-            <span className="grow"><b>{t('role_resident')}</b><span className="sub">{t('role_resident_sub')}</span></span>
-            <span className="arrow" aria-hidden="true">›</span>
-          </button>
-          <button className="choice" onClick={onOfficer}>
-            <span className="ico">🛡️</span>
-            <span className="grow"><b>{t('role_officer')}</b><span className="sub">{t('role_officer_sub')}</span></span>
-            <span className="arrow" aria-hidden="true">›</span>
-          </button>
-        </div>
+    <>
+      <h2 className="start-h">{t('web_choose_role')}</h2>
+      <div className="choices">
+        {[['home', 'role_resident', onResident], ['shield', 'role_officer', onOfficer]].map(([icon, k, go]) => (
+          <button key={k} className="choice role spot" onClick={go}>
+            <Ic n={icon} size={30} />
+            <span className="grow"><b>{t(k)}</b><span className="sub">{t(`${k}_sub`)}</span></span>
+            <Ic n="next" size={24} />
+          </button>))}
       </div>
-    </div>
+    </>
   )
 }
 
@@ -133,35 +171,39 @@ export function SignupScreen({ onDone, onBack }) {
   const demo = async () => { setBusy(true); try { onDone(await post('/api/demo_signin', { lang })) } catch (e) { setErr(e.message) } setBusy(false) }
 
   return (
-    <div className="page">
-      <Hero size="sm" title={t('signup_title')} sub={t('privacy_note')} />
-      <div className="narrow">
-        <div className="panel lift">
-          <label className="field"><span>{t('full_name')}</span><input className="input" value={f.name} onChange={set('name')} autoComplete="name" /></label>
-          <label className="field"><span>{t('nic')}</span><input className="input" value={f.nic} onChange={set('nic')} placeholder="123456789V / 200012345678" /></label>
-          <label className="field"><span>{t('phone')}</span><input className="input" value={f.phone} onChange={set('phone')} placeholder="07XXXXXXXX" inputMode="tel" autoComplete="tel" /></label>
-          <GnPicker value={place} onChange={setPlace} />
-          <label className="switch" style={{ margin: '.4rem 0' }}><input type="checkbox" checked={f.agree} onChange={set('agree')} />{t('consent')}</label>
-          {problems.map(p => <p key={p} className="small" style={{ color: 'var(--red)', margin: '.2rem 0' }}>⚠️ {p}</p>)}
-          {!shown ? (
-            <button className="btn primary big" disabled={!ready} onClick={sendCode}>{t('send_code')}</button>
-          ) : (
-            <div className="stack">
-              <div className="notice info"><span className="ico">📩</span><div>{t('code_sent_sim')}: <b>{shown}</b></div></div>
-              <label className="field"><span>{t('enter_code')}</span>
-                <input className="input" value={f.code} onChange={set('code')} maxLength={6} inputMode="numeric" autoComplete="one-time-code" /></label>
-              <button className="btn primary big" disabled={busy} onClick={create}>{t('create_account')}</button>
-            </div>
-          )}
-          {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}
+    <>
+      <BackBtn onBack={onBack} />
+      <h2 className="start-h">{t('signup_title')}</h2>
+      <p className="start-sub">{t('privacy_note')}</p>
+      <div className="start-form">
+        <label className="field"><span>{t('full_name')}</span><input className="input spot" value={f.name} onChange={set('name')} autoComplete="name" /></label>
+        <div className="picker-grid">
+          <label className="field"><span>{t('nic')}</span><input className="input spot" value={f.nic} onChange={set('nic')} placeholder="123456789V / 200012345678" /></label>
+          <label className="field"><span>{t('phone')}</span><input className="input spot" value={f.phone} onChange={set('phone')} placeholder="07XXXXXXXX" inputMode="tel" autoComplete="tel" /></label>
         </div>
-        <div className="row" style={{ marginTop: '1rem' }}>
-          <button className="btn" onClick={demo} disabled={busy}>{t('demo_signin')}</button>
-          <button className="btn ghost" onClick={onBack}>← {t('back')}</button>
-        </div>
+        <GnPicker value={place} onChange={setPlace} />
+        <label className="switch"><input type="checkbox" checked={f.agree} onChange={set('agree')} /><span>{t('consent')}</span></label>
+        {problems.map(p => <p key={p} className="field-err"><Ic n="warn" /> {p}</p>)}
+        {!shown ? (
+          <button className="btn primary big" disabled={!ready} onClick={sendCode}>{t('send_code')}</button>
+        ) : (
+          <div className="stack">
+            <div className="notice info"><span className="ico"><Ic n="note" /></span><div>{t('code_sent_sim')}: <b className="code">{shown}</b></div></div>
+            <label className="field"><span>{t('enter_code')}</span>
+              <input className="input spot code-in" value={f.code} onChange={set('code')} maxLength={6} inputMode="numeric" autoComplete="one-time-code" /></label>
+            <button className="btn primary big" disabled={busy} onClick={create}>{t('create_account')}</button>
+          </div>
+        )}
+        {err && <div className="notice bad" role="alert">{err}</div>}
+        <button className="btn big" onClick={demo} disabled={busy}><Ic n="demo" /> {t('demo_signin')}</button>
       </div>
-    </div>
+    </>
   )
+}
+
+function BackBtn({ onBack }) {
+  const { t } = useT()
+  return <button className="btn ghost back" onClick={onBack}><Ic n="back" /> {t('back')}</button>
 }
 
 export function OfficerLogin({ onDone, onBack }) {
@@ -170,6 +212,7 @@ export function OfficerLogin({ onDone, onBack }) {
   const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [see, setSee] = useState(false)
   const go = async e => {
     e?.preventDefault()
     setErr('')
@@ -180,21 +223,23 @@ export function OfficerLogin({ onDone, onBack }) {
     finally { setBusy(false) }
   }
   return (
-    <div className="page">
-      <Hero size="sm" title={t('role_officer')} sub={t('role_officer_sub')} />
-      <div className="narrow">
-        <form className="panel lift" onSubmit={go}>
-          <label className="field"><span>{t('officer_id')}</span>
-            <input className="input" value={oid} onChange={e => setOid(e.target.value)} autoComplete="username" autoCapitalize="none" />
-            <small className="muted">{t('officer_id_hint')}</small></label>
-          <label className="field"><span>{t('officer_pin')}</span>
-            <input className="input" type="password" inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)} autoComplete="current-password" /></label>
-          <p className="small muted">{t('officer_area_fixed')}</p>
-          <button className="btn primary big" type="submit" disabled={busy}>{busy ? '…' : t('continue')}</button>
-          {err && <div className="notice bad" style={{ marginTop: '.8rem' }}>{err}</div>}
-        </form>
-        <button className="btn ghost" style={{ marginTop: '1rem' }} onClick={onBack}>← {t('back')}</button>
-      </div>
-    </div>
+    <>
+      <BackBtn onBack={onBack} />
+      <h2 className="start-h">{t('role_officer')}</h2>
+      <p className="start-sub">{t('role_officer_sub')}</p>
+      <form className="start-form" onSubmit={go}>
+        <label className="field"><span>{t('officer_id')}</span>
+          <input className="input spot" value={oid} onChange={e => setOid(e.target.value)} autoComplete="username" autoCapitalize="none" />
+          <small className="muted">{t('officer_id_hint')}</small></label>
+        <div className="field"><label htmlFor="officer-pin"><span>{t('officer_pin')}</span></label>
+          <span className="with-btn">
+            <input id="officer-pin" className="input spot code-in" type={see ? 'text' : 'password'} inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)} autoComplete="current-password" />
+            <button type="button" aria-label={t('officer_pin')} aria-pressed={see} onClick={() => setSee(s => !s)}><Ic n={see ? 'eyeoff' : 'eye'} /></button>
+          </span></div>
+        <p className="small muted with-ic"><Ic n="pin" /> {t('officer_area_fixed')}</p>
+        {err && <div className="notice bad" role="alert">{err}</div>}
+        <button className="btn primary big" type="submit" disabled={busy}>{busy ? t('web_checking') : <>{t('continue')} <Ic n="next" /></>}</button>
+      </form>
+    </>
   )
 }

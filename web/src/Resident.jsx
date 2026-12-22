@@ -1,10 +1,11 @@
+import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { get, photoUrl, postForm, store, waitForJob } from './api'
 import { SecureImg } from './Secure'
 import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import { Dot, EmergencyCard, HazardItem, HelpStrip, Hero, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
+import { Dot, EmergencyCard, HazardItem, HelpStrip, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
 import { useT } from './i18n'
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
@@ -86,10 +87,10 @@ export function NbriChip({ district }) {
   const [n, setN] = useState(null)
   useEffect(() => { if (district) get('/api/nbri', { lang, district }).then(setN).catch(() => setN(null)) }, [district, lang])
   if (!n?.reachable || !n.your_district) return null
-  if (n.expired || n.no_warning) return <span className="hero-chip">🏛️ {t(n.expired ? 'nbri_expired' : 'nbri_no_warning')}</span>
+  if (n.expired || n.no_warning) return <span className="hero-chip"><Ic n="gov" /> {t(n.expired ? 'nbri_expired' : 'nbri_no_warning')}</span>
   return n.your_district_warned
     ? <span className="hero-chip warn"><span className="pulse" />{t('nbri_your_district')} ({n.your_district})</span>
-    : <span className="hero-chip">🏛️ {t('nbri_not_your_district')} ({n.your_district})</span>
+    : <span className="hero-chip"><Ic n="gov" /> {t('nbri_not_your_district')} ({n.your_district})</span>
 }
 
 /* Shown before the camera opens: safety first, then what makes a photo useful (the AI compares
@@ -98,7 +99,7 @@ function PhotoTips() {
   const { t } = useT()
   return (
     <div className="notice warn photo-tips" style={{ marginBottom: '.8rem' }}>
-      <span className="ico">📸</span>
+      <span className="ico"><Ic n="camera" /></span>
       <ol>
         <li><b>{t('tip_safe')}</b></li>
         <li>{t('tip_coin')}</li>
@@ -125,7 +126,7 @@ function MapPicker({ start, onDone, onClose }) {
           <MapContainer center={pt || [7.0, 80.7]} zoom={pt ? 12 : 8}>
             <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <ClickToPick onPick={setPt} />
-            {pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#D64534', fillOpacity: 1 }} />}
+            {pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />}
           </MapContainer>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: '.8rem' }}>
@@ -145,19 +146,19 @@ export function WherePicker({ w, compact }) {
   return (
     <div>
       <div className="row">
-        <button className="btn primary" onClick={w.locate}>📍 {t('use_location')}</button>
-        <button className="btn" onClick={() => setMapOpen(true)}>🗺️ {t('web_pick_map')}</button>
+        <button className="btn primary" onClick={w.locate}><Ic n="pin" /> {t('use_location')}</button>
+        <button className="btn" onClick={() => setMapOpen(true)}><Ic n="map" /> {t('web_pick_map')}</button>
         {w.locState === 'wait' && <span className="small muted">{t('location_wait')}</span>}
       </div>
-      {LOC_MSG[w.locState] && <div className="notice warn small" style={{ marginTop: '.6rem' }}><span className="ico">📍</span><div>{t(LOC_MSG[w.locState])}</div></div>}
+      {LOC_MSG[w.locState] && <div className="notice warn small" style={{ marginTop: '.6rem' }}><span className="ico"><Ic n="pin" /></span><div>{t(LOC_MSG[w.locState])}</div></div>}
       {mapOpen && <MapPicker start={w.where} onClose={() => setMapOpen(false)} onDone={([lat, lng]) => { w.setPoint(lat, lng); setMapOpen(false) }} />}
       <div className={`here-box${w.where ? ' ok' : ''}`} aria-live="polite">
-        {w.pending || w.locState === 'wait' ? <span className="muted">⏳ {t('location_wait')}</span>
+        {w.pending || w.locState === 'wait' ? <span className="muted"><Ic n="wait" /> {t('location_wait')}</span>
           : w.where ? <>
-            <span className="here-src">{w.where.src === 'gps' ? '📍 ' + t('web_using_gps') : w.where.src === 'map' ? '🗺️ ' + t('web_using_map') : '🎬 ' + t('web_using_demo')}</span>
+            <span className="here-src"><Ic n={{ gps: 'pin', map: 'map' }[w.where.src] || 'demo'} /> {t({ gps: 'web_using_gps', map: 'web_using_map' }[w.where.src] || 'web_using_demo')}</span>
             <b>{w.where.gn_line}</b>
             <span className="small muted">{t('sent_to_gn')}: <b>{(w.where.gn_line || '').split(' · ')[0]}</b></span>
-            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}>⚠️ {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}
+            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}><Ic n="warn" /> {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}
             {w.where.src !== 'demo' && w.editAddr && <label className="addr-field">
               <span className="small">{t('addr_label')}</span>
               <input className="input" value={w.addr} maxLength={200} onChange={e => w.editAddr(e.target.value)}
@@ -184,9 +185,9 @@ const newRef = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `${Date.
 function SavedNote({ saved, err, onRetry, running }) {
   const { t } = useT()
   return <>
-    {saved?.ref && <div className="notice ok" style={{ marginTop: '.8rem' }} role="status"><span className="ico">✅</span><div><b>{t('as_saved_ref').replace('{ref}', saved.ref)}</b></div></div>}
+    {saved?.ref && <div className="notice ok" style={{ marginTop: '.8rem' }} role="status"><span className="ico"><Ic n="ok" /></span><div><b>{t('as_saved_ref').replace('{ref}', saved.ref)}</b></div></div>}
     {err && <div className="notice bad" style={{ marginTop: '.8rem' }} role="alert"><div>{err}</div>
-      {onRetry && !running && <button className="btn" style={{ marginLeft: 'auto' }} onClick={onRetry}>↻ {t('web_retry')}</button>}</div>}
+      {onRetry && !running && <button className="btn" style={{ marginLeft: 'auto' }} onClick={onRetry}><Ic n="refresh" /> {t('web_retry')}</button>}</div>}
   </>
 }
 
@@ -205,25 +206,25 @@ function Result({ r }) {
         </div>
       </div>
       {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && (
-        <div className="manual-box citizen" role="status"><b>⚠ {t('as_status_text')}</b><p>{r.assessment_text}</p></div>)}
+        <div className="manual-box citizen" role="status"><b><Ic n="warn" /> {t('as_status_text')}</b><p>{r.assessment_text}</p></div>)}
       {r.message && <div className="msg"><div className="small muted" style={{ marginBottom: '.2rem' }}>{t('your_message')}</div>{r.message}</div>}
       <div className="body">
         <div>
           {r.reasons?.length > 0 && <><h3>{t('reasons')}</h3><ul>{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
           {r.signs && <p className="small muted">{t('ai_saw')}: {r.signs}</p>}
-          {r.assessment_text && r.assessment_status !== 'AI_UNAVAILABLE' && <p className="small muted">ℹ️ {r.assessment_text}</p>}
+          {r.assessment_text && r.assessment_status !== 'AI_UNAVAILABLE' && <p className="small muted"><Ic n="info" /> {r.assessment_text}</p>}
         </div>
         <div>
           <RainBar mm={r.rain_24h} />
           <p className="small muted">72 h: {Math.round(r.rain_72h)} mm · {r.rain_source}</p>
-          {r.checked_in_s != null && <p className="small muted">⏱ {fill(t('checked_in'), { s: Math.round(r.checked_in_s) })}</p>}
+          {r.checked_in_s != null && <p className="small muted"><Ic n="clock" /> {fill(t('checked_in'), { s: Math.round(r.checked_in_s) })}</p>}
           {r.nbri_level > 0 && <p className="small">{t('nbro_level_here')}: <b>{t({ 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }[r.nbri_level])}</b></p>}
         </div>
       </div>
       <div style={{ padding: '0 1.3rem 1.3rem' }} className="stack">
-        {r.gn_alerted && <div className="notice bad"><span className="ico">🛡️</span><div>{t('gn_alerted')}</div></div>}
-        {r.level === 'red' && <div className="notice bad"><span className="ico">⚠️</span><div><b>{t('red_no_photo')}</b></div></div>}
-        {r.level !== 'red' && r.follow_up_due_at && <div className="notice info"><span className="ico">📷</span><div>{t('next_photo_safe')}: <b>{r.follow_up_due_at}</b></div></div>}
+        {r.gn_alerted && <div className="notice bad"><span className="ico"><Ic n="shield" /></span><div>{t('gn_alerted')}</div></div>}
+        {r.level === 'red' && <div className="notice bad"><span className="ico"><Ic n="warn" /></span><div><b>{t('red_no_photo')}</b></div></div>}
+        {r.level !== 'red' && r.follow_up_due_at && <div className="notice info"><span className="ico"><Ic n="camera" /></span><div>{t('next_photo_safe')}: <b>{r.follow_up_due_at}</b></div></div>}
         {(r.level === 'red' || r.level === 'amber') && <EmergencyCard hospitals={r.hospitals} />}
       </div>
     </div>
@@ -235,11 +236,11 @@ export function NoSignal({ where, note }) {
   const body = `GeoCrack: ${t('sms_body')} ${where?.place || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}). ${note || ''}`.trim()
   return (
     <details className="panel" style={{ marginTop: '1rem' }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>📶 {t('no_data_title')}</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}><Ic n="signal" /> {t('no_data_title')}</summary>
       <p className="small">{t('no_data_help')}</p>
       <div className="calls">
-        <a className="btn call" href={`sms:?body=${encodeURIComponent(body)}`}>✉️ {t('send_sms')}</a>
-        <a className="btn call" href="tel:117">📞 117</a>
+        <a className="btn call" href={`sms:?body=${encodeURIComponent(body)}`}><Ic n="send" /> {t('send_sms')}</a>
+        <a className="btn call" href="tel:117"><Ic n="phone" /> 117</a>
       </div>
     </details>
   )
@@ -393,8 +394,8 @@ export function RoadForm({ where }) {
       {job && running && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_road')} steps={job.steps} state={job.state} /></div>}
       {done && (
         <div className="notice ok" style={{ marginTop: '1rem' }}>
-          <span className="ico">✅</span>
-          <div><b>{t('road_sent')}</b><div className="small">{t('ai_saw')}: {done.type} · {done.blockage_text} · 🏛️ {done.gn}</div></div>
+          <span className="ico"><Ic n="ok" /></span>
+          <div><b>{t('road_sent')}</b><div className="small">{t('ai_saw')}: {done.type} · {done.blockage_text} · <Ic n="gov" /> {done.gn}</div></div>
         </div>
       )}
     </>
@@ -424,10 +425,10 @@ function ReplyBox({ r, onDone }) {
   }
   return (
     <div className="ask-box">
-      <b>❓ {t('mr_gn_asked')}:</b> “{r.info_request.question}”
+      <b><Ic n="ask" /> {t('mr_gn_asked')}:</b> “{r.info_request.question}”
       <textarea className="input" value={text} onChange={e => setText(e.target.value)} placeholder={t('mr_reply_ph')} />
       <div className="row" style={{ marginTop: '.5rem' }}>
-        <label className="btn">📷 {photo ? '✓' : t('mr_add_photo')}<input type="file" accept="image/*" hidden onChange={async e => setPhoto(e.target.files?.[0] ? await shrinkPhoto(e.target.files[0]) : null)} /></label>
+        <label className="btn"><Ic n="camera" /> {photo ? '✓' : t('mr_add_photo')}<input type="file" accept="image/*" hidden onChange={async e => setPhoto(e.target.files?.[0] ? await shrinkPhoto(e.target.files[0]) : null)} /></label>
         <button className="btn primary" disabled={busy || (!text.trim() && !photo)} onClick={send}>{t('mr_reply')}</button>
       </div>
     </div>
@@ -466,7 +467,7 @@ export function MyReports({ refresh, onUpdate }) {
   return (
     <div className="section" style={{ marginTop: 0 }}>
       {!items.length && <div className="empty">{t('no_my_reports')}</div>}
-      {items.length + helps.length > 2 && <input className="input mr-search" value={q} onChange={e => setQ(e.target.value)} placeholder={`🔎 ${t('my_search')} (GC-…)`} aria-label={t('my_search')} />}
+      {items.length + helps.length > 2 && <input className="input mr-search" value={q} onChange={e => setQ(e.target.value)} placeholder={`${t('my_search')} (GC-…)`} aria-label={t('my_search')} />}
       {items.filter(hit).map(r => (
         <div key={r.id} className={`item lv-${r.level}`}>
           <Dot level={r.level} />
@@ -475,24 +476,24 @@ export function MyReports({ refresh, onUpdate }) {
             <div className="sub">{t(`level_${r.level}`)}{r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? ` (${t('as_temp')})` : ''} · {r.at}</div>
             <div className="lines">
               {r.assessment_text && <div className={r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? 'manual-box citizen small' : 'small muted'}>
-                {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && <b>⚠ {t('as_status_text')}<br /></b>}
-                {r.assessment_source === 'MANUAL' ? '✅ ' : ''}{r.assessment_text}
-                {r.review_note && <div>💬 “{r.review_note}”</div>}</div>}
+                {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && <b><Ic n="warn" /> {t('as_status_text')}<br /></b>}
+                {r.assessment_source === 'MANUAL' && <><Ic n="ok" /> </>}{r.assessment_text}
+                {r.review_note && <div><Ic n="note" /> “{r.review_note}”</div>}</div>}
               <div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{r.ref}</span>
-                <span className={`badge cs cs-${r.cs}`}>{t(r.cs)}</span>{r.kind === 'sos' && <span className="badge sos-badge">🆘 {t('tile_sos')}</span>}</div>
+                <span className={`badge cs cs-${r.cs}`}>{t(r.cs)}</span>{r.kind === 'sos' && <span className="badge sos-badge"><Ic n="sos" /> {t('tile_sos')}</span>}</div>
               {r.info_request && !r.info_request.answered && <ReplyBox r={r} onDone={() => setAgain(x => x + 1)} />}
-              {r.info_request?.answered && <div className="small muted">✅ {t('mr_replied')}</div>}
+              {r.info_request?.answered && <div className="small muted"><Ic n="ok" /> {t('mr_replied')}</div>}
               {r.next_photo_at && (untilText(r.next_photo_at, t)
-                ? <div className="next-photo">⏰ {fill(t('next_photo_in'), { t: untilText(r.next_photo_at, t) })}</div>
-                : <div className="next-photo due">📷 <b>{t('next_photo_due')}</b>
+                ? <div className="next-photo"><Ic n="clock" /> {fill(t('next_photo_in'), { t: untilText(r.next_photo_at, t) })}</div>
+                : <div className="next-photo due"><Ic n="camera" /> <b>{t('next_photo_due')}</b>
                     {onUpdate && <button className="btn primary" onClick={() => onUpdate(r)}>{t('send_update')}</button>}</div>)}
-              {r.lines.map((l, i) => <div key={i}>{l.kind === 'warn' ? '⚠️ ' : l.kind === 'alert' ? '📣 ' : l.kind === 'safe' ? '🏫 ' : ''}{l.text}
+              {r.lines.map((l, i) => <div key={i}>{{ warn: <Ic n="warn" />, alert: <Ic n="notice" />, safe: <Ic n="school" /> }[l.kind]} {l.text}
                 {l.translated && <span className="badge mt" title={l.original}> {t('machine_translated_short')}</span>}</div>)}
               {r.return && (
                 <div className="notice ok" style={{ marginTop: '.5rem' }}>
-                  <span className="ico">🏠</span>
+                  <span className="ico"><Ic n="home" /></span>
                   <div><b>{t('rs_return_allowed')}</b> <span className="small muted">({r.return.by}, {r.return.at})</span>
-                    <div>💬 “{r.return.note}” {r.return.translated && <span className="badge mt" title={`${t('original_text')}: ${r.return.original}`}>{t('machine_translated_short')}</span>}</div>
+                    <div><Ic n="note" /> “{r.return.note}” {r.return.translated && <span className="badge mt" title={`${t('original_text')}: ${r.return.original}`}>{t('machine_translated_short')}</span>}</div>
                     <div className="small">{t('rs_return_watch')}</div></div>
                 </div>
               )}
@@ -502,9 +503,9 @@ export function MyReports({ refresh, onUpdate }) {
         </div>
       ))}
       {shownHelps.length > 0 && <>
-        <h3 className="sub-h">🙋 {t('mr_help_title')}</h3>
-        {shownHelps.map(h => <div key={h.id} className="item lv-amber"><Dot level="amber" /><div className="grow">
-          <h4>{t(`as_${h.type}`)} · {h.people} 👤</h4><div className="sub">{h.place} · {h.at}</div>
+        <h3 className="sub-h"><Ic n="assist" /> {t('mr_help_title')}</h3>
+        {shownHelps.map(h => <div key={h.id} className="item lv-amber"><Dot level="amber" icon="assist" /><div className="grow">
+          <h4>{t(`as_${h.type}`)} · {h.people} <Ic n="person" /></h4><div className="sub">{h.place} · {h.at}</div>
           <div className="lines"><div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{h.ref}</span><span className={`badge cs cs-${h.cs}`}>{t(h.cs)}</span></div>
             <Timeline r={h} /></div></div></div>)}
       </>}

@@ -1,3 +1,4 @@
+import { Ic } from './icons'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
@@ -5,12 +6,13 @@ import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
 import { Dot, RainBar, Toast } from './common'
 import { useT } from './i18n'
+import { Pill, SidePanel } from './ui'
 import { GnPicker } from './Start'
 import { CopyLink } from './Roads'
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const STAGES = ['new', 'verification', 'action', 'monitoring', 'resolved']
-const KIND_ICON = { report: '⛰️', sos: '🆘', assist: '🙋' }
+const KIND_ICON = { report: <Ic n="slope" />, sos: <Ic n="sos" />, assist: <Ic n="assist" /> }
 const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
 const next = s => STAGES[STAGES.indexOf(s) + 1]
 
@@ -43,7 +45,7 @@ export function Board({ toast, onNotice }) {
   return (
     <div className="board-wrap">
       <div className="board-tools">
-        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={`🔎 ${t('board_search')}`} aria-label={t('board_search')} />
+        <input className="input" value={q} onChange={e => setQ(e.target.value)} placeholder={`${t('board_search')}`} aria-label={t('board_search')} />
         <select className="input" value={level} onChange={e => setLevel(e.target.value)} aria-label={t('board_all_levels')}>
           <option value="">{t('board_all_levels')}</option>{['red', 'amber', 'yellow', 'green'].map(l => <option key={l} value={l}>{t(`level_${l}`)}</option>)}
         </select>
@@ -53,19 +55,19 @@ export function Board({ toast, onNotice }) {
         {districts.length > 1 && <select className="input" value={district} onChange={e => setDistrict(e.target.value)} aria-label={t('area_district')}>
           <option value="">{t('area_district')}</option>{districts.map(d => <option key={d}>{d}</option>)}</select>}
         <button className={`chip-toggle${manual ? ' on' : ''}`} aria-pressed={manual} onClick={() => setManual(m => !m)}>
-          ⚠ {t('as_filter_manual')} ({(data?.cards || []).filter(c => c.manual_needed).length})</button>
+          <Ic n="warn" /> {t('as_filter_manual')} ({(data?.cards || []).filter(c => c.manual_needed).length})</button>
         <div className="seg small-seg" role="group">
-          <button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>▦ {t('board_view_kanban')}</button>
-          <button aria-pressed={view === 'list'} onClick={() => setView('list')}>☰ {t('board_view_list')}</button>
+          <button aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}>{view === 'kanban' && <Pill id="bview" />}<Ic n="board" /> {t('board_view_kanban')}</button>
+          <button aria-pressed={view === 'list'} onClick={() => setView('list')}>{view === 'list' && <Pill id="bview" />}<Ic n="list" /> {t('board_view_list')}</button>
         </div>
       </div>
       {(data.tremors || []).map(g => (
         <div key={g.ids[0]} className="tremor-banner" role="status">
-          <span style={{ fontSize: '1.5rem' }} aria-hidden="true">🌍</span>
+          <span className="ico" aria-hidden="true"><Ic n="tremor" /></span>
           <div className="grow"><h4>{fill(t('tg_banner'), { n: g.count, gn: g.gn || g.ds })} · {g.at_text}</h4>
             <div className="small">{fill(t('tg_detail'), { s: g.strong, d: g.damage })}</div>
             <div className="small muted" style={{ marginTop: '.3rem' }}>{t('tg_hint')}</div></div>
-          {onNotice && <button className="btn small" onClick={onNotice}>📢 {t('tg_notice_btn')}</button>}
+          {onNotice && <button className="btn small" onClick={onNotice}><Ic n="notice" /> {t('tg_notice_btn')}</button>}
         </div>))}
       <p className="small muted" style={{ margin: '.2rem 0 .7rem' }}>{t('board_drag_hint')}</p>
       {view === 'kanban' ? (
@@ -106,15 +108,15 @@ function Card({ c, onOpen, onDrag, onDragEnd }) {
       onDragEnd={onDragEnd} onClick={onOpen}>
       <div className="kc-top"><span className="kc-ref">{c.ref}</span><span className={`kc-lv lv-${c.level}`}>{t(`level_${c.level}`).split(' - ')[0]}</span></div>
       <div className="kc-title">{KIND_ICON[c.kind]} {c.title}</div>
-      {c.manual_needed && <div className="kc-manual">⚠ {t('as_ver_PENDING_MANUAL_REVIEW')} · {t('as_temp')}</div>}
-      {c.assessment_status === 'PENDING' && <div className="kc-meta">⏳ {t('as_src_PENDING')}</div>}
-      <div className="kc-meta">📍 {c.place}</div>
+      {c.manual_needed && <div className="kc-manual"><Ic n="warn" /> {t('as_ver_PENDING_MANUAL_REVIEW')} · {t('as_temp')}</div>}
+      {c.assessment_status === 'PENDING' && <div className="kc-meta"><Ic n="wait" /> {t('as_src_PENDING')}</div>}
+      <div className="kc-meta"><Ic n="pin" /> {c.place}</div>
       <div className="kc-foot">
-        <span>🕒 {c.at.slice(5)}</span>
-        {c.households != null && <span>🏠 {c.households}</span>}
-        {c.has_photo && <span title={t('board_evidence')}>📷</span>}
-        {c.info_pending && <span className="kc-wait">⏳ {t('board_info_pending')}</span>}
-        {c.assigned && <span className="kc-who">👤 {c.assigned}</span>}
+        <span><Ic n="clock" /> {c.at.slice(5)}</span>
+        {c.households != null && <span><Ic n="home" /> {c.households}</span>}
+        {c.has_photo && <span title={t('board_evidence')}><Ic n="camera" /></span>}
+        {c.info_pending && <span className="kc-wait"><Ic n="wait" /> {t('board_info_pending')}</span>}
+        {c.assigned && <span className="kc-who"><Ic n="person" /> {c.assigned}</span>}
       </div>
     </button>
   )
@@ -125,7 +127,7 @@ function MiniMap({ lat, lng }) {
   return (
     <div className="mini-map"><MapContainer center={[lat, lng]} zoom={13} zoomControl={false} scrollWheelZoom={false}>
       <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      <CircleMarker center={[lat, lng]} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#D64534', fillOpacity: 1 }} />
+      <CircleMarker center={[lat, lng]} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />
     </MapContainer></div>
   )
 }
@@ -136,7 +138,7 @@ export function Assessment({ a, level }) {
   if (!a?.source) return null
   if (a.manual_needed) return (
     <div className="manual-box" role="status">
-      <b>⚠ {t('as_new_manual')}</b>
+      <b><Ic n="warn" /> {t('as_new_manual')}</b>
       <p>{t('as_status_text')}.</p>
       <p>{t('as_officer_box')}</p>
     </div>)
@@ -178,31 +180,30 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
     return done
   }
   return (
-    <div className="side-wrap" onClick={onClose}>
-      <aside className="side" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={d?.ref}>
+    <SidePanel onClose={onClose} label={d?.ref}>{shut => <>
         <header className="side-head">
           <div className="grow"><div className="small" style={{ opacity: .8 }}>{d?.ref || card?.ref} · {t(`st_${d?.stage || card?.stage || 'new'}`)}</div>
-            <h2>{d && !d.error ? `${KIND_ICON[d.kind]} ${d.title}` : card ? `${KIND_ICON[card.kind]} ${card.title}` : '…'}</h2></div>
+            <h2>{d && !d.error ? <>{KIND_ICON[d.kind]} {d.title}</> : card ? <>{KIND_ICON[card.kind]} {card.title}</> : '…'}</h2></div>
           <CopyLink refId={d?.ref || card?.ref} />
-          <button className="btn glass" onClick={onClose} aria-label={t('web_close')}>✕</button>
+          <button className="btn glass icon-btn" onClick={shut} aria-label={t('web_close')}><Ic n="close" /></button>
         </header>
         {!d ? <p className="muted" style={{ padding: '1rem' }}>{t('web_loading')}</p> : d.error ? <p style={{ padding: '1rem' }}>{t('web_offline')}</p> : (
           <div className="side-body">
             <div className="row" style={{ gap: '.4rem' }}>
               <span className={`kc-lv lv-${d.level}`}>{t(`level_${d.level}`)}{d.assessment?.manual_needed ? ` · ${t('as_temp')}` : ''}</span>
               <span className="badge">{d.category}</span>
-              {d.households != null && <span className="badge">🏠 {d.households} {t('board_households')}</span>}
-              {d.assigned ? <span className="badge">👤 {t('board_assigned')}: {d.assigned}</span>
-                : <button className="btn small-btn" onClick={() => { setD(x => ({ ...x, assigned: '✓' })); act(() => post(`/api/officer/incident/${id}/assign`)) }}>👤 {t('board_assign_me')}</button>}
+              {d.households != null && <span className="badge"><Ic n="home" /> {d.households} {t('board_households')}</span>}
+              {d.assigned ? <span className="badge"><Ic n="person" /> {t('board_assigned')}: {d.assigned}</span>
+                : <button className="btn small-btn" onClick={() => { setD(x => ({ ...x, assigned: '✓' })); act(() => post(`/api/officer/incident/${id}/assign`)) }}><Ic n="person" /> {t('board_assign_me')}</button>}
             </div>
             <Assessment a={d.assessment} level={d.level} />
-            <p className="small muted" style={{ margin: '.4rem 0' }}>📍 {d.place} · 🕒 {d.at}{d.visitor_from ? ` · ${t('reported_by_visitor')}: ${d.visitor_from}` : ''}</p>
-            {d.address && <p className="small" style={{ margin: '0 0 .4rem' }}>🏠 {t('addr_given')}: <b>{d.address}</b></p>}
+            <p className="small muted" style={{ margin: '.4rem 0' }}><Ic n="pin" /> {d.place} · <Ic n="clock" /> {d.at}{d.visitor_from ? ` · ${t('reported_by_visitor')}: ${d.visitor_from}` : ''}</p>
+            {d.address && <p className="small" style={{ margin: '0 0 .4rem' }}><Ic n="home" /> {t('addr_given')}: <b>{d.address}</b></p>}
             <MiniMap lat={d.lat} lng={d.lng} />
 
             {d.alert?.status === 'awaiting_gn' && (
               <div className="decide">
-                <b>⚠️ {t('board_alert_pending')}</b>
+                <b><Ic n="warn" /> {t('board_alert_pending')}</b>
                 <label className="field" style={{ marginTop: '.5rem' }}><span>{t('safe_place')}</span>
                   {d.alert.safe_places.length > 0
                     ? <select className="input" value={safe} onChange={e => setSafe(e.target.value)}>{d.alert.safe_places.map(p => <option key={p}>{p}</option>)}</select>
@@ -215,15 +216,15 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
               </div>)}
 
             <h3 className="side-h">{t('as_resident_sent')}</h3>
-            {d.note_text ? <p>💬 {typeof d.note_text === 'object' ? d.note_text.text : d.note_text}</p> : null}
+            {d.note_text ? <p><Ic n="note" /> {typeof d.note_text === 'object' ? d.note_text.text : d.note_text}</p> : null}
             {d.assessment?.has_audio && <SecureAudio src={audioUrl('report', id)} transcript={d.assessment.voice_text} />}
-            {!d.assessment?.has_audio && d.assessment?.voice_text && <p className="small">🎙️ “{d.assessment.voice_text}”</p>}
+            {!d.assessment?.has_audio && d.assessment?.voice_text && <p className="small"><Ic n="mic" /> “{d.assessment.voice_text}”</p>}
             {d.assessment?.submitted_at && <p className="small muted">{t('as_submitted')}: {d.assessment.submitted_at}{d.gn ? ` · ${d.gn}` : ''}</p>}
-            {d.kind === 'assist' && d.assist_type !== 'tremor' && <p>🙋 {t(`as_${d.assist_type}`)} · {d.people} 👤</p>}
+            {d.kind === 'assist' && d.assist_type !== 'tremor' && <p><Ic n="assist" /> {t(`as_${d.assist_type}`)} · {d.people} <Ic n="person" /></p>}
             {d.assist_type === 'tremor' && d.tremor && <ul className="tremor-answers">
-              <li>🌍 {t('tr_strength')} <b>{t(`tr_s_${d.tremor.strength}`)}</b></li>
-              <li>🏚️ {t('tr_damage')} <b>{t(`tr_d_${d.tremor.damage}`)}</b></li>
-              <li>🚶 {t('tr_action')} <b>{t(`tr_a_${d.tremor.action}`)}</b></li></ul>}
+              <li><Ic n="tremor" /> {t('tr_strength')} <b>{t(`tr_s_${d.tremor.strength}`)}</b></li>
+              <li><Ic n="home" /> {t('tr_damage')} <b>{t(`tr_d_${d.tremor.damage}`)}</b></li>
+              <li><Ic n="walk" /> {t('tr_action')} <b>{t(`tr_a_${d.tremor.action}`)}</b></li></ul>}
             {(d.has_photo || d.previous) && <div className="photos">
               {d.has_photo && <figure><SecureImg src={photoUrl('report', id)} alt="" /><figcaption>{t('latest_photo')} · {d.at}</figcaption></figure>}
               {d.previous && <figure><SecureImg src={photoUrl('report', d.previous.id)} alt="" /><figcaption>{t('previous_photo')} · {d.previous.at}</figcaption></figure>}
@@ -232,9 +233,9 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
               {d.answer_photo_index != null && <SecureImg src={photoUrl('history', id, `/${d.answer_photo_index}`)} alt="" />}</div>}
 
             {(d.ai || d.reasons?.length > 0) && <>
-              <h3 className="side-h">🤖 {t('board_ai')}</h3>
+              <h3 className="side-h"><Ic n="bot" /> {t('board_ai')}</h3>
               <div className="ai-box">
-                {d.ai?.off && <p style={{ margin: 0 }}><b>⚠ {t('ai_off')}</b></p>}
+                {d.ai?.off && <p style={{ margin: 0 }}><b><Ic n="warn" /> {t('ai_off')}</b></p>}
                 {d.ai && !d.ai.off && <p style={{ margin: 0 }}>{d.ai.signs || '—'} · {t('board_ai_conf')}: <b>{Math.round((d.ai.confidence || 0) * 100)}%</b>
                   {d.ai.quality && d.ai.quality !== 'none' ? ` · ${d.ai.quality}` : ''}</p>}
                 {d.summary?.text && <p style={{ margin: '.4rem 0 0' }}>{d.summary.text}</p>}
@@ -243,7 +244,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
               </div></>}
 
             {d.kind !== 'assist' && <>
-              <h3 className="side-h">🎚️ {t('as_review_title')}</h3>
+              <h3 className="side-h"><Ic n="level" /> {t('as_review_title')}</h3>
               <div className={`move-box${d.assessment?.manual_needed ? ' review-needed' : ''}`}>
                 <div className="lv-pick" role="radiogroup" aria-label={t('as_review_title')}>
                   {['red', 'amber', 'yellow', 'green'].map(l => <label key={l} className={`lv-opt lv-${l}${(rv.level || d.level) === l ? ' on' : ''}`}>
@@ -255,7 +256,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
                   {t('as_review_save')}</button>
               </div></>}
 
-            <h3 className="side-h">✅ {t('board_move_to')}</h3>
+            <h3 className="side-h"><Ic n="ok" /> {t('board_move_to')}</h3>
             <div className="move-box">
               <select className="input" value={to} onChange={e => setTo(e.target.value)} aria-label={t('board_move_to')}>
                 {d.next.filter(s => s !== 'resolved').map(s => <option key={s} value={s}>{t(`st_${s}`)}</option>)}
@@ -269,14 +270,14 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             </div>
 
             {d.kind !== 'assist' && d.stage !== 'resolved' && <>
-              <h3 className="side-h">❓ {t('board_ask')}</h3>
+              <h3 className="side-h"><Ic n="ask" /> {t('board_ask')}</h3>
               <div className="row"><input className="input grow" value={ask} onChange={e => setAsk(e.target.value)} placeholder={t('board_ask_ph')} />
-                <button className="btn" disabled={busy || !ask.trim()} onClick={() => act(() => post(`/api/officer/incident/${id}/ask`, { question: ask }))}>➤</button></div>
-              {d.info_request && !d.info_request.answered && <p className="small muted">⏳ {t('board_info_pending')}: “{d.info_request.question}”</p>}
+                <button className="btn" disabled={busy || !ask.trim()} onClick={() => act(() => post(`/api/officer/incident/${id}/ask`, { question: ask }))}><Ic n="send" /></button></div>
+              {d.info_request && !d.info_request.answered && <p className="small muted"><Ic n="wait" /> {t('board_info_pending')}: “{d.info_request.question}”</p>}
             </>}
 
             {d.level === 'red' && ['monitoring', 'action'].includes(d.stage) && !d.return_allowed && d.kind !== 'assist' && <>
-              <h3 className="side-h">🏠 {t('allow_return')}</h3>
+              <h3 className="side-h"><Ic n="home" /> {t('allow_return')}</h3>
               <div className="move-box">
                 <p className="small muted" style={{ margin: 0 }}>{t('allow_return_help')}</p>
                 <textarea className="input" value={ret.note} onChange={e => setRet({ ...ret, note: e.target.value })} placeholder={t('return_note_eg')} />
@@ -286,22 +287,21 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             {err && <div className="notice bad small" style={{ marginTop: '.6rem' }}>{err}</div>}
 
             {d.assessment?.level_history?.length > 0 && <>
-              <h3 className="side-h">🎚️ {t('as_level_history')}</h3>
+              <h3 className="side-h"><Ic n="level" /> {t('as_level_history')}</h3>
               <ol className="hist">
                 {d.assessment.level_history.map((h, i) => <li key={i}><span className="tl-at">{h.at}</span>{' '}
                   {h.from_level && <>{t(`level_${h.from_level}`)} → </>}<b>{t(`level_${h.to_level}`)}</b>
                   {' · '}{t(`as_src_${h.to_source}`)} · {h.by === 'system' ? t('as_system') : h.by}{h.note ? ` — ${h.note}` : ''}</li>)}
               </ol></>}
 
-            <h3 className="side-h">🕒 {t('board_history')}</h3>
+            <h3 className="side-h"><Ic n="clock" /> {t('board_history')}</h3>
             <ol className="hist">
               <li><span className="tl-at">{d.at}</span> {t('act_submitted')}</li>
               {d.history.map((h, i) => <li key={i}><span className="tl-at">{h.at.replace('T', ' ').slice(0, 16)}</span> <b>{t(ACT(h.action))}</b>
                 {h.action.startsWith('moved:') && ` (${h.action.slice(6).split('->').map(s => t(`st_${s}`)).join(' → ')})`} · {h.by}{h.note ? ` — ${h.note}` : ''}</li>)}
             </ol>
           </div>)}
-      </aside>
-    </div>
+      </>}</SidePanel>
   )
 }
 
@@ -328,7 +328,7 @@ export function NoticesTab({ toast }) {
   return (
     <div className="two-col-gn">
       <div className="panel">
-        <h3 style={{ marginBottom: '.7rem' }}>📢 {t('nt_new')}</h3>
+        <h3 style={{ marginBottom: '.7rem' }}><Ic n="notice" /> {t('nt_new')}</h3>
         <div className="picker-grid">
           <label className="field"><span>{t('nt_kind')}</span><select className="input" value={f.kind} onChange={set('kind')}>
             {['evacuate', 'tremor', 'landslide', 'flood', 'road', 'weather', 'general'].map(k => <option key={k} value={k}>{t(`nk_${k}`)}</option>)}</select></label>
@@ -348,7 +348,7 @@ export function NoticesTab({ toast }) {
         <h3 style={{ marginBottom: '.7rem' }}>{t('nt_active')}</h3>
         {!list.length && <div className="empty">{t('notices_none')}</div>}
         {list.map(n => <div key={n.id} className={`item lv-${{ red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }[n.level]}`} style={{ opacity: n.active ? 1 : .55 }}>
-          <Dot level={{ red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }[n.level]} />
+          <Dot level={{ red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }[n.level]} icon="notice" />
           <div className="grow"><h4>{n.title}</h4><div className="sub">{t(`nk_${n.kind}`)} · {n.area_text} · {n.by} · {n.at_text}</div><div className="lines">{n.message}</div></div>
           {n.active ? <button className="btn" onClick={async () => { await post(`/api/officer/notices/${n.id}/end`); load() }}>{t('nt_end')}</button> : <span className="badge">{t('nt_ended')}</span>}
         </div>)}
@@ -371,21 +371,21 @@ export function SheltersTab({ toast }) {
   return (
     <div className="two-col-gn">
       <div className="panel">
-        <h3 style={{ marginBottom: '.7rem' }}>🏫 {t('sh_add')}</h3>
+        <h3 style={{ marginBottom: '.7rem' }}><Ic n="school" /> {t('sh_add')}</h3>
         <label className="field"><span>{t('sh_name')}</span><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <label className="field"><span>{t('sh_capacity')}</span><input className="input" type="number" value={f.capacity} onChange={e => setF({ ...f, capacity: e.target.value })} style={{ maxWidth: 140 }} /></label>
         <p className="small" style={{ margin: '0 0 .4rem', fontWeight: 600 }}>{t('sh_pick')}</p>
         <div className="mini-map tall"><MapContainer center={[7.0, 80.7]} zoom={8}>
           <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <PickPoint onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#16845B', fillOpacity: 1 }} />}
+          <PickPoint onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: 'var(--reef)', fillOpacity: 1 }} />}
         </MapContainer></div>
         <button className="btn primary" style={{ marginTop: '.7rem' }} disabled={!f.name.trim() || !pt} onClick={save}>{t('sh_save')}</button>
       </div>
       <div>
         {list.map(s => <div key={s.id} className={`item lv-${s.open ? 'green' : 'none'}`}>
-          <Dot level={s.open ? 'green' : 'none'} />
+          <Dot level={s.open ? 'green' : 'none'} icon="school" />
           <div className="grow"><h4>{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
-            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')} · ✔ {s.verified_by}</div></div>
+            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')} · <Ic n="ok" /> {s.verified_by}</div></div>
           <button className="btn" onClick={async () => { await post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`); load() }}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button>
         </div>)}
       </div>
@@ -397,7 +397,7 @@ export function SheltersTab({ toast }) {
 function Bars({ rows }) {
   const max = Math.max(1, ...rows.map(r => r[1]))
   return <div className="hbars">{rows.map(([k, v, c]) => <div key={k} className="hbar"><span className="hb-k">{k}</span>
-    <span className="hb-track"><span className="hb-fill" style={{ width: `${(v / max) * 100}%`, background: c || '#16845B' }} /></span><span className="hb-v">{v}</span></div>)}</div>
+    <span className="hb-track"><span className="hb-fill" style={{ width: `${(v / max) * 100}%`, background: c || 'var(--reef)' }} /></span><span className="hb-v">{v}</span></div>)}</div>
 }
 
 export function Analytics({ onOpen }) {
@@ -405,7 +405,7 @@ export function Analytics({ onOpen }) {
   const [a, setA] = useState(null)
   useEffect(() => { get('/api/officer/analytics', { lang }).then(setA).catch(() => setA(null)) }, [lang])
   if (!a) return <p className="muted">{t('web_loading')}</p>
-  const lvCol = { red: '#D64534', amber: '#E08E0B', yellow: '#D4B000', green: '#2E7D4F' }
+  const lvCol = { red: 'var(--red)', amber: 'var(--amber)', yellow: 'var(--yellow)', green: 'var(--green)' }
   const maxDay = Math.max(1, ...a.per_day.map(d => d.n))
   return (
     <div className="analytics">
@@ -417,11 +417,11 @@ export function Analytics({ onOpen }) {
       </div>
       <div className="an-grid">
         <div className="panel"><h3>{t('an_per_day')}</h3>
-          <div className="bars" style={{ height: 140 }}>{a.per_day.map(d => <span key={d.day} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / maxDay) * 100}%`, background: 'var(--tea)' }} />)}</div>
+          <div className="bars" style={{ height: 140 }}>{a.per_day.map(d => <span key={d.day} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / maxDay) * 100}%`, background: 'var(--reef)' }} />)}</div>
           <div className="bars-axis small muted"><span>{a.per_day[0].day}</span><span>{a.per_day[a.per_day.length - 1].day}</span></div></div>
-        <div className="panel"><h3>{t('an_by_stage')}</h3><Bars rows={Object.entries(a.by_stage).map(([k, v]) => [t(`st_${k}`), v, '#16845B'])} /></div>
+        <div className="panel"><h3>{t('an_by_stage')}</h3><Bars rows={Object.entries(a.by_stage).map(([k, v]) => [t(`st_${k}`), v, 'var(--reef)'])} /></div>
         <div className="panel"><h3>{t('an_by_level')}</h3><Bars rows={Object.entries(a.by_level).map(([k, v]) => [t(`level_${k}`).split(' - ')[0], v, lvCol[k]])} /></div>
-        <div className="panel"><h3>{t('an_by_district')}</h3><Bars rows={a.by_district.map(([k, v]) => [k, v, '#3976B8'])} /></div>
+        <div className="panel"><h3>{t('an_by_district')}</h3><Bars rows={a.by_district.map(([k, v]) => [k, v, 'var(--reef)'])} /></div>
       </div>
       <div className="panel" style={{ marginTop: '1rem' }}><h3>{t('an_activity')}</h3>
         {!a.activity.length ? <p className="muted">—</p> : <ol className="hist">{a.activity.map((h, i) => <li key={i}><span className="tl-at">{h.at_text}</span> <button className="linkish" onClick={() => onOpen?.({ kind: h.kind, id: h.id })}>{h.ref}</button> · {t(ACT(h.action))} · {h.by}{h.note ? ` — ${h.note}` : ''}</li>)}</ol>}

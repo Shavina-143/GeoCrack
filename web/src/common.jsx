@@ -1,3 +1,4 @@
+import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { get, store } from './api'
@@ -5,62 +6,23 @@ import { useT } from './i18n'
 
 export const LEVEL_NUM = { red: 3, amber: 2, yellow: 1, green: 0 }
 
-/* Topographic contour lines, like an NBRI hazard map: rings around three hill tops,
-   with ridges along the bottom that melt into the page. Drawn once, in code (no photo to download). */
-function ring(cx, cy, r, seed) {
-  const pts = []
-  const n = 28
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2
-    const k = 1 + .16 * Math.sin(3 * a + seed) + .09 * Math.sin(5 * a + seed * 1.7) + .05 * Math.cos(7 * a + seed * .6)
-    pts.push([cx + Math.cos(a) * r * k * 1.35, cy + Math.sin(a) * r * k * .8])
-  }
-  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`
-  for (let i = 0; i < n; i++) {               // Catmull-Rom -> cubic Bezier, closed
-    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n]
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
-    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
-  }
-  return d
-}
-
-const PEAKS = [[930, 150, 1.2], [260, 330, 3.1], [640, 520, 4.4]]
-const TOPO = PEAKS.flatMap(([cx, cy, seed], p) =>
-  Array.from({ length: 12 }, (_, i) => ({ d: ring(cx, cy, 22 + i * 30, seed + i * .22), key: `${p}-${i}`, major: i % 4 === 3 })))
-
-export function Topo() {
+/* Page heading. On a wide screen it sits beside the content; on a phone it sits above. */
+export function PageHead({ title, sub, onBack, back }) {
   return (
-    <svg className="topo" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      {TOPO.map(c => <path key={c.key} d={c.d} className={c.major ? 'major' : ''} pathLength="1" />)}
-      <circle cx="930" cy="150" r="5" className="peak" />
-    </svg>
+    <header className="page-head">
+      {onBack && <button className="btn ghost back" onClick={onBack}><Ic n="back" /> {back}</button>}
+      <h1>{title}</h1>
+      {sub && <p className="lede">{sub}</p>}
+    </header>
   )
 }
 
-/* Full-width hero. size: "lg" (start screens), "md" (pages), "sm" (forms). Children go under the text. */
-export function Hero({ kicker, title, sub, size = 'md', chip, children, greet }) {
-  return (
-    <section className={`hero hero-${size}`}>
-      <Topo />
-      <div className="hero-in">
-        {chip}
-        {(kicker || greet) && <p className="kicker">{kicker || greet}</p>}
-        {title && <h1>{title}</h1>}
-        {sub && <p className="lede">{sub}</p>}
-        {children}
-      </div>
-      <svg className="ridge" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 60 L0 34 C140 14 260 40 420 26 C560 14 640 44 800 30 C950 16 1060 38 1200 22 L1200 60 Z" />
-      </svg>
-    </section>
-  )
-}
-
-export const Dot = ({ level }) => <span className={`dot lv-${level || 'none'}`} aria-hidden="true" />
+/* The danger level as a number tile (3, 2, 1, 0). Things that are not a landslide level (roads, shelters,
+   help requests) pass an icon instead, so their tile is never read as "Level 3". */
+export const Dot = ({ level, icon }) => <span className={`dot lv-${level || 'none'}${icon ? ' dot-ic' : ''}`} aria-hidden="true">{icon && <Ic n={icon} />}</span>
 
 export function StepHead({ n, children }) {
-  // Labels already start with their number ("1 · Where is it?"); show that number in saffron.
+  // Labels already start with their number ("1 · Where is it?"); show that number in the circle.
   const m = typeof children === 'string' && children.match(/^\s*(\d+)\s*[·.)-]\s*(.*)$/)
   return <div className="step-head"><span className="n">{m ? m[1] : n}</span><h3>{m ? m[2] : children}</h3></div>
 }
@@ -90,9 +52,9 @@ export function EmergencyCard({ hospitals }) {
     <div className="panel">
       <h3 style={{ marginBottom: '.6rem' }}>{t('emergency')}</h3>
       <div className="calls">
-        {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}>📞 {n} · {t(`em_${n}`)}</a>)}
+        {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}><Ic n="phone" /> {n} · {t(`em_${n}`)}</a>)}
       </div>
-      {hospitals && <p className="small" style={{ marginBottom: 0 }}><a href={hospitals} target="_blank" rel="noreferrer">{t('nearest_hospital')} ↗</a></p>}
+      {hospitals && <p className="small" style={{ marginBottom: 0 }}><a href={hospitals} target="_blank" rel="noreferrer">{t('nearest_hospital')} <Ic n="out" /></a></p>}
     </div>
   )
 }
@@ -170,16 +132,16 @@ export function PhotoPicker({ file, onChange: setFile }) {
         <div className="preview">
           <img src={url} alt="" />
           <div className="preview-acts">
-            <button type="button" className="btn" onClick={take}>📷 {t('web_take_photo')}</button>
-            <button type="button" className="btn" onClick={() => gallery.current.click()}>🖼️ {t('web_gallery')}</button>
+            <button type="button" className="btn" onClick={take}><Ic n="camera" /> {t('web_take_photo')}</button>
+            <button type="button" className="btn" onClick={() => gallery.current.click()}><Ic n="image" /> {t('web_gallery')}</button>
           </div>
         </div>
       ) : (
         <div className="photo-pick">
           <button type="button" className="dropzone" data-qa="camera" onClick={take}>
-            <span className="cam">📷</span>{t('web_take_photo')}
+            <span className="cam"><Ic n="camera" /></span>{t('web_take_photo')}
           </button>
-          <button type="button" className="btn gallery-btn" onClick={() => gallery.current.click()}>🖼️ {t('web_gallery')}</button>
+          <button type="button" className="btn gallery-btn" onClick={() => gallery.current.click()}><Ic n="image" /> {t('web_gallery')}</button>
         </div>
       )}
       {camera && <CameraModal onClose={() => setCamera(false)} onShot={f => { onChange(f); setCamera(false) }} />}
@@ -192,11 +154,11 @@ export function HelpStrip({ where }) {
   const { t } = useT()
   return (
     <div className="help-strip">
-      <b>🆘 {t('web_help_title')}</b>
+      <b><Ic n="sos" /> {t('web_help_title')}</b>
       <div className="calls">
-        {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}>📞 {n} · {t(`em_${n}`)}</a>)}
+        {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}><Ic n="phone" /> {n} · {t(`em_${n}`)}</a>)}
         {where?.lat != null && <a className="btn" href={`https://www.google.com/maps/search/hospital/@${where.lat},${where.lng},13z`}
-          target="_blank" rel="noreferrer">🏥 {t('web_hospitals')} ↗</a>}
+          target="_blank" rel="noreferrer"><Ic n="hospital" /> {t('web_hospitals')} <Ic n="out" /></a>}
       </div>
     </div>
   )
@@ -240,16 +202,16 @@ export function NbriAlert({ district, ds }) {
   if (!n.reachable) return <NbriBanner district={district} ds={ds} />
   if (!warned) {
     if (n.no_warning || n.expired) return <NbriBanner district={district} ds={ds} />
-    return <div className="notice info"><span className="ico">🏛️</span><div>
+    return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>
       {fill('web_warn_none_here', { list: n.districts.join(', '), d: n.your_district || district })}{' '}
-      <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
+      <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
   }
   const lv = { 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }
   const col = { 3: 'red', 2: 'amber', 1: 'yellow' }
   const ask = async () => { try { setPerm(await Notification.requestPermission()) } catch {} }
   return (
     <section className={`alert-card${n.ds_level === 3 ? ' l3' : ''}`} role="alert">
-      <div className="alert-head"><span className="alert-ico">⚠️</span><h2>{t('web_warn_title')}</h2></div>
+      <div className="alert-head"><span className="alert-ico"><Ic n="warn" /></span><h2>{t('web_warn_title')}</h2></div>
       <p className="alert-lead">{fill('web_warn_district', { d: n.your_district })}
         {n.issued && <span className="muted small"> · {t('web_issued')} {localDate(n.issued, lang)}</span>}</p>
       {n.ds_name && <p className="alert-you">{fill('web_warn_yours', { ds: n.ds_name })}{' '}
@@ -258,12 +220,12 @@ export function NbriAlert({ district, ds }) {
         <p className="small" style={{ margin: '.6rem 0 .3rem', fontWeight: 700 }}>{fill('web_warn_areas', { d: n.your_district })}</p>
         <ul className="areas">{n.ds_rows.map(r => <li key={r.level}><Dot level={col[r.level]} /> <b>{t(lv[r.level])}:</b> {r.ds.join(', ')}</li>)}</ul>
       </>}
-      {n.reading && <p className="small muted"><i>⏳ {t('nbri_reading')}</i></p>}
+      {n.reading && <p className="small muted"><i><Ic n="wait" /> {t('nbri_reading')}</i></p>}
       <p className="alert-do">{t('web_warn_do')}</p>
       <div className="row">
-        <a className="btn" href={n.link} target="_blank" rel="noreferrer">🏛️ {t('nbri_read_link')} ↗</a>
-        {perm === 'default' && <button className="btn" onClick={ask}>🔔 {t('web_notify_on')}</button>}
-        {perm === 'granted' && <span className="small muted">🔔 {t('web_notify_done')}</span>}
+        <a className="btn" href={n.link} target="_blank" rel="noreferrer"><Ic n="gov" /> {t('nbri_read_link')} <Ic n="out" /></a>
+        {perm === 'default' && <button className="btn" onClick={ask}><Ic n="bell" /> {t('web_notify_on')}</button>}
+        {perm === 'granted' && <span className="small muted"><Ic n="bell" /> {t('web_notify_done')}</span>}
       </div>
     </section>
   )
@@ -312,12 +274,12 @@ export function VoiceNote({ value, onChange }) {
   const stop = () => { rec?.stop(); setRec(null) }
   return (
     <div className="row">
-      {rec ? <button type="button" className="btn danger" onClick={stop}>⏹ {t('web_stop')}</button>
-        : <button type="button" className="btn" onClick={start}>🎙️ {t('web_record')}</button>}
+      {rec ? <button type="button" className="btn danger" onClick={stop}><Ic n="stop" /> {t('web_stop')}</button>
+        : <button type="button" className="btn" onClick={start}><Ic n="mic" /> {t('web_record')}</button>}
       {value && !rec && <>
         <span className="badge">✓ {t('web_recorded')}</span>
         <audio controls src={URL.createObjectURL(value)} style={{ height: 36 }} />
-        <button type="button" className="btn ghost small" onClick={() => onChange(null)}>✕</button>
+        <button type="button" className="btn ghost small" onClick={() => onChange(null)}><Ic n="close" /></button>
       </>}
     </div>
   )
@@ -354,23 +316,23 @@ export function NbriBanner({ district, ds }) {
     return () => { live = false }
   }, [lang, district, ds])
   if (!n) return null
-  if (!n.reachable) return <div className="notice info"><span className="ico">🏛️</span><div>{t('nbri_unreachable')} <a href={n.page || 'https://nbri.gov.lk'} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
-  if (n.no_warning) return <div className="notice ok"><span className="ico">🏛️</span><div>{t('nbri_no_warning')} <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
-  if (n.expired) return <div className="notice info"><span className="ico">🏛️</span><div>{t('nbri_expired')}{n.issued ? ` ${t('nbri_last_one')} ${localDate(n.issued, lang)}.` : ''}{' '}
-    <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a></div></div>
+  if (!n.reachable) return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_unreachable')} <a href={n.page || 'https://nbri.gov.lk'} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
+  if (n.no_warning) return <div className="notice ok"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_no_warning')} <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
+  if (n.expired) return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_expired')}{n.issued ? ` ${t('nbri_last_one')} ${localDate(n.issued, lang)}.` : ''}{' '}
+    <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
   const lv = { 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }
   return (
     <div className="notice warn">
-      <span className="ico">🏛️</span>
+      <span className="ico"><Ic n="gov" /></span>
       <div>
         <b>{t('nbri_latest')}</b>{n.issued ? ` · ${n.issued}` : ''}
         {n.age_unknown && <div className="small"><i>{t('nbri_age_unknown')}</i></div>}
         <div>{t('nbri_districts')}: <b>{n.districts.join(', ')}</b></div>
         {n.your_district && <div>{n.your_district_warned ? <b>{t('nbri_your_district')} ({n.your_district}).</b> : `${t('nbri_not_your_district')} (${n.your_district}).`}</div>}
-        {n.ds_name && <div>📍 {n.ds_name}: <b>{n.ds_level ? t(lv[n.ds_level]) : t('nbro_none')}</b></div>}
+        {n.ds_name && <div><Ic n="pin" /> {n.ds_name}: <b>{n.ds_level ? t(lv[n.ds_level]) : t('nbro_none')}</b></div>}
         {(n.ds_rows || []).map(r => <div key={r.level}><Dot level={{ 3: 'red', 2: 'amber', 1: 'yellow' }[r.level]} /> {t(lv[r.level])}: {r.ds.join(', ')}</div>)}
-        {n.reading && <div className="muted"><i>⏳ {t('nbri_reading')}</i></div>}
-        <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} ↗</a>
+        {n.reading && <div className="muted"><i><Ic n="wait" /> {t('nbri_reading')}</i></div>}
+        <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a>
       </div>
     </div>
   )
@@ -386,12 +348,12 @@ export function HazardItem({ h }) {
   const lv = h.blockage === 'completely_blocked' ? 'red' : h.blockage === 'one_lane_blocked' ? 'amber' : 'yellow'
   return (
     <div className={`item lv-${h.status === 'cleared' ? 'green' : lv}`}>
-      <Dot level={h.status === 'cleared' ? 'green' : lv} />
+      <Dot level={h.status === 'cleared' ? 'green' : lv} icon="road" />
       <div className="grow">
-        <h4>🚧 {h.type}{h.road ? ` · ${h.road}` : ''}</h4>
+        <h4>{h.type}{h.road ? ` · ${h.road}` : ''}</h4>
         <div className="sub">{h.blockage_text} · {h.status_text} · {h.place}{h.km != null ? ` · ${h.km} km` : ''}</div>
-        {h.gn_note && <div className="lines">💬 {h.gn_note}</div>}
-        <a className="small" href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} ↗</a>
+        {h.gn_note && <div className="lines"><Ic n="note" /> {h.gn_note}</div>}
+        <a className="small" href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} <Ic n="out" /></a>
       </div>
     </div>
   )

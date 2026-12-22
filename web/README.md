@@ -36,6 +36,14 @@ npm run dev          # http://localhost:5173, live reload; api.py must be runnin
 npm run build        # writes web/dist, which api.py serves
 ```
 
+## Design (Dec 2026)
+
+- `src/styles.css`: all colours and sizes are at the top. Red, amber, yellow and green are used only for danger levels.
+- `src/ui.jsx`: the moving ground map (`Terrain`), the split name (`Wordmark`), the side panel and the sliding tab highlight.
+- `src/icons.jsx`: every icon, from Lucide. No emoji in the interface.
+- Fonts (Yaldevi for Sinhala and English, Noto Sans Tamil) are bundled, not loaded from Google.
+- `motion` runs the animations. People who turn on "reduce motion" on their device get still screens.
+
 ## Firebase (free Spark plan)
 
 **Hosting** (puts the React app on `https://<project>.web.app`):

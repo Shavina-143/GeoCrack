@@ -1,3 +1,4 @@
+import { Ic } from './icons'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useState } from 'react'
 import { CircleMarker, GeoJSON, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
@@ -5,7 +6,7 @@ import { get } from './api'
 import { useT } from './i18n'
 
 const NBRI_FILL = { 3: '#D32F2F', 2: '#E68A00', 1: '#E6C800' }
-const REPORT = { red: '#D64534', amber: '#E08E0B', yellow: '#D4B000', green: '#2E7D4F' }
+const REPORT = { red: '#CF2F2F', amber: '#E08E0B', yellow: '#D4B000', green: '#2E7D4F' }
 let dsCache = null
 
 /* NBRI level by DS division, rain in the last 24 h, reports and road hazards. */
@@ -24,7 +25,7 @@ export default function MapView({ demo, where, officer }) {
   return (
     <div>
       <div className="map-tools" role="group" aria-label={t('web_layers')}>
-        {[['nbri', `🏛️ ${t('map_nbri')}`], ['rain', `🌧️ ${t('map_rain')}`], ['reports', `📍 ${t('map_reports')}`], ['roads', `🚧 ${t('road_alerts')}`]]
+        {[['nbri', <><Ic n="gov" /> {t('map_nbri')}</>], ['rain', <><Ic n="rain" /> {t('map_rain')}</>], ['reports', <><Ic n="pin" /> {t('map_reports')}</>], ['roads', <><Ic n="road" /> {t('road_alerts')}</>]]
           .map(([k, label]) => <button key={k} className="chip" aria-pressed={show[k]} onClick={() => toggle(k)}>{label}</button>)}
       </div>
       <div className="map-wrap">
@@ -46,14 +47,14 @@ export default function MapView({ demo, where, officer }) {
           {show.roads && pts?.hazards.map(h => (
             <CircleMarker key={h.id} center={[h.lat, h.lng]} radius={8}
               pathOptions={{ color: '#E5AC35', weight: 3, fillColor: '#5A4632', fillOpacity: 1 }}>
-              <Tooltip>🚧 {h.type} · {h.road || h.place} · {h.status_text}</Tooltip>
+              <Tooltip><Ic n="road" /> {h.type} · {h.road || h.place} · {h.status_text}</Tooltip>
             </CircleMarker>))}
         </MapContainer>
         <div className="legend">
           <span><i style={{ background: '#D32F2F' }} />NBRI L3</span><span><i style={{ background: '#E68A00' }} />NBRI L2</span>
           <span><i style={{ background: '#E6C800' }} />NBRI L1</span>
           <span><i className="c" style={{ background: '#2F6690', opacity: .5 }} />{t('map_rain')} · {pts?.rain_mode === 'ditwah' ? t('map_rain_ditwah') : t('map_rain_live')}{pts && !pts.rain.length ? ` · ${t('map_rain_unavailable')}` : ''}</span>
-          <span><i className="c" style={{ background: '#D64534' }} />{t('map_reports')}</span>
+          <span><i className="c" style={{ background: '#CF2F2F' }} />{t('map_reports')}</span>
           <span><i className="c" style={{ background: '#5A4632', outline: '2px solid #E5AC35' }} />{t('road_alerts')}</span>
           <span style={{ width: '100%', fontSize: '.75rem' }}>Boundaries: Survey Department of Sri Lanka (COD-AB). Rain: Open-Meteo (CC BY 4.0). Map: OpenStreetMap.</span>
         </div>

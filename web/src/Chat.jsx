@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { post, store } from './api'
+import { AnimatePresence, motion } from 'motion/react'
 import { useT } from './i18n'
+import { Ic } from './icons'
 
 /* The GeoCrack assistant (Google ADK agent on the server; plain Gemini if ADK is not installed).
    A round button bottom-right; a small greeting shows once; it never opens by itself. */
@@ -35,13 +37,13 @@ export default function Chat({ role, where, mainQuestions, allQuestions }) {
 
   return (
     <>
-      {hint && !open && <div className="fab-hint" role="note">{t('chat_hint')}<button aria-label={t('web_close')} onClick={closeHint}>✕</button></div>}
-      {open && (
-        <section className="chat" aria-label={title}>
+      {hint && !open && <div className="fab-hint" role="note">{t('chat_hint')}<button aria-label={t('web_close')} onClick={closeHint}><Ic n="close" /></button></div>}
+      <AnimatePresence>{open && (
+        <motion.section className="chat" aria-label={title} initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 24, scale: .96 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
           <header>
-            <img src="/logo.svg" alt="" />
             <div><b>{title}</b><small>{t('assistant_hint')}</small></div>
-            <button aria-label={t('web_close')} onClick={() => setOpen(false)}>✕</button>
+            <button aria-label={t('web_close')} onClick={() => setOpen(false)}><Ic n="close" /></button>
           </header>
           <div className="log">
             <div className="bubble bot">{t(role === 'officer' ? 'chat_welcome_gn' : 'chat_welcome')}</div>
@@ -55,11 +57,11 @@ export default function Chat({ role, where, mainQuestions, allQuestions }) {
           </div>
           <form onSubmit={submit}>
             <input value={text} onChange={e => setText(e.target.value)} placeholder={t('ask_placeholder')} aria-label={t('ask_placeholder')} />
-            <button type="submit" aria-label="Send" disabled={busy}>➤</button>
+            <button type="submit" aria-label="Send" disabled={busy}><Ic n="send" /></button>
           </form>
-        </section>
-      )}
-      <button className="fab" aria-label={title} aria-expanded={open} onClick={() => { setOpen(o => !o); closeHint() }} />
+        </motion.section>
+      )}</AnimatePresence>
+      <button className="fab" aria-label={title} aria-expanded={open} onClick={() => { setOpen(o => !o); closeHint() }}><Ic n={open ? 'close' : 'chat'} size={26} /></button>
     </>
   )
 }

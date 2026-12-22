@@ -1,7 +1,9 @@
+import { Ic } from './icons'
 import { useEffect, useState } from 'react'
 import { get, postForm, store } from './api'
 import MapView from './MapView'
-import { EmergencyCard, HazardItem, HelpStrip, Hero, NbriAlert, RainBar, shrinkPhoto } from './common'
+import { Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto, StepHead } from './common'
+import { Pill, Terrain } from './ui'
 import { useT } from './i18n'
 import { AssistForm, Notices, Shelters, SituationCard, TripCheck } from './Citizen2'
 import { MyReports, NbriChip, NoSignal, RoadForm, SignForm, WherePicker } from './Resident'
@@ -53,27 +55,27 @@ export function useWarnings(where, demo) {
 const ISSUER_KEY = { 'Department of Meteorology': 'src_met', 'Irrigation Department': 'src_irrigation',
   'Disaster Management Centre': 'src_dmc' }
 const issuerName = (issuer, t) => (ISSUER_KEY[issuer] ? t(ISSUER_KEY[issuer]) : issuer)
-const HAZ_ICON = { heavy_rain: '🌧️', flood: '🌊', cyclone: '🌀', strong_wind: '💨', lightning: '⚡', landslide: '⛰️', marine: '⚓' }
+const HAZ_ICON = { heavy_rain: <Ic n="rain" />, flood: <Ic n="flood" />, cyclone: <Ic n="cyclone" />, strong_wind: <Ic n="wind" />, lightning: <Ic n="lightning" />, landslide: <Ic n="slope" />, marine: <Ic n="sea" /> }
 
 export function WarningCard({ w }) {
   const { t } = useT()
   return (
     <article className={`warn-card lvl-${w.level}${w.official ? '' : ' forecast'}`}>
-      <div className="warn-ico" aria-hidden="true">{HAZ_ICON[w.hazard] || '⚠️'}</div>
+      <div className="warn-ico" aria-hidden="true">{HAZ_ICON[w.hazard] || <Ic n="warn" />}</div>
       <div className="grow">
         <div className="warn-tags">
           <span className="warn-level">{t(`lvl_${w.level}`)}</span>
-          <span className="warn-kind">{w.official ? (w.demo ? t('warn_demo_tag') : `✔ ${t('warn_official_tag')}`) : w.source === 'GDACS' ? t('warn_gdacs_tag') : t('warn_forecast_tag')}</span>
+          <span className="warn-kind">{w.official ? (w.demo ? t('warn_demo_tag') : <><Ic n="ok" /> {t('warn_official_tag')}</>) : w.source === 'GDACS' ? t('warn_gdacs_tag') : t('warn_forecast_tag')}</span>
         </div>
         <h3>{w.title}</h3>
         <p className="warn-summary">{w.summary}</p>
         {w.advice?.length > 0 && <details className="warn-advice"><summary>{t('warn_advice')}</summary>
           <ul>{w.advice.map((a, i) => <li key={i}>{a}</li>)}</ul></details>}
         <div className="warn-meta small">
-          {w.issuer && <span>🏛️ {issuerName(w.issuer, t)}</span>}
-          {w.areas_text && <span>📍 {w.areas_text}</span>}
-          {w.valid_until && <span>⏱ {t('warn_valid_until')} {w.valid_until}</span>}
-          {w.source_url && <a href={w.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {w.source || 'link'} ↗</a>}
+          {w.issuer && <span><Ic n="gov" /> {issuerName(w.issuer, t)}</span>}
+          {w.areas_text && <span><Ic n="pin" /> {w.areas_text}</span>}
+          {w.valid_until && <span><Ic n="clock" /> {t('warn_valid_until')} {w.valid_until}</span>}
+          {w.source_url && <a href={w.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {w.source || 'link'} <Ic n="out" /></a>}
         </div>
       </div>
     </article>
@@ -96,9 +98,9 @@ function useWarningNotifications(w) {
 function OfficialStatus({ w }) {
   const { t } = useT()
   if (w.ok) return null
-  if (w.pending) return <p className="small muted">⏳ {t('warn_checking')}</p>
+  if (w.pending) return <p className="small muted"><Ic n="wait" /> {t('warn_checking')}</p>
   return <p className="small muted">{t('warn_search_off')}{' '}
-    <a href="https://meteo.gov.lk" target="_blank" rel="noreferrer">meteo.gov.lk ↗</a></p>
+    <a href="https://meteo.gov.lk" target="_blank" rel="noreferrer">meteo.gov.lk <Ic n="out" /></a></p>
 }
 
 export function WarningsHere({ where, demo, go, filter, limit, skipForecast, quietWhenEmpty }) {
@@ -112,10 +114,10 @@ export function WarningsHere({ where, demo, go, filter, limit, skipForecast, qui
   if (quietWhenEmpty && w.ok && !here.length && !fc.length) return null      // the status card already says "no warning"
   return (
     <section className="warnings" aria-label={t('warn_title_here')}>
-      <div className="row"><h2 className="grow">⚠️ {t('warn_title_here')}</h2>
+      <div className="row"><h2 className="grow"><Ic n="warn" /> {t('warn_title_here')}</h2>
         {go && <button className="btn ghost small" onClick={() => go('warnings')}>{t('warn_all')} ›</button>}</div>
       <OfficialStatus w={w} />
-      {!here.length && !quietWhenEmpty && <div className="notice info"><span className="ico">🏛️</span><div>{t('warn_none_here')}</div></div>}
+      {!here.length && !quietWhenEmpty && <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('warn_none_here')}</div></div>}
       {[...here, ...fc].slice(0, more || !limit ? 99 : limit).map(x => <WarningCard key={x.id} w={x} />)}
       {limit && !more && here.length + fc.length > limit &&
         <button className="btn" onClick={() => setMore(true)}>+ {fill(t('warn_more'), { n: here.length + fc.length - limit })}</button>}
@@ -129,7 +131,7 @@ function AllWarnings({ w: where, demo, onBack }) {
   return (
     <Shell title={t('warn_all')} sub={w?.checked ? fill(t('warn_checked'), { t: w.checked }) : ''} onBack={onBack}>
       {!w ? <p className="muted">{t('web_loading')}</p> : <>
-        {!w.ok && <div className="notice warn"><span className="ico">🏛️</span><div><OfficialStatus w={w} /></div></div>}
+        {!w.ok && <div className="notice warn"><span className="ico"><Ic n="gov" /></span><div><OfficialStatus w={w} /></div></div>}
         {w.ok && !w.all.length && <div className="empty">{t('warn_none_all')}</div>}
         {w.all.map(x => <WarningCard key={x.id} w={x} />)}
       </>}
@@ -141,9 +143,9 @@ function AllWarnings({ w: where, demo, onBack }) {
 // One "Warnings & weather" tile replaces NBRI warnings, Rainfall, Flood watch and Cyclone alert:
 // all four opened the same Hazard watch page (17 Dec). The old routes still work for old links.
 const TILES = [
-  ['sos', '🆘', 'tile_sos', 'red'], ['crack', '⛰️', 'tile_crack', 'green'], ['hazard', '⚠️', 'tile_hazard', 'blue'],
-  ['road', '🚧', 'tile_road', 'gold'], ['closed', '⛔', 'tile_closed', 'gold'], ['trip', '🧭', 'tile_trip', 'green'],
-  ['notices', '📢', 'tile_notices', 'gold'], ['assist', '🙋', 'tile_assist', 'red'], ['help', '🏥', 'tile_help', 'red'],
+  ['sos', <Ic n="sos" />, 'tile_sos', 'red'], ['crack', <Ic n="slope" />, 'tile_crack', 'green'], ['hazard', <Ic n="warn" />, 'tile_hazard', 'blue'],
+  ['road', <Ic n="road" />, 'tile_road', 'gold'], ['closed', <Ic n="closed" />, 'tile_closed', 'gold'], ['trip', <Ic n="trip" />, 'tile_trip', 'green'],
+  ['notices', <Ic n="notice" />, 'tile_notices', 'gold'], ['assist', <Ic n="assist" />, 'tile_assist', 'red'], ['help', <Ic n="hospital" />, 'tile_help', 'red'],
 ]
 
 function useTileStatus(where, demo) {
@@ -178,14 +180,28 @@ function HomeStatus({ w, demo, go, c, n }) {
   const whyDemo = lvl && nbriLv !== lvl && (first ? first.demo : r?.rain_mode === 'ditwah')
   const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
   const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
+  // No warning is drawn in a neutral colour, not green: green could be read as "safe".
+  const tint = { red: '#FF6A5E', amber: '#FFA23F', yellow: '#FFD84A' }[tone] || '#6FA9AC'
   return (
-    <button className={`home-status lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
-      <span className="hs-dot" aria-hidden="true" />
-      <span className="grow"><b>{title}</b>
-        {why && <span className="hs-line">{why}{whyDemo ? ` · 🎬 ${first ? t('warn_demo_tag') : t('demo_ditwah_short')}` : ''}</span>}
-        <span className="hs-line">{[rainLine, !lvl && !loading && !unknown ? t('home_keep_watching') : ''].filter(Boolean).join(' · ')}</span></span>
-      <span aria-hidden="true">›</span>
+    <button className={`status-tile lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
+      <Terrain mode="lines" tint={tint} split={.74} splitY={.5} open={lvl ? .5 + lvl * .4 : 0} density={16} />
+      <span className="st-top"><span className="st-lv">{lvl ? <><b>{lvl}</b>{t(`lvl_${LV_NAME[lvl]}`)}</> : <><Ic n="gov" /> {t('tile_hazard')}</>}</span></span>
+      <span className="st-main"><strong>{title}</strong>
+        {why && <span>{why}{whyDemo && <em>{first ? t('warn_demo_tag') : t('demo_ditwah_short')}</em>}</span>}
+        {!lvl && !loading && !unknown && <span>{t('home_keep_watching')}</span>}</span>
+      <span className="st-foot">{rainLine && <span><Ic n="rain" /> {rainLine}</span>}<Ic n="next" size={26} /></span>
     </button>
+  )
+}
+
+/* A crack with a coin beside it: the photo we ask people to take. It opens a little when touched. */
+function CrackArt() {
+  return (
+    <svg className="crack-art" viewBox="20 0 300 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path className="ca-hair" d="M171 118 L206 104 L222 112 L262 92 M158 170 L118 184 L102 178 L70 196" />
+      <path className="ca-gap" d="M176 -10 L166 28 L180 58 L164 92 L172 120 L150 150 L160 184 L138 214 L146 270 L168 270 L160 218 L180 186 L172 154 L192 122 L182 94 L200 58 L186 28 L198 -10 Z" />
+      <g className="ca-coin"><circle cx="228" cy="172" r="27" /><circle cx="228" cy="172" r="21" /></g>
+    </svg>
   )
 }
 
@@ -209,24 +225,32 @@ export function ResidentHome({ user, w, demo, go }) {
     notices: st?.notices ? String(st.notices) : '',
   }
   const hot = { hazard: hazHot, closed: st?.roads > 0, notices: st?.notices > 0 }
+  const tile = ([k, icon, label]) => (
+    <button key={k} className={`tile spot${hot[k] ? ' hot' : ''}`} onClick={() => go(k)}>
+      <span className="tile-ico">{icon}</span>
+      <span className="tile-label">{t(label)}</span>
+      {info[k] && <span className="tile-info">{info[k]}</span>}
+    </button>)
   return (
-    <div className="page">
-      <Hero kicker={user?.name ? `${t('hello')}, ${user.name}` : null} title={t('web_h_resident')} sub={t('web_sub_resident')}
-        chip={<NbriChip district={w.where?.gn?.district} />} />
-      <div className="lift">
-        <WherePicker w={w} compact />
+    <div className="page home">
+      <header className="home-head">
+        <h1>{user?.name ? `${t('hello')}, ${user.name}` : 'GeoCrack'}</h1>
+        <NbriChip district={w.where?.gn?.district} />
+      </header>
+      <div className="bento">
+        {w.where && <HomeStatus w={w} demo={demo} go={go} c={c} n={n} />}
+        <section className={`where-tile${w.where ? '' : ' alone'}`}><WherePicker w={w} compact /></section>
+        <button className="report-tile spot" onClick={() => go('crack')}>
+          <CrackArt />
+          <span className="rt-text"><strong>{t('web_h_resident')}</strong><span>{t('web_sub_resident')}</span></span>
+          <span className="btn primary big">{t('tile_crack')} <Ic n="next" /></span>
+        </button>
+        <button className="sos-tile" onClick={() => go('sos')}>
+          <Ic n="sos" size={40} /><span><strong>{t('tile_sos')}</strong><span>{t('sos_title')}</span></span>
+        </button>
+        {TILES.slice(2, 4).map(tile)}
       </div>
-      <HomeStatus w={w} demo={demo} go={go} c={c} n={n} />
-      <h2 className="tiles-title">{t('web_tiles_title')}</h2>
-      <div className="tiles">
-        {TILES.map(([k, icon, label, tone]) => (
-          <button key={k} className={`tile tone-${tone}${hot[k] ? ' hot' : ''}${k === 'sos' ? ' sos' : ''}`} onClick={() => go(k)}>
-            <span className="tile-ico" aria-hidden="true">{icon}</span>
-            <span className="tile-label">{t(label)}</span>
-            {info[k] && <span className="tile-info">{info[k]}</span>}
-          </button>
-        ))}
-      </div>
+      <div className="tiles">{TILES.slice(4).map(tile)}</div>
     </div>
   )
 }
@@ -235,10 +259,8 @@ function Shell({ title, sub, onBack, children, tone }) {
   const { t } = useT()
   return (
     <div className={`page screen${tone ? ` screen-${tone}` : ''}`}>
-      <Hero size="sm" title={title} sub={sub}>
-        <button className="btn glass back" onClick={onBack}>← {t('web_back')}</button>
-      </Hero>
-      <div className="lift-plain">{children}</div>
+      <PageHead title={title} sub={sub} onBack={onBack} back={t('web_back')} />
+      <div className="page-body">{children}</div>
     </div>
   )
 }
@@ -249,7 +271,7 @@ function OfficialNote({ which = [], gov }) {
     dmc: ['src_dmc', 'https://www.dmc.gov.lk'], gdacs: ['GDACS', 'https://www.gdacs.org'] }
   return (
     <p className="small muted official">{t(gov ? 'gov_check_here' : 'cond_not_official')}{' '}
-      {which.map((k, i) => <span key={k}>{i ? ' · ' : ''}<a href={links[k][1]} target="_blank" rel="noreferrer">{t(links[k][0])} ↗</a></span>)}
+      {which.map((k, i) => <span key={k}>{i ? ' · ' : ''}<a href={links[k][1]} target="_blank" rel="noreferrer">{t(links[k][0])} <Ic n="out" /></a></span>)}
     </p>
   )
 }
@@ -276,31 +298,31 @@ function SosScreen({ w, onBack }) {
       {state === 'ask' || state === 'sending' ? (
         <div className="panel sos-panel">
           <WherePicker w={w} compact />
-          <p className="sos-warn">⚠️ {t('sos_no_photo')}</p>
+          <p className="sos-warn"><Ic n="warn" /> {t('sos_no_photo')}</p>
           <label className="btn gallery-btn">
-            🖼️ {photo ? `✓ ${photo.name.slice(0, 24)}` : t('sos_add_photo')}
+            <Ic n="image" /> {photo ? `✓ ${photo.name.slice(0, 24)}` : t('sos_add_photo')}
             <input type="file" accept="image/*" hidden onChange={async e => { const f = e.target.files?.[0]; setPhoto(f ? await shrinkPhoto(f) : null) }} />
           </label>
           <button className="btn sos-btn" disabled={!where || state === 'sending'} onClick={send}>
-            {state === 'sending' ? t('web_sending') : `🆘 ${t('sos_send')}`}
+            {state === 'sending' ? t('web_sending') : <><Ic n="sos" /> {t('sos_send')}</>}
           </button>
-          <a className="btn call big-call" href="tel:117">📞 {t('sos_call')}</a>
+          <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
         </div>
       ) : (
         <div className="stack">
           {state === 'sent'
-            ? <div className="notice ok big"><span className="ico">✅</span><div><b>{t('sos_sent')}</b>
+            ? <div className="notice ok big"><span className="ico"><Ic n="ok" /></span><div><b>{t('sos_sent')}</b>
               <div>{fill(t('sos_sent_sub'), { gn: res?.gn_line || '' })}</div></div></div>
-            : <div className="notice bad big"><span className="ico">📶</span><div><b>{t('sos_offline')}</b></div></div>}
+            : <div className="notice bad big"><span className="ico"><Ic n="signal" /></span><div><b>{t('sos_offline')}</b></div></div>}
           <div className="panel sos-do">
             <h3>{t('sos_do_title')}</h3>
             <ol>{['sos_do_1', 'sos_do_2', 'sos_do_3'].map(k => <li key={k}>{t(k)}</li>)}</ol>
             <div className="calls">
-              <a className="btn call big-call" href="tel:117">📞 {t('sos_call')}</a>
-              {state === 'offline' && <a className="btn" href={`sms:?body=${encodeURIComponent(smsBody)}`}>✉️ {t('send_sms')}</a>}
+              <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
+              {state === 'offline' && <a className="btn" href={`sms:?body=${encodeURIComponent(smsBody)}`}><Ic n="send" /> {t('send_sms')}</a>}
             </div>
           </div>
-          {res?.safe_places?.length > 0 && <div className="panel"><h3>🏫 {t('sos_safe')}</h3><ul>{res.safe_places.map(p => <li key={p}>{p}</li>)}</ul></div>}
+          {res?.safe_places?.length > 0 && <div className="panel"><h3><Ic n="school" /> {t('sos_safe')}</h3><ul>{res.safe_places.map(p => <li key={p}>{p}</li>)}</ul></div>}
           <EmergencyCard hospitals={res?.hospitals} />
         </div>
       )}
@@ -314,9 +336,9 @@ function SosScreen({ w, onBack }) {
 const LV_RANK = { advisory: 0, yellow: 1, amber: 2, red: 3 }
 const LV_NAME = ['green', 'yellow', 'amber', 'red']
 const HUB_TABS = [
-  ['landslide', '⛰️', 'hub_tab_landslide', ['landslide', 'heavy_rain']],
-  ['flood', '🌊', 'hub_tab_flood', ['flood']],
-  ['storm', '🌀', 'hub_tab_storm', ['cyclone', 'strong_wind', 'lightning']],
+  ['landslide', <Ic n="slope" />, 'hub_tab_landslide', ['landslide', 'heavy_rain']],
+  ['flood', <Ic n="flood" />, 'hub_tab_flood', ['flood']],
+  ['storm', <Ic n="cyclone" />, 'hub_tab_storm', ['cyclone', 'strong_wind', 'lightning']],
 ]
 
 function HourlyChart({ rain = [], gust = [] }) {
@@ -388,9 +410,9 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   useEffect(() => { if (!picked && top && top !== tab) setTab(top) }, [top, picked])
   const line = [null, 75, 100, 150][rainLv]
   const reasons = [
-    ...here.map(x => `${HAZ_ICON[x.hazard] || '⚠️'} ${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}${x.demo ? ` · 🎬 ${t('warn_demo_tag')}` : ''}`),
-    nbriLv ? `🏛️ ${fill(t('hub_r_nbri'), { d: n.your_district })}` : null,
-    rainLv ? `🌧️ ${fill(t('hub_r_rain'), { mm: Math.round(r.rain_past_24h), n: rainLv, line })}${r.rain_mode === 'ditwah' ? ` · 🎬 ${t('demo_ditwah_short')}` : ''}` : null,
+    ...here.map(x => `${t(`haz_${x.hazard}`)}: ${x.title}${x.issuer ? ` – ${issuerName(x.issuer, t)}` : ''}${x.valid_until ? ` (${t('warn_valid_until')} ${x.valid_until})` : ''}${x.demo ? ` · ${t('warn_demo_tag')}` : ''}`),
+    nbriLv ? fill(t('hub_r_nbri'), { d: n.your_district }) : null,
+    rainLv ? `${fill(t('hub_r_rain'), { mm: Math.round(r.rain_past_24h), n: rainLv, line })}${r.rain_mode === 'ditwah' ? ` · ${t('demo_ditwah_short')}` : ''}` : null,
   ].filter(Boolean)
   const compound = overall > 0 && (rainLv || nbriLv || here.some(x => ['heavy_rain', 'cyclone', 'flood', 'strong_wind', 'lightning'].includes(x.hazard)))
   const sea = (wr?.all || []).filter(x => x.hazard === 'marine')
@@ -398,26 +420,26 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   const sub = [w.where?.gn_line, wr?.checked ? fill(t('warn_checked'), { t: wr.checked }) : ''].filter(Boolean).join(' · ')
   return (
     <Shell title={t('hub_title')} sub={sub} onBack={onBack}>
-      <section className={`hub-status lv-${LV_NAME[overall]}`} role="status" aria-live="polite">
-        <div className="hub-status-head"><span className="hub-dot" />
+      <section className={`hub-status lv-${overall ? LV_NAME[overall] : 'none'}`} role="status" aria-live="polite">
+        <div className="hub-status-head"><span className="hub-num">{overall || <Ic n="gov" />}</span>
           <h2>{t(`hub_lv_${overall}`)}</h2></div>
         {reasons.length > 0 && <ul className="hub-reasons">{reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
         {wr && !wr.ok && <OfficialStatus w={wr} />}
         {compound && <p className="hub-compound">{t('hub_compound')}{' '}
-          <button className="btn small" onClick={() => go('crack')}>⛰️ {t('tile_crack')}</button></p>}
+          <button className="btn small" onClick={() => go('crack')}><Ic n="slope" /> {t('tile_crack')}</button></p>}
       </section>
 
       <div className="hub-grid">
-        <div className="hub-tile"><div className="k">🌧️ {t('hub_t_rain24')}</div>
-          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} <small>mm</small>{r.rain_mode === 'ditwah' && <small> 🎬</small>}</> : '–'}</div>
+        <div className="hub-tile"><div className="k"><Ic n="rain" /> {t('hub_t_rain24')}</div>
+          <div className="v">{r ? <>{Math.round(r.rain_past_24h)} <small>mm</small>{r.rain_mode === 'ditwah' && <small> <Ic n="demo" /></small>}</> : '–'}</div>
           <div className="s">{r ? (r.rain_mode === 'ditwah' ? t('demo_ditwah_short') : fill(t('hub_rain_next'), { mm: Math.round(r.rain_next_24h) })) : ''}</div></div>
-        <div className="hub-tile"><div className="k">💨 {t('wind_gust')}</div>
+        <div className="hub-tile"><div className="k"><Ic n="wind" /> {t('wind_gust')}</div>
           <div className="v">{r ? <>{Math.round(r.gust_max_24h)} <small>km/h</small></> : '–'}</div>
           <div className="s">{t('rain_next')}</div></div>
-        <div className="hub-tile"><div className="k">🏛️ {t('hub_t_official')}</div>
+        <div className="hub-tile"><div className="k"><Ic n="gov" /> {t('hub_t_official')}</div>
           <div className="v">{wr ? here.length + (nbriLv ? 1 : 0) : '–'}</div>
           <div className="s">{(w.where?.gn_line || '').split(' · ').pop()}</div></div>
-        <button className="hub-tile link" onClick={() => go('closed')}><div className="k">⛰️ {t('hub_t_cracks')}</div>
+        <button className="hub-tile link" onClick={() => go('closed')}><div className="k"><Ic n="slope" /> {t('hub_t_cracks')}</div>
           <div className="v">{st ? st.cracks_here ?? 0 : '–'}</div>
           <div className="s">{st ? fill(t('hub_roads_n'), { n: st.roads ?? 0 }) : ''}</div></button>
       </div>
@@ -426,32 +448,32 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
 
       <div className="hub-tabs" role="tablist">
         {HUB_TABS.map(([k, icon, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${LV_NAME[lv[k]]}${tab === k ? ' on' : ''}`}
+          <button key={k} role="tab" aria-selected={tab === k} className={`hub-tab lv-${lv[k] ? LV_NAME[lv[k]] : 'none'}${tab === k ? ' on' : ''}`}
             onClick={() => { setTab(k); setPicked(true) }}>
-            <span aria-hidden="true">{icon}</span> {t(label)} <i className="hub-pip" />
-            {top === k && <span className="hub-top">▲ {t('hub_highest')}</span>}
+            {tab === k && <Pill id="hub" />}{icon} <span>{t(label)}</span>{lv[k] > 0 && <i className="hub-pip">{lv[k]}</i>}
+            {top === k && <span className="hub-top">{t('hub_highest')}</span>}
           </button>))}
       </div>
 
       <h3 className="hub-sec">{t('hub_here_now')}</h3>
       {tab === 'landslide' && (r ? <div className="panel"><RainBar mm={r.rain_past_24h} />
-          <div className={`small ${r.rain_mode === 'ditwah' ? 'demo-note' : 'muted'}`}>{r.rain_mode === 'ditwah' ? `🎬 ${t('rain_demo_ditwah')}` : t('rain_past')}</div></div>
+          <div className={`small ${r.rain_mode === 'ditwah' ? 'demo-note' : 'muted'}`}>{r.rain_mode === 'ditwah' ? <><Ic n="demo" /> {t('rain_demo_ditwah')}</> : t('rain_past')}</div></div>
         : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
-      {tab === 'flood' && <div className="notice info"><span className="ico">🌊</span><div>{t('hub_rivers')}{' '}
-        <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} ↗</a></div></div>}
+      {tab === 'flood' && <div className="notice info"><span className="ico"><Ic n="flood" /></span><div>{t('hub_rivers')}{' '}
+        <a href="https://www.irrigation.gov.lk" target="_blank" rel="noreferrer">{t('src_irrigation')} <Ic n="out" /></a></div></div>}
       {tab === 'storm' && (r ? <div className="panel"><WindBar kmh={r.gust_max_24h} /></div>
         : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
 
       <h3 className="hub-sec">{t('hub_official_box')}</h3>
       {tab === 'landslide' && <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />}
       <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast quietWhenEmpty />
-      {tab === 'storm' && sea.length > 0 && <section className="warnings"><h2>⚓ {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
+      {tab === 'storm' && sea.length > 0 && <section className="warnings"><h2><Ic n="sea" /> {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
       {wr && tab !== 'landslide' && !here.some(x => kinds.includes(x.hazard)) && !(tab === 'storm' && sea.length) &&
         <p className="none-line">{t(tab === 'flood' ? 'none_flood' : 'none_storm')}</p>}
 
       {r && (Math.max(0, ...(r.hourly_next || [])) >= 0.5 || Math.max(0, ...(r.gust_hourly_next || [])) >= 40) &&
         <HourlyChart rain={r.hourly_next || []} gust={r.gust_hourly_next || []} />}
-      <button className="btn tremor-btn" onClick={() => go('tremor')}>🌍 {t('tr_hub_btn')}</button>
+      <button className="btn tremor-btn" onClick={() => go('tremor')}><Ic n="tremor" /> {t('tr_hub_btn')}</button>
       <OfficialNote which={tab === 'flood' ? ['irrigation', 'dmc', 'met'] : tab === 'storm' ? ['met', 'dmc'] : ['met', 'dmc']} gov />
     </Shell>
   )
@@ -479,7 +501,7 @@ function RainScreen({ w, demo, onBack }) {
           </div>
           <div className="bars-axis small muted"><span>{t('now')}</span><span>+12 h</span><span>+24 h</span></div>
         </div>
-        {r.gust_max_24h >= 50 && <div className="notice warn"><span className="ico">💨</span><div>{t('wind_strong')}</div></div>}
+        {r.gust_max_24h >= 50 && <div className="notice warn"><span className="ico"><Ic n="wind" /></span><div>{t('wind_strong')}</div></div>}
         <OfficialNote which={['met']} />
       </>}
     </Shell>
@@ -496,7 +518,7 @@ function FloodScreen({ w, demo, onBack }) {
     <Shell title={t('flood_title')} sub={t('flood_sub')} onBack={onBack}>
       <WarningsHere where={w.where} demo={demo} filter={['flood']} go={onBack} skipForecast />
       <SituationCard where={w.where} demo={demo} />
-      <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('road')}>🚧 {t('roads_report')}</button>
+      <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('road')}><Ic n="road" /> {t('roads_report')}</button>
       <OfficialNote which={['irrigation', 'dmc', 'met']} gov />
     </Shell>
   )
@@ -527,22 +549,22 @@ function ClosedRoadsScreen({ w, onBack }) {
   }, [lang, district])
   return (
     <Shell title={t('roads_title')} sub={w.where?.gn_line} onBack={onBack}>
-      <button className="btn primary" onClick={() => onBack('road')}>🚧 {t('roads_report')}</button>
-      <p className="small muted" style={{ marginTop: '.8rem' }}>🇱🇰 {t('roads_all')}</p>
-      <h3 className="sub-h">✅ {t('roads_verified')}</h3>
+      <button className="btn primary" onClick={() => onBack('road')}><Ic n="road" /> {t('roads_report')}</button>
+      <p className="small muted" style={{ marginTop: '.8rem' }}><Ic n="pin" /> {t('roads_all')}</p>
+      <h3 className="sub-h"><Ic n="ok" /> {t('roads_verified')}</h3>
       {!d ? <p className="muted">{t('web_loading')}</p> : !d.verified.length ? <div className="empty">{t('no_road_alerts')}</div>
         : d.verified.map(h => <HazardItem key={h.id} h={h} />)}
-      <h3 className="sub-h">📰 {t('roads_news')}</h3>
-      {d && !d.news_ok && <div className="notice warn small"><span className="ico">📰</span><div>{t('roads_news_off')}</div></div>}
+      <h3 className="sub-h"><Ic n="news" /> {t('roads_news')}</h3>
+      {d && !d.news_ok && <div className="notice warn small"><span className="ico"><Ic n="news" /></span><div>{t('roads_news_off')}</div></div>}
       {d && d.news_ok && !d.news.length && <div className="empty">{t('roads_news_none_all')}</div>}
       {d?.news.map(n => (
         <div key={n.id} className="item lv-amber">
-          <span className="dot lv-amber" />
+          <Dot level="amber" icon="road" />
           <div className="grow">
-            <h4>⛔ {n.road} {n.here && <span className="badge">📍 {t('roads_your_district')}</span>}</h4>
+            <h4>{n.road} {n.here && <span className="badge"><Ic n="pin" /> {t('roads_your_district')}</span>}</h4>
             <div className="sub">{n.cause_text} · {n.status_text} · {n.place}{n.date ? ` · ${n.date}` : ''}</div>
             <div className="lines">{n.title}</div>
-            <a className="small" href={n.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {n.source || 'link'} ↗</a>
+            <a className="small" href={n.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {n.source || 'link'} <Ic n="out" /></a>
           </div>
           <span className="badge mt">{t('roads_unverified')}</span>
         </div>
@@ -560,11 +582,13 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
     case 'sos': return <SosScreen w={w} onBack={back} />
     case 'crack': return (
       <Shell title={t('tile_crack')} sub={t('web_sub_resident')} onBack={back}>
+        <StepHead n="1">{t('step_where')}</StepHead>
         <div className="panel"><WherePicker w={w} /></div>
         <SignForm where={w.where} demo={demo} onSent={() => setSent(s => s + 1)} />
       </Shell>)
     case 'road': return (
       <Shell title={t('tile_road')} sub={t('web_roads_sub')} onBack={back}>
+        <StepHead n="1">{t('step_where')}</StepHead>
         <div className="panel"><WherePicker w={w} /></div>
         <RoadForm where={w.where} />
         <NoSignal where={w.where} />
@@ -583,7 +607,7 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
       <Shell title={t('tile_help')} sub={w.where?.gn_line} onBack={back}>
         <HelpStrip where={w.where} />
         <Shelters where={w.where} />
-        <button className="btn primary" style={{ marginTop: '.6rem' }} onClick={() => go('assist')}>🙋 {t('tile_assist')}</button>
+        <button className="btn primary" style={{ marginTop: '.6rem' }} onClick={() => go('assist')}><Ic n="assist" /> {t('tile_assist')}</button>
         <div style={{ marginTop: '.8rem' }}><EmergencyCard hospitals={w.where ? `https://www.google.com/maps/search/hospital/@${w.where.lat},${w.where.lng},13z` : null} /></div>
       </Shell>)
     case 'trip': return (
@@ -597,10 +621,10 @@ export function ResidentScreen({ screen, user, w, demo, go }) {
     case 'notices': return (
       <Shell title={t('notices_title')} sub={t('notices_sub')} onBack={back}><div className="stack"><Notices where={w.where} /></div></Shell>)
     case 'map': return (
-      <div className="page"><Hero size="sm" title={t('map_page')} sub={t('web_map_sub')} /><div className="lift-plain"><MapView demo={demo} where={w.where} /></div></div>)
+      <div className="page screen screen-map"><PageHead title={t('map_page')} sub={t('web_map_sub')} /><div className="page-body"><MapView demo={demo} where={w.where} /></div></div>)
     case 'reports': return (
-      <div className="page"><Hero size="sm" title={t('my_reports')} sub={t('web_reports_sub')} />
-        <div className="lift-plain"><MyReports refresh={sent} onUpdate={r => { if (r.lat != null) w.setPoint(r.lat, r.lng); go('crack') }} /></div></div>)
+      <div className="page screen"><PageHead title={t('my_reports')} sub={t('web_reports_sub')} />
+        <div className="page-body"><MyReports refresh={sent} onUpdate={r => { if (r.lat != null) w.setPoint(r.lat, r.lng); go('crack') }} /></div></div>)
     default: return <ResidentHome user={user} w={w} demo={demo} go={go} />
   }
 }

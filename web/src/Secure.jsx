@@ -1,3 +1,4 @@
+import { Ic } from './icons'
 import { useEffect, useState } from 'react'
 import { authHeader } from './api'
 import { useT } from './i18n'
@@ -33,7 +34,7 @@ export function SecureAudio({ src, transcript }) {
   const { src: blob, error } = useSecureFile(src)
   return (
     <div className="voice-box">
-      <div className="small"><b>🎙️ {t('as_voice')}</b></div>
+      <div className="small"><b><Ic n="mic" /> {t('as_voice')}</b></div>
       {error ? <p className="small muted" role="status">{t('audio_missing')}</p>
         : blob ? <audio controls preload="metadata" src={blob} style={{ width: '100%' }} />
           : <p className="small muted">{t('web_loading')}</p>}
