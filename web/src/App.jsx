@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { LangSwitch, LanguageScreen, OfficerLogin, RoleScreen, SignupScreen, StartFrame } from './Start'
 import { LabelsProvider, useT } from './i18n'
 import { Ic } from './icons'
-import { useSpotlight } from './ui'
+import { useScreenHistory, useSpotlight } from './ui'
 
 // The resident and the officer side load separately, so a phone never downloads the other one.
 const Officer = lazy(() => import('./Officer'))
@@ -61,7 +61,7 @@ function Screens({ lang, setLang }) {
   const [officer, setOfficer] = useState(() => store.get('bimsanna_officer', null))
   const [demo, setDemoState] = useState(() => store.get('bimsanna_demo', true))
   const [meta, setMeta] = useState(null)
-  const [tab, setTab] = useState('today')
+  const [tab, setTab] = useScreenHistory('tab', 'today')
   const setDemo = v => { setDemoState(v); store.set('bimsanna_demo', v) }
 
   useEffect(() => { get('/api/meta').then(setMeta).catch(() => {}) }, [])
@@ -69,9 +69,10 @@ function Screens({ lang, setLang }) {
   // Only on the resident side: an officer's token is not a resident token, and the check would sign them out.
   useEffect(() => { if (role === 'resident' && user?.token) get('/api/me').then(u => { setUser(u); store.set('bimsanna_user', u) }).catch(e => { if (e.status === 401) signOut() }) }, [])
 
+  const fresh = () => history.replaceState(null, '', location.pathname + location.search)      // the next person starts on the first screen
   const pickRole = r => { setRole(r); store.set('bimsanna_role', r) }
-  const changeRole = () => { pickRole(null); setOfficer(null); store.set('bimsanna_officer', null) }
-  const signOut = () => { setUser(null); setOfficer(null); pickRole(null); store.set('bimsanna_user', null); store.set('bimsanna_officer', null) }
+  const changeRole = () => { fresh(); pickRole(null); setOfficer(null); store.set('bimsanna_officer', null) }
+  const signOut = () => { fresh(); setUser(null); setOfficer(null); pickRole(null); store.set('bimsanna_user', null); store.set('bimsanna_officer', null) }
   const account = <AccountMenu user={role === 'resident' ? user : null} officer={role === 'officer' ? officer : null}
     demo={demo} setDemo={setDemo} onChangeRole={changeRole} onSignOut={signOut} />
 

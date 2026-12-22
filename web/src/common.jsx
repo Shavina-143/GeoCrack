@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { get, store } from './api'
 import { useT } from './i18n'
+import { useEscape } from './ui'
 
 export const LEVEL_NUM = { red: 3, amber: 2, yellow: 1, green: 0 }
 
@@ -64,6 +65,7 @@ export function EmergencyCard({ hospitals }) {
 function CameraModal({ onShot, onClose }) {
   const { t } = useT()
   const video = useRef()
+  useEscape(onClose)
   const [err, setErr] = useState('')
   useEffect(() => {
     let stream

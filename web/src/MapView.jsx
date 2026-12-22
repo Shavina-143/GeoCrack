@@ -56,7 +56,7 @@ export default function MapView({ demo, where, officer }) {
           <span><i className="c" style={{ background: '#2F6690', opacity: .5 }} />{t('map_rain')} · {pts?.rain_mode === 'ditwah' ? t('map_rain_ditwah') : t('map_rain_live')}{pts && !pts.rain.length ? ` · ${t('map_rain_unavailable')}` : ''}</span>
           <span><i className="c" style={{ background: '#CF2F2F' }} />{t('map_reports')}</span>
           <span><i className="c" style={{ background: '#5A4632', outline: '2px solid #E5AC35' }} />{t('road_alerts')}</span>
-          <span style={{ width: '100%', fontSize: '.75rem' }}>Boundaries: Survey Department of Sri Lanka (COD-AB). Rain: Open-Meteo (CC BY 4.0). Map: OpenStreetMap.</span>
+          <span style={{ width: '100%', fontSize: '.85rem' }}>Boundaries: Survey Department of Sri Lanka (COD-AB). Rain: Open-Meteo (CC BY 4.0). Map: OpenStreetMap.</span>
         </div>
       </div>
     </div>

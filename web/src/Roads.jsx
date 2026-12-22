@@ -177,7 +177,7 @@ export function GotoId({ onOpen }) {
     <form className="goto" onSubmit={go} role="search">
       <input className="input" value={q} onChange={e => { setQ(e.target.value); setHits(null) }} placeholder={`# ${t('goto_ph')}`}
         aria-label={t('goto_id')} title={t('goto_hint')} />
-      <button className="btn glass" disabled={busy}>{t('goto_id')}</button>
+      <button className="btn glass" disabled={busy} aria-label={t('goto_id')}><span className="only-sm"><Ic n="search" /></span><span className="hide-md">{t('goto_id')}</span></button>
       {hits && <div className="goto-hits">
         {!hits.length ? <p className="small" style={{ margin: '.4rem .6rem' }}>{t('goto_none')}</p>
           : hits.map(x => <button type="button" key={x.id} onClick={() => { onOpen(x); setHits(null); setQ('') }}>

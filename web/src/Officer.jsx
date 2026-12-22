@@ -432,7 +432,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
       <nav id="gn-menu" className={`rail${menu ? ' open' : ''}`} aria-label={t('officer_title')}>
         <div className="who"><b>{officer.name}</b><span>{d?.gn_label}</span></div>
         {tabs.map(([k, i, label, n]) => (
-          <button key={k} title={slim ? label : undefined} aria-label={label} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMenu(false); window.scrollTo(0, 0) }}>
+          <button key={k} title={slim ? label : undefined} aria-label={label} aria-current={tab === k ? 'page' : undefined} onClick={() => { setTab(k); setMenu(false) }}>
             {tab === k && <Pill id="rail" />}{i}<span className="rl">{label}</span>{n > 0 && <span className="rail-n">{n}</span>}</button>))}
         <button className="rail-fold" onClick={fold} aria-label={t('web_menu')} aria-expanded={!slim}><Ic n="panel" /></button>
       </nav>
@@ -464,7 +464,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
             <AllReports onOpen={setGoto} stamp={d} />
             <Sent d={d} />
           </>}
-          {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices'); window.scrollTo(0, 0) }} />}
+          {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices') }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
           {tab === 'analytics' && <Analytics onOpen={setGoto} />}
@@ -480,5 +480,5 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
   )
 }
 
-const clearHash = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search) }
+const clearHash = () => { if (location.hash) history.replaceState(history.state, '', location.pathname + location.search) }
 

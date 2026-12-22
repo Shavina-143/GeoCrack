@@ -138,6 +138,39 @@ export function useSpotlight() {
   }, [])
 }
 
+/* The phone's Back button should go back one screen, not leave the app. Each screen is one step in the
+   browser history; `top` is the first one, and going there unwinds the steps instead of adding another. */
+if (history.state?.panel) history.replaceState({ ...history.state, panel: undefined }, '')      // refreshed with a panel open: it is closed now
+export function useScreenHistory(key, top) {
+  const [now, setNow] = useState(() => history.state?.[key] || top)
+  useEffect(() => {
+    const pop = e => {
+      const next = e.state?.[key] || top
+      setNow(old => { if (old !== next) window.scrollTo(0, 0); return next })
+    }
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [key, top])
+  const go = next => {
+    const depth = history.state?.depth || 0
+    if (next === now) { window.scrollTo(0, 0); return }
+    if (next === top && depth > 0) { history.go(-depth); return }
+    history.pushState({ [key]: next, depth: depth + 1 }, '')
+    setNow(next); window.scrollTo(0, 0)
+  }
+  return [now, go]
+}
+
+export function useEscape(fn) {
+  const last = useRef(fn)
+  last.current = fn
+  useEffect(() => {
+    const k = e => e.key === 'Escape' && last.current?.()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+}
+
 /* Highlight that slides from the old tab to the new one. */
 export function Pill({ id }) {
   return <motion.span layoutId={id} className="pill" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />
@@ -147,14 +180,18 @@ export function Pill({ id }) {
 export function SidePanel({ onClose, label, children }) {
   const [open, setOpen] = useState(true)
   const ref = useRef()
-  const shut = () => setOpen(false)
+  // Back on a phone closes the panel; closing it another way takes that step out of the history again.
+  const shut = () => (history.state?.panel ? history.back() : setOpen(false))
   useEffect(() => {
+    if (!history.state?.panel) history.pushState({ ...history.state, panel: true }, '')
+    const pop = () => { if (!history.state?.panel) setOpen(false) }
+    window.addEventListener('popstate', pop)
     const before = document.activeElement
     ref.current?.focus()
-    const k = e => e.key === 'Escape' && setOpen(false)
+    const k = e => e.key === 'Escape' && shut()
     window.addEventListener('keydown', k)
     document.body.style.overflow = 'hidden'
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; before?.focus?.() }
+    return () => { window.removeEventListener('popstate', pop); window.removeEventListener('keydown', k); document.body.style.overflow = ''; before?.focus?.() }
   }, [])
   const phone = window.innerWidth < 700
   const off = phone ? { y: '100%' } : { x: '100%' }

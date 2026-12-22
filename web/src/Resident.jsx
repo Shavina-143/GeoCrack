@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
 import { Dot, EmergencyCard, HazardItem, HelpStrip, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
 import { useT } from './i18n'
+import { useEscape } from './ui'
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 
@@ -117,6 +118,7 @@ function ClickToPick({ onPick }) {
 function MapPicker({ start, onDone, onClose }) {
   const { t } = useT()
   const [pt, setPt] = useState(start ? [start.lat, start.lng] : null)
+  useEscape(onClose)
   return (
     createPortal(<div className="modal" role="dialog" aria-modal="true" aria-label={t('web_pick_map')}>
       <div className="modal-card">

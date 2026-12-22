@@ -5,6 +5,7 @@ import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leafl
 import { get, post } from './api'
 import { Dot, HazardItem } from './common'
 import { useT } from './i18n'
+import { useEscape } from './ui'
 
 export const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const LV = { red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }
@@ -136,6 +137,7 @@ function PlaceSearch({ value, onChange }) {
   const [hits, setHits] = useState([])
   const [map, setMap] = useState(false)
   const [pt, setPt] = useState(null)
+  useEscape(() => setMap(false))
   useEffect(() => {
     if (q.trim().length < 2) { setHits([]); return }
     const id = setTimeout(() => get('/api/place_search', { q, lang }).then(setHits).catch(() => setHits([])), 250)

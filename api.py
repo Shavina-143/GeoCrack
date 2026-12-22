@@ -395,7 +395,7 @@ async def signup(req: Request):
 async def demo_signin(req: Request):
     b = await req.json()
     u = U.register("Demo resident", "200012345678", "0771234567", "Mahawattagama", "Hali-Ela",
-                   "Badulla", b.get("lang", "si"))
+                   "Badulla", b.get("lang", "si"), keep_token=True)   # a second judge must not sign out the first
     return _public_user(u)
 
 

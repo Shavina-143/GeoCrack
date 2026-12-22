@@ -77,8 +77,9 @@ def check_code(phone: str, code: str) -> bool:
 
 
 def register(name: str, nic: str, phone: str, home_gn: str, home_ds: str = "",
-             home_district: str = "", language: str = "si") -> dict:
-    """Create (or re-open) a resident account. Raises ValueError with a plain message."""
+             home_district: str = "", language: str = "si", keep_token: bool = False) -> dict:
+    """Create (or re-open) a resident account. Raises ValueError with a plain message.
+    keep_token: only for the shared demo account, so several judges can use it at the same time."""
     if not name.strip():
         raise ValueError("name")
     if not valid_nic(nic):
@@ -89,7 +90,8 @@ def register(name: str, nic: str, phone: str, home_gn: str, home_ds: str = "",
     h = _hash(nic)
     for u in users:
         if u["nic_hash"] == h:           # same person signing in on a new phone
-            u["token"] = secrets.token_urlsafe(24)
+            if not (keep_token and u.get("token")):
+                u["token"] = secrets.token_urlsafe(24)
             u.update({"phone": phone, "language": language})
             _save(users)
             return u

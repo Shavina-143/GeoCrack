@@ -297,16 +297,18 @@ function SosScreen({ w, onBack }) {
     <Shell title={t('sos_title')} sub={t('sos_sub')} onBack={onBack} tone="sos">
       {state === 'ask' || state === 'sending' ? (
         <div className="panel sos-panel">
-          <WherePicker w={w} compact />
+          {!w.lastWhere && <WherePicker w={w} compact />}
+          <button className="btn sos-btn" disabled={!where || state === 'sending'} onClick={send}>
+            {state === 'sending' ? t('web_sending') : <><Ic n="sos" /> {t('sos_send')}</>}
+          </button>
+          {where && <p className="sos-to"><Ic n="pin" /> <span>{t('sent_to_gn')}: <b>{(where.gn_line || '').split(' · ')[0]}</b></span></p>}
           <p className="sos-warn"><Ic n="warn" /> {t('sos_no_photo')}</p>
+          <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
           <label className="btn gallery-btn">
             <Ic n="image" /> {photo ? `✓ ${photo.name.slice(0, 24)}` : t('sos_add_photo')}
             <input type="file" accept="image/*" hidden onChange={async e => { const f = e.target.files?.[0]; setPhoto(f ? await shrinkPhoto(f) : null) }} />
           </label>
-          <button className="btn sos-btn" disabled={!where || state === 'sending'} onClick={send}>
-            {state === 'sending' ? t('web_sending') : <><Ic n="sos" /> {t('sos_send')}</>}
-          </button>
-          <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
+          {w.lastWhere && <WherePicker w={w} compact />}
         </div>
       ) : (
         <div className="stack">

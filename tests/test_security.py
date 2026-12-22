@@ -53,6 +53,22 @@ def setup(app):
             "r_hatton": send_report(client, res, HATTON), "r_colombo": send_report(client, res, COLOMBO)}
 
 
+# ---------- demo sign-in ----------
+
+def test_a_second_judge_does_not_sign_out_the_first(app):
+    client, _ = app
+    first, second = resident(client), resident(client)
+    for token in (first, second):
+        assert client.get("/api/me", headers=auth(token)).status_code == 200
+
+
+def test_a_real_resident_is_still_signed_in_on_one_phone_only(app):
+    import core.users as U
+    a = U.register("Test Person", "199912345678", "0770000001", "Hatton South")["token"]
+    b = U.register("Test Person", "199912345678", "0770000001", "Hatton South")["token"]
+    assert a != b and U.user_by_token(a) is None and U.user_by_token(b)
+
+
 # ---------- officer sign-in ----------
 
 def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):

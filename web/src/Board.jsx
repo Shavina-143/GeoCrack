@@ -272,7 +272,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
             {d.kind !== 'assist' && d.stage !== 'resolved' && <>
               <h3 className="side-h"><Ic n="ask" /> {t('board_ask')}</h3>
               <div className="row"><input className="input grow" value={ask} onChange={e => setAsk(e.target.value)} placeholder={t('board_ask_ph')} />
-                <button className="btn" disabled={busy || !ask.trim()} onClick={() => act(() => post(`/api/officer/incident/${id}/ask`, { question: ask }))}><Ic n="send" /></button></div>
+                <button className="btn" aria-label={t('board_ask')} disabled={busy || !ask.trim()} onClick={() => act(() => post(`/api/officer/incident/${id}/ask`, { question: ask }))}><Ic n="send" /></button></div>
               {d.info_request && !d.info_request.answered && <p className="small muted"><Ic n="wait" /> {t('board_info_pending')}: “{d.info_request.question}”</p>}
             </>}
 

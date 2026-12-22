@@ -3,6 +3,7 @@ import { post, store } from './api'
 import { AnimatePresence, motion } from 'motion/react'
 import { useT } from './i18n'
 import { Ic } from './icons'
+import { useEscape } from './ui'
 
 /* The GeoCrack assistant (Google ADK agent on the server; plain Gemini if ADK is not installed).
    A round button bottom-right; a small greeting shows once; it never opens by itself. */
@@ -14,6 +15,7 @@ export default function Chat({ role, where, mainQuestions, allQuestions }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef()
+  useEscape(() => setOpen(false))
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [log, busy])
   // The greeting hides by itself so it never sits on top of the form on a phone.
   useEffect(() => { if (!hint) return; const id = setTimeout(() => setHint(false), 8000); return () => clearTimeout(id) }, [hint])

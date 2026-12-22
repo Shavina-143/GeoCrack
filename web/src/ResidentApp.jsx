@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { get, store } from './api'
 import Chat from './Chat'
 import { ResidentScreen } from './Home'
 import { useT } from './i18n'
 import { Ic } from './icons'
 import { useWhere } from './Resident'
-import { Pill } from './ui'
+import { Pill, useScreenHistory } from './ui'
 
 /* Reminds the resident when an update photo is due (one notification per report). */
 function useDueReminders(user) {
@@ -29,10 +29,9 @@ function useDueReminders(user) {
 
 export default function ResidentApp({ user, demo, meta }) {
   const { t, lang } = useT()
-  const [screen, setScreen] = useState('home')
+  const [screen, go] = useScreenHistory('screen', 'home')
   const w = useWhere(lang)
   useDueReminders(user)
-  const go = s => { setScreen(s); window.scrollTo(0, 0) }
   const tab = ['map', 'reports'].includes(screen) ? screen : 'home'
   return (
     <>
