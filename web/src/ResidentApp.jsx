@@ -34,7 +34,7 @@ export default function ResidentApp({ user, demo, meta, onSignUp }) {
   const w = useWhere(lang)
   useDueReminders(user)
   useEffect(() => { if (meta) listenWhileOpen() }, [meta])
-  const tab = ['map', 'reports'].includes(screen) ? screen : 'home'
+  const tab = ['map', 'reports', 'sos'].includes(screen) ? screen : 'home'
   return (
     <>
       <ResidentScreen screen={screen} user={user} w={w} demo={demo} go={go} onSignUp={onSignUp} />

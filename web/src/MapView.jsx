@@ -36,7 +36,7 @@ export default function MapView({ demo, where, officer }) {
             onEachFeature={(f, l) => l.bindTooltip(`${f.properties.ds} DS · ${f.properties.district} · NBRI ${lv[f.properties.level] || '–'}`)} />}
           {show.rain && pts?.rain.map((r, i) => (
             <CircleMarker key={`r${i}`} center={[r.lat, r.lng]} radius={4 + Math.min(r.mm, 200) / 12}
-              pathOptions={{ color: '#2F6690', weight: 1, fillColor: '#2F6690', fillOpacity: .25 }}>
+              pathOptions={{ color: '#5FA8E0', weight: 1, fillColor: '#5FA8E0', fillOpacity: .25 }}>
               <Tooltip>{r.ds} · {Math.round(r.mm)} mm / 24 h{r.next != null ? ` · +${Math.round(r.next)} mm` : ''}</Tooltip>
             </CircleMarker>))}
           {show.reports && pts?.reports.map((r, i) => (
@@ -53,7 +53,7 @@ export default function MapView({ demo, where, officer }) {
         <div className="legend">
           <span><i style={{ background: '#D32F2F' }} />NBRI L3</span><span><i style={{ background: '#E68A00' }} />NBRI L2</span>
           <span><i style={{ background: '#E6C800' }} />NBRI L1</span>
-          <span><i className="c" style={{ background: '#2F6690', opacity: .5 }} />{t('map_rain')} · {pts?.rain_mode === 'ditwah' ? t('map_rain_ditwah') : t('map_rain_live')}{pts && !pts.rain.length ? ` · ${t('map_rain_unavailable')}` : ''}</span>
+          <span><i className="c" style={{ background: '#5FA8E0', opacity: .5 }} />{t('map_rain')} · {pts?.rain_mode === 'ditwah' ? t('map_rain_ditwah') : t('map_rain_live')}{pts && !pts.rain.length ? ` · ${t('map_rain_unavailable')}` : ''}</span>
           <span><i className="c" style={{ background: '#CF2F2F' }} />{t('map_reports')}</span>
           <span><i className="c" style={{ background: '#5A4632', outline: '2px solid #E5AC35' }} />{t('road_alerts')}</span>
           <span style={{ width: '100%', fontSize: '.85rem' }}>Boundaries: Survey Department of Sri Lanka (COD-AB). Rain: Open-Meteo (CC BY 4.0). Map: OpenStreetMap.</span>
