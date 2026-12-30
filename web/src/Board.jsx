@@ -6,6 +6,7 @@ import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
 import { Dot, RainBar, Toast } from './common'
 import { useT } from './i18n'
+import { Area, Donut } from './Charts'
 import { Pill, SidePanel } from './ui'
 import { GnPicker } from './Start'
 import { CopyLink } from './Roads'
@@ -13,7 +14,7 @@ import { CopyLink } from './Roads'
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const STAGES = ['new', 'verification', 'action', 'monitoring', 'resolved']
 const KIND_ICON = { report: <Ic n="slope" />, sos: <Ic n="sos" />, assist: <Ic n="assist" /> }
-const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
+export const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
 const next = s => STAGES[STAGES.indexOf(s) + 1]
 
 /* ---------- Incident Response Board (Kanban) ---------- */
@@ -504,7 +505,6 @@ export function Analytics({ onOpen }) {
   useEffect(() => { get('/api/officer/analytics', { lang }).then(setA).catch(() => setA(null)) }, [lang])
   if (!a) return <p className="muted">{t('web_loading')}</p>
   const lvCol = { red: 'var(--red)', amber: 'var(--amber)', yellow: 'var(--yellow)', green: 'var(--green)' }
-  const maxDay = Math.max(1, ...a.per_day.map(d => d.n))
   return (
     <div className="analytics">
       <div className="stat-row four">
@@ -514,10 +514,8 @@ export function Analytics({ onOpen }) {
         <div className="stat"><div className="v">{a.avg_first_action_h ?? '–'} <small>{t('an_hours')}</small></div><div className="k">{t('an_first_action')}</div></div>
       </div>
       <div className="an-grid">
-        <div className="panel"><h3>{t('an_per_day')}</h3>
-          <div className="bars" style={{ height: 140 }}>{a.per_day.map(d => <span key={d.day} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / maxDay) * 100}%`, background: 'var(--reef)' }} />)}</div>
-          <div className="bars-axis small muted"><span>{a.per_day[0].day}</span><span>{a.per_day[a.per_day.length - 1].day}</span></div></div>
-        <div className="panel"><h3>{t('an_by_stage')}</h3><Bars rows={Object.entries(a.by_stage).map(([k, v]) => [t(`st_${k}`), v, 'var(--reef)'])} /></div>
+        <Area days={a.per_day} title={t('an_per_day')} />
+        <div className="panel"><h3>{t('an_by_stage')}</h3><Donut rows={Object.entries(a.by_stage).map(([k, v]) => [k, t(`st_${k}`), v])} total={a.total} label={t('an_total')} /></div>
         <div className="panel"><h3>{t('an_by_level')}</h3><Bars rows={Object.entries(a.by_level).map(([k, v]) => [t(`level_${k}`).split(' - ')[0], v, lvCol[k]])} /></div>
         <div className="panel"><h3>{t('an_by_district')}</h3><Bars rows={a.by_district.map(([k, v]) => [k, v, 'var(--reef)'])} /></div>
       </div>

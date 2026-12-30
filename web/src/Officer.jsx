@@ -7,7 +7,8 @@ import { Pill } from './ui'
 import HoloMap from './HoloMap'
 import MapView from './MapView'
 import { useT } from './i18n'
-import { Analytics, Board, IncidentPanel, NoticesTab, SheltersTab } from './Board'
+import { Area, Donut, HalfRing } from './Charts'
+import { ACT, Analytics, Board, IncidentPanel, NoticesTab, SheltersTab } from './Board'
 import { GotoId, HazardPanel, RoadBoard, useHashOpen } from './Roads'
 import { SituationCard } from './Citizen2'
 
@@ -170,35 +171,79 @@ function Bulletin({ b, reload }) {
   )
 }
 
-/* The counts, along the bottom of the map. A number takes its colour only when something is waiting there. */
-function Metrics({ m }) {
+/* The counts, one card each. The level's own number and colour sit beside the count, so it is never colour alone. */
+function Kpis({ m }) {
   const { t } = useT()
   return (
-    <div className="metrics">
-      <div className="m hot"><b>{m.needs_action}</b><span>{t('needs_action')}</span></div>
+    <div className="kpis">
+      <div className={`kpi hot${m.needs_action ? ' on' : ''}`}><span><Ic n="bell" /> {t('needs_action')}</span><b>{m.needs_action}</b></div>
       {[['red', m.red, 'count_red', 3], ['amber', m.amber, 'count_amber', 2], ['yellow', m.yellow, 'count_yellow', 1]].map(([l, v, k, n]) => (
-        <div key={l} className={`m lv-${l}${v ? ' on' : ''}`}><b>{v}</b><span><i>{n}</i>{t(k)}</span></div>))}
-      <div className={`m${m.roads ? ' on' : ''}`}><b>{m.roads}</b><span><Ic n="road" />{t('road_queue')}</span></div>
+        <div key={l} className={`kpi lv-${l}${v ? ' on' : ''}`}><span><i>{n}</i> {t(k)}</span><b>{v}</b></div>))}
+      <div className={`kpi${m.roads ? ' on' : ''}`}><span><Ic n="road" /> {t('road_queue')}</span><b>{m.roads}</b></div>
     </div>
   )
 }
 
-/* Two small live charts under the map: new cases per day, and where the open cases are now. */
-function Pulse({ stamp }) {
-  const { t, lang } = useT()
+/* The same numbers as the Analytics tab, loaded once for every card on the overview. */
+function useAnalytics(stamp) {
+  const { lang } = useT()
   const [a, setA] = useState(null)
   useEffect(() => { get('/api/officer/analytics', { lang }).then(setA).catch(() => {}) }, [lang, stamp])
+  return a
+}
+
+function Trends({ a }) {
+  const { t } = useT()
   if (!a) return null
-  const max = Math.max(1, ...a.per_day.map(d => d.n))
-  const stages = Object.entries(a.by_stage), most = Math.max(1, ...stages.map(s => s[1]))
+  const done = a.by_stage.resolved || 0
   return (
     <>
-      <section className="panel mini"><h3>{t('an_per_day')}</h3>
-        <div className="bars">{a.per_day.map((d, i) => <span key={d.day} className={i === a.per_day.length - 1 ? 'now' : ''} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / max) * 100}%` }} />)}</div>
-        <div className="bars-axis small muted"><span>{a.per_day[0].day}</span><span>{a.per_day[a.per_day.length - 1].day}</span></div></section>
-      <section className="panel mini"><h3>{t('an_by_stage')}</h3>
-        <ol className="flow">{stages.map(([k, v]) => <li key={k}><span>{t(`st_${k}`)}</span><em><i style={{ width: `${(v / most) * 100}%` }} /></em><b>{v}</b></li>)}</ol></section>
+      <section className="panel ov-stage"><h3>{t('an_by_stage')}</h3>
+        <Donut rows={Object.entries(a.by_stage).map(([k, v]) => [k, t(`st_${k}`), v])} total={a.total} label={t('an_total')} /></section>
+      <div className="ov-side">
+        <div className="ov-pair">
+          <div className="panel fact"><span>{t('st_resolved')}</span><b>{done}<small> / {a.total}</small></b><HalfRing share={a.total ? done / a.total : 0} /></div>
+          <div className="panel fact"><span>{t('an_first_action')}</span><b>{a.avg_first_action_h ?? '–'}<small> {t('an_hours')}</small></b></div>
+        </div>
+        <Area days={a.per_day} title={t('an_per_day')} />
+      </div>
     </>
+  )
+}
+
+/* Right column: the official warning, what has just happened, and who to call. */
+function SideColumn({ a, bulletin, reload, onOpen }) {
+  const { t } = useT()
+  return (
+    <aside className="ov-rail">
+      <section><h3>{t('nbri_bulletin')}</h3><div className="stack"><NbriBanner /><Bulletin b={bulletin} reload={reload} /></div></section>
+      {a?.activity.length > 0 && <section><h3>{t('an_activity')}</h3>
+        <ol className="feed">{a.activity.slice(0, 6).map((h, i) => (
+          <li key={i}><button onClick={() => onOpen({ kind: h.kind, id: h.id })}><b>{t(ACT(h.action))}</b><span>{h.ref} · {h.by}</span><small>{h.at_text}</small></button></li>))}</ol></section>}
+      <section><h3>{t('emergency')}</h3>
+        <ul className="contacts">{['117', '1990', '119'].map(n => (
+          <li key={n}><a href={`tel:${n}`}><i><Ic n="phone" /></i><span>{t(`em_${n}`)}</span><b>{n}</b></a></li>))}</ul></section>
+    </aside>
+  )
+}
+
+function Overview({ d, demo, reload, toast, onOpen }) {
+  const a = useAnalytics(d)
+  return (
+    <div className="ov">
+      <div className="ov-main">
+        <Kpis m={d.metrics} />
+        <section className="queue"><Today d={d} reload={reload} toast={toast} onOpen={onOpen} /></section>
+        <section className="stage"><HoloMap hazards={d.hazards} stamp={d} onOpen={onOpen} /></section>
+        <Trends a={a} />
+        <div className="ov-wide">
+          <SituationCard demo={demo} />
+          <AllReports onOpen={onOpen} stamp={d} />
+          <Sent d={d} />
+        </div>
+      </div>
+      <SideColumn a={a} bulletin={d.bulletin} reload={reload} onOpen={onOpen} />
+    </div>
   )
 }
 
@@ -247,13 +292,15 @@ function AllReports({ onOpen, stamp }) {
 function Today({ d, reload, toast, onOpen }) {
   const { t } = useT()
   const remind = async id => { await post(`/api/officer/remind/${encodeURIComponent(id)}`); toast(t('reminder_sent')); reload() }
+  // Emergencies and Level 3 first, then the order the server gives: a red item must not sit below amber ones.
+  const todo = [...d.todo].sort((a, b) => (b.level === 'red') - (a.level === 'red'))
   const visited = async id => { await post(`/api/officer/reports/${id}/status`, { status: 'visited' }); reload() }
   return (
     <>
       <header className="q-head"><h2>{t('todo_now')}</h2><span className="count">{d.todo.length}</span></header>
       {!d.todo.length && <div className="notice ok"><span className="ico"><Ic n="ok" /></span><div>{t('nothing_todo')}</div></div>}
       <div className="todo">
-        {d.todo.map(item => {
+        {todo.map(item => {
           if (item.kind === 'manual') return <TodoRow key={`m${item.id}`} item={{ ...item, title: <><Ic n="warn" /> {item.title}</> }} cls="todo-manual"
             actions={<button className="btn primary" onClick={() => onOpen?.({ kind: 'incident', id: item.id })}>{t('as_review_open')}</button>} />
           if (item.kind === 'alert') return <AlertTodo key={item.id} a={item} reload={reload} toast={toast} />
@@ -450,20 +497,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
         </header>
         {err && <div className="notice bad">{err === 'login' ? t('sign_out') : err}</div>}
         {!d ? <p className="muted">{t('web_loading')}</p> : <>
-          {tab === 'today' && <>
-            <div className="deck">
-              <section className="stage">
-                <HoloMap hazards={d.hazards} stamp={d} onOpen={setGoto} />
-                <Metrics m={d.metrics} />
-              </section>
-              <section className="queue"><Today d={d} reload={reload} toast={setMsg} onOpen={setGoto} /></section>
-              <div className="under"><Pulse stamp={d} />
-                <div className="stack"><NbriBanner /><Bulletin b={d.bulletin} reload={reload} /></div></div>
-            </div>
-            <SituationCard demo={demo} />
-            <AllReports onOpen={setGoto} stamp={d} />
-            <Sent d={d} />
-          </>}
+          {tab === 'today' && <Overview d={d} demo={demo} reload={reload} toast={setMsg} onOpen={setGoto} />}
           {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices') }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
