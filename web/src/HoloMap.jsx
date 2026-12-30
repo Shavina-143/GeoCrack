@@ -7,7 +7,7 @@ import { calm } from './ui'
 /* The control-room map: DS divisions drawn as light on a tilted table, with a beam of light at every open case.
    Everything on it is real data: beam colour = the case's level, raised divisions = an NBRI warning there.
    Drag to turn it. The numbers on the beams are ordinary buttons, so they work with a keyboard too. */
-const COL = { red: '#FF5A4F', amber: '#FFA03A', yellow: '#FFD447', green: '#4FD69A', road: '#9CC3C8' }
+const COL = { red: '#FF5A4F', amber: '#FFA03A', yellow: '#FFD447', green: '#4FD69A', road: '#A0AAAE' }
 const RANK = { red: 4, amber: 3, yellow: 2, green: 1, road: 0 }
 const NUM = { red: 3, amber: 2, yellow: 1, green: 0 }
 const RISE = { 3: .085, 2: .055, 1: .03 }
@@ -71,7 +71,7 @@ export default function HoloMap({ hazards = [], stamp, onOpen }) {
       cb.clearRect(0, 0, W, H)
       cb.lineJoin = 'round'
       // floor grid
-      cb.strokeStyle = 'rgba(95,214,207,.075)'; cb.lineWidth = 1; cb.beginPath()
+      cb.strokeStyle = 'rgba(180,246,82,.055)'; cb.lineWidth = 1; cb.beginPath()
       for (let i = -12; i <= 12; i++) {
         const a = i * .2
         let p = P(c[1] + a, c[0] - 2.4), q = P(c[1] + a, c[0] + 2.4); cb.moveTo(p[0], p[1]); cb.lineTo(q[0], q[1])
@@ -79,7 +79,7 @@ export default function HoloMap({ hazards = [], stamp, onOpen }) {
       }
       cb.stroke()
       const path = (ring, z) => { cb.beginPath(); ring.forEach((p, i) => { const q = P(p[0], p[1], z); i ? cb.lineTo(q[0], q[1]) : cb.moveTo(q[0], q[1]) }); cb.closePath() }
-      cb.fillStyle = 'rgba(38,120,124,.17)'; cb.strokeStyle = 'rgba(111,226,218,.38)'; cb.lineWidth = .8
+      cb.fillStyle = 'rgba(20,130,86,.16)'; cb.strokeStyle = 'rgba(92,214,150,.36)'; cb.lineWidth = .8
       shapes.forEach(s => { if (!s.level) { path(s.ring, 0); cb.fill(); cb.stroke() } })
       shapes.filter(s => s.level).forEach(s => {                    // NBRI warning: the division stands up
         const z = RISE[s.level], col = NBRI[s.level]

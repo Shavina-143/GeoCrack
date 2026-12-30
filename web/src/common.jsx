@@ -332,7 +332,7 @@ export function NbriBanner({ district, ds }) {
   }, [lang, district, ds])
   if (!n) return null
   if (!n.reachable) return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_unreachable')} <a href={n.page || 'https://nbri.gov.lk'} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
-  if (n.no_warning) return <div className="notice ok"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_no_warning')} <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
+  if (n.no_warning) return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_no_warning')} <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
   if (n.expired) return <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('nbri_expired')}{n.issued ? ` ${t('nbri_last_one')} ${localDate(n.issued, lang)}.` : ''}{' '}
     <a href={n.link} target="_blank" rel="noreferrer">{t('nbri_read_link')} <Ic n="out" /></a></div></div>
   const lv = { 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }

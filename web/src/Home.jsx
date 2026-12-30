@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { captcha, get, postForm, store } from './api'
 import MapView from './MapView'
 import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto, StepHead } from './common'
-import { Pill, Terrain } from './ui'
+import { RainGauge } from './Charts'
+import { Pill } from './ui'
 import { useT } from './i18n'
 import { AssistForm, Notices, Shelters, SituationCard, TripCheck } from './Citizen2'
 import { MyReports, NbriChip, NoSignal, RoadForm, SignForm, WherePicker } from './Resident'
@@ -181,15 +182,14 @@ function HomeStatus({ w, demo, go, c, n }) {
   const whyDemo = lvl && nbriLv !== lvl && (first ? first.demo : r?.rain_mode === 'ditwah')
   const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
   const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
-  // No warning is drawn in a neutral colour, not green: green could be read as "safe".
-  const tint = { red: '#FF6A5E', amber: '#FFA23F', yellow: '#FFD84A' }[tone] || '#6FA9AC'
+  // No warning is drawn in a neutral colour, never green or lime: that could be read as "safe".
   return (
     <button className={`status-tile lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
-      <Terrain mode="lines" tint={tint} split={.74} splitY={.5} open={lvl ? .5 + lvl * .4 : 0} density={16} />
       <span className="st-top"><span className="st-lv">{lvl ? <><b>{lvl}</b>{t(`lvl_${LV_NAME[lvl]}`)}</> : <><Ic n="gov" /> {t('tile_hazard')}</>}</span></span>
       <span className="st-main"><strong>{title}</strong>
         {why && <span>{why}{whyDemo && <em>{first ? t('warn_demo_tag') : t('demo_ditwah_short')}</em>}</span>}
         {!lvl && !loading && !unknown && <span>{t('home_keep_watching')}</span>}</span>
+      {r && <RainGauge mm={r.rain_past_24h || 0} demo={r.rain_mode === 'ditwah'} />}
       <span className="st-foot">{rainLine && <span><Ic n="rain" /> {rainLine}</span>}<Ic n="next" size={26} /></span>
     </button>
   )
@@ -236,11 +236,10 @@ export function ResidentHome({ user, w, demo, go }) {
     <div className="page home">
       <header className="home-head">
         <h1>{user?.name ? `${t('hello')}, ${user.name}` : 'GeoCrack'}</h1>
-        <NbriChip district={w.where?.gn?.district} />
       </header>
       <div className="bento">
         {w.where && <HomeStatus w={w} demo={demo} go={go} c={c} n={n} />}
-        <section className={`where-tile${w.where ? '' : ' alone'}`}><WherePicker w={w} compact /></section>
+        <section className={`where-tile${w.where ? '' : ' alone'}`}><WherePicker w={w} compact /><NbriChip district={w.where?.gn?.district} /></section>
         <button className="report-tile spot" onClick={() => go('crack')}>
           <CrackArt />
           <span className="rt-text"><strong>{t('web_h_resident')}</strong><span>{t('web_sub_resident')}</span></span>
@@ -432,7 +431,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
           <h2>{t(`hub_lv_${overall}`)}</h2></div>
         {reasons.length > 0 && <ul className="hub-reasons">{reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
         {wr && !wr.ok && <OfficialStatus w={wr} />}
-        {compound && <p className="hub-compound">{t('hub_compound')}{' '}
+        {compound && <p className="hub-compound"><span>{t('hub_compound')}</span>
           <button className="btn small" onClick={() => go('crack')}><Ic n="slope" /> {t('tile_crack')}</button></p>}
       </section>
 

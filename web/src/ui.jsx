@@ -22,7 +22,7 @@ float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.);
 float fbm(vec2 p){ float s=0.,a=.55; for(int i=0;i<5;i++){ s+=a*n(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.45; } return s; }
 float jag(float y){ return (n(vec2(y*4.,3.))-.5)*.16+(n(vec2(y*17.,9.))-.5)*.05+(n(vec2(y*60.,1.))-.5)*.012; }
 vec3 pal(float t){ t=fract(t)*5.;
-  vec3 a=vec3(.035,.16,.20),b=vec3(.05,.42,.45),c=vec3(.80,.90,.84),d=vec3(.95,.62,.38),e=vec3(.50,.16,.33);
+  vec3 a=vec3(.03,.09,.07),b=vec3(.03,.38,.25),c=vec3(.10,.72,.44),d=vec3(.71,.96,.32),e=vec3(.05,.30,.20);
   float f=smoothstep(0.,1.,fract(t));
   if(t<1.) return mix(a,b,f); if(t<2.) return mix(b,c,f); if(t<3.) return mix(c,d,f); if(t<4.) return mix(d,e,f); return mix(e,a,f); }
 void main(){
