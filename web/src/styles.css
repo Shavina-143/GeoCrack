@@ -1,4 +1,4 @@
-/* GeoCrack web. The design is described in redesign/DESIGN.md.
+/* GeoCrack web. The design is described in docs/DESIGN.md.
    Rule 1: the interface is near-black with lime for actions. Red, amber and yellow mean danger level and nothing else.
            Lime and emerald are the brand, never "safe": "no warning" is always drawn in neutral grey.
    Rule 2: one loud thing per page (the ground map on the start screens, the status card on home, the queue for officers).
