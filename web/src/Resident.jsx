@@ -1,12 +1,14 @@
 import { Ic } from './icons'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { captcha, get, photoUrl, postForm, store, waitForJob } from './api'
+import { get, photoUrl, postForm, store } from './api'
 import { SecureImg } from './Secure'
 import 'leaflet/dist/leaflet.css'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, LEVEL_NUM, NbriAlert, PhotoPicker, Progress, RainBar, StepHead, VoiceNote, shrinkPhoto } from './common'
+import { EmergencyCard, LEVEL_NUM, RainBar, shrinkPhoto } from './common'
 import { useT } from './i18n'
+import { flush, useOutbox } from './outbox'
+import { TrackCard, useMyTrack } from './Tracker'
 import { useEscape } from './ui'
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
@@ -82,34 +84,6 @@ function useWhere(lang) {
     setPoint: (lat, lng) => useHere(lat, lng, 'map'), pickDemo, addr, addrState, editAddr }
 }
 
-/* Hero status chip: is this district in today's NBRI warning? */
-export function NbriChip({ district }) {
-  const { t, lang } = useT()
-  const [n, setN] = useState(null)
-  useEffect(() => { if (district) get('/api/nbri', { lang, district }).then(setN).catch(() => setN(null)) }, [district, lang])
-  if (!n?.reachable || !n.your_district) return null
-  if (n.expired || n.no_warning) return <span className="hero-chip"><Ic n="gov" /> {t(n.expired ? 'nbri_expired' : 'nbri_no_warning')}</span>
-  return n.your_district_warned
-    ? <span className="hero-chip warn"><span className="pulse" />{t('nbri_your_district')} ({n.your_district})</span>
-    : <span className="hero-chip"><Ic n="gov" /> {t('nbri_not_your_district')} ({n.your_district})</span>
-}
-
-/* Shown before the camera opens: safety first, then what makes a photo useful (the AI compares
-   the crack against a coin). Same three lines as the assistant's photo answer. */
-function PhotoTips() {
-  const { t } = useT()
-  return (
-    <div className="notice warn photo-tips" style={{ marginBottom: '.8rem' }}>
-      <span className="ico"><Ic n="camera" /></span>
-      <ol>
-        <li><b>{t('tip_safe')}</b></li>
-        <li>{t('tip_coin')}</li>
-        <li>{t('tip_two')}</li>
-      </ol>
-    </div>
-  )
-}
-
 function ClickToPick({ onPick }) {
   useMapEvents({ click: e => onPick([e.latlng.lat, e.latlng.lng]) })
   return null
@@ -122,13 +96,13 @@ function MapPicker({ start, onDone, onClose }) {
   return (
     createPortal(<div className="modal" role="dialog" aria-modal="true" aria-label={t('web_pick_map')}>
       <div className="modal-card">
-        <h3>{t('web_pick_map')}</h3>
+        <h3 aria-level="2">{t('web_pick_map')}</h3>
         <p className="small muted" style={{ margin: '.2rem 0 .6rem' }}>{t('web_pick_map_help')}</p>
         <div className="pick-map">
           <MapContainer center={pt || [7.0, 80.7]} zoom={pt ? 12 : 8}>
             <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
             <ClickToPick onPick={setPt} />
-            {pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />}
+            {pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#C62828', fillOpacity: 1 }} />}
           </MapContainer>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: '.8rem' }}>
@@ -142,25 +116,25 @@ function MapPicker({ start, onDone, onClose }) {
 
 const LOC_MSG = { denied: 'web_loc_denied', unavailable: 'web_loc_unavailable', insecure: 'web_loc_insecure' }
 
-export function WherePicker({ w, compact }) {
+export function WherePicker({ w, compact, quiet }) {
   const { t } = useT()
   const [mapOpen, setMapOpen] = useState(false)
   return (
     <div>
       <div className="row">
-        <button className="btn primary" onClick={w.locate}><Ic n="pin" /> {t('use_location')}</button>
+        <button className={`btn${w.where?.src === 'gps' ? '' : ' primary'}`} onClick={w.locate}><Ic n="pin" /> {t('use_location')}</button>
         <button className="btn" onClick={() => setMapOpen(true)}><Ic n="map" /> {t('web_pick_map')}</button>
         {w.locState === 'wait' && <span className="small muted">{t('location_wait')}</span>}
       </div>
       {LOC_MSG[w.locState] && <div className="notice warn small" style={{ marginTop: '.6rem' }}><span className="ico"><Ic n="pin" /></span><div>{t(LOC_MSG[w.locState])}</div></div>}
       {mapOpen && <MapPicker start={w.where} onClose={() => setMapOpen(false)} onDone={([lat, lng]) => { w.setPoint(lat, lng); setMapOpen(false) }} />}
-      <div className={`here-box${w.where ? ' ok' : ''}`} aria-live="polite">
+      {!(quiet && !w.where && !w.pending && w.locState !== 'wait') && <div className={`here-box${w.where ? ' ok' : ''}`} aria-live="polite">
         {w.pending || w.locState === 'wait' ? <span className="muted"><Ic n="wait" /> {t('location_wait')}</span>
           : w.where ? <>
             <span className="here-src"><Ic n={{ gps: 'pin', map: 'map' }[w.where.src] || 'demo'} /> {t({ gps: 'web_using_gps', map: 'web_using_map' }[w.where.src] || 'web_using_demo')}</span>
             <b>{w.where.gn_line}</b>
             <span className="small muted">{t('sent_to_gn')}: <b>{(w.where.gn_line || '').split(' · ')[0]}</b></span>
-            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--warn, #9a5b00)' }}><Ic n="warn" /> {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}
+            {w.where.src === 'gps' && w.where.acc > 1000 && <span className="small" style={{ color: 'var(--amber-ink)' }}><Ic n="warn" /> {t('web_loc_rough').replace('{km}', Math.round(w.where.acc / 1000))}</span>}
             {w.where.src !== 'demo' && w.editAddr && <label className="addr-field">
               <span className="small">{t('addr_label')}</span>
               <input className="input" value={w.addr} maxLength={200} onChange={e => w.editAddr(e.target.value)}
@@ -168,7 +142,7 @@ export function WherePicker({ w, compact }) {
               <span className="small muted">{w.addrState === 'found' ? t('addr_found') : w.addrState === 'none' ? t('addr_none') : ''} {t('addr_gn_note')}</span>
             </label>}</>
           : <span className="muted">{t('web_no_place')}</span>}
-      </div>
+      </div>}
       <details className="demo-places">
         <summary>{t('web_demo_places')}</summary>
         <select className="input" value={w.demo || ''} onChange={e => e.target.value && w.pickDemo(e.target.value)} aria-label={t('web_demo_places')}>
@@ -182,18 +156,9 @@ export function WherePicker({ w, compact }) {
 
 /* One id per submission: pressing "Try again" after a network error resends the SAME report,
    and the server answers with the saved one instead of making a duplicate. */
-const newRef = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+export const newRef = () => (window.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
 
-function SavedNote({ saved, err, onRetry, running }) {
-  const { t } = useT()
-  return <>
-    {saved?.ref && <div className="notice ok" style={{ marginTop: '.8rem' }} role="status"><span className="ico"><Ic n="ok" /></span><div><b>{t('as_saved_ref').replace('{ref}', saved.ref)}</b></div></div>}
-    {err && <div className="notice bad" style={{ marginTop: '.8rem' }} role="alert"><div>{err}</div>
-      {onRetry && !running && <button className="btn" style={{ marginLeft: 'auto' }} onClick={onRetry}><Ic n="refresh" /> {t('web_retry')}</button>}</div>}
-  </>
-}
-
-function Result({ r }) {
+export function Result({ r }) {
   const { t } = useT()
   const label = t(`level_${r.level}`)
   const [head, ...rest] = label.split(' - ')
@@ -212,7 +177,7 @@ function Result({ r }) {
       {r.message && <div className="msg"><div className="small muted" style={{ marginBottom: '.2rem' }}>{t('your_message')}</div>{r.message}</div>}
       <div className="body">
         <div>
-          {r.reasons?.length > 0 && <><h3>{t('reasons')}</h3><ul>{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+          {r.reasons?.length > 0 && <><h3 aria-level="2">{t('reasons')}</h3><ul>{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
           {r.signs && <p className="small muted">{t('ai_saw')}: {r.signs}</p>}
           {r.assessment_text && r.assessment_status !== 'AI_UNAVAILABLE' && <p className="small muted"><Ic n="info" /> {r.assessment_text}</p>}
         </div>
@@ -248,164 +213,18 @@ export function NoSignal({ where, note }) {
   )
 }
 
-export function SignForm({ where, demo, onSent }) {
+/* When this place already has a photo that is due again: show it, so the new one is taken from the same angle. */
+export function Followup({ where }) {
   const { t, lang } = useT()
-  const [photo, setPhoto] = useState(null)
-  const [note, setNote] = useState('')
-  const [voice, setVoice] = useState(null)
-  const [job, setJob] = useState(null)
-  const [err, setErr] = useState('')
-  const [result, setResult] = useState(null)
   const [fp, setFp] = useState(null)
-  const [saved, setSaved] = useState(null)
-  const [phone, setPhone] = useState('')
-  const ref = useRef(null)
-  useEffect(() => { ref.current = null }, [photo])     // a new photo is a new report
-  useEffect(() => {
-    if (!where?.spot_id) return
-    setResult(null)
-    get('/api/followup', { spot_id: where.spot_id, lang }).then(setFp).catch(() => setFp(null))
-  }, [where?.spot_id])
-
-  const send = async () => {
-    setErr('')
-    if (!photo) return setErr(t('need_photo'))
-    const form = new FormData()
-    form.append('photo', photo)
-    if (voice) form.append('audio', voice, 'note.wav')
-    form.append('note', note); form.append('lang', lang); form.append('demo', demo ? 'true' : 'false')
-    form.append('address', where.address || '')
-    if (where.src === 'demo') form.append('spot_id', where.spot_id)
-    form.append('lat', where.lat); form.append('lng', where.lng)
-    if (!ref.current) ref.current = newRef()
-    form.append('client_ref', ref.current)
-    form.append('contact_phone', phone)
-    form.append('recaptcha', await captcha('report'))
-    setResult(null); setSaved(null)
-    setJob({ state: 'running', steps: [{ key: 'pstep_received', done: false }] })
-    let stored = null
-    try {
-      const r = await postForm('/api/report', form)
-      stored = r; setSaved(r)                    // saved on the server: never "failed" from here on
-      const s = await waitForJob(r.job, setJob)
-      if (s.state === 'done') { setResult(s.result); ref.current = null; setPhoto(null); setNote(''); setVoice(null); onSent?.() }
-      else setErr(t('error_check'))
-    } catch (e) {
-      setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
-      // Not saved -> say so and offer the same submission again. Saved -> it is safe in My reports.
-      setErr(stored ? t('as_pending') : e.code === 'too_many' ? t('too_many') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
-    }
-  }
-  const running = job?.state === 'running'
+  useEffect(() => { if (where?.spot_id) get('/api/followup', { spot_id: where.spot_id, lang }).then(setFp).catch(() => setFp(null)) }, [where?.spot_id])
+  if (!fp?.due) return null
   return (
-    <>
-      <StepHead n="2">{t('step_photo2')}</StepHead>
-      {fp?.due && (
-        <div className="notice warn" style={{ marginBottom: '.8rem' }}>
-          {fp.previous && <SecureImg src={photoUrl('report', fp.previous.id)} alt="" style={{ width: 110, borderRadius: 10 }} />}
-          <div><b>{t('followup_needed')}</b>{fp.previous && <div className="small">{t('previous_photo')} · {fp.previous.at}</div>}
-            <div className="small">{t('same_angle_hint')}</div></div>
-        </div>
-      )}
-      {!photo && <PhotoTips />}
-      <PhotoPicker file={photo} onChange={setPhoto} />
-      <StepHead n="3">{t('step_note')}</StepHead>
-      <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={t('describe_note')} aria-label={t('describe_note')} />
-      <div style={{ marginTop: '.6rem' }}><VoiceNote value={voice} onChange={setVoice} /></div>
-      <div style={{ marginTop: '.8rem' }}><CallBack value={phone} onChange={setPhone} /></div>
-      <div style={{ marginTop: '1.2rem' }}>
-        <button className="btn primary big" onClick={send} disabled={running || !where}>{running ? t('web_sending') : t('check_button')}</button>
-      </div>
-      <SavedNote saved={saved} err={err} running={running} onRetry={saved ? null : send} />
-      {job && running && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_title')} steps={job.steps} state={job.state} /></div>}
-      {job?.heard && <p className="small muted">{t('voice_heard')}: “{job.heard}”</p>}
-      {result && <Result r={result} />}
-      <NoSignal where={where} note={note} />
-    </>
-  )
-}
-
-function Choice({ name, options, value, onChange, label }) {
-  return (
-    <fieldset className="tick" data-qa={name}>
-      <legend>{label}</legend>
-      {options.map(([v, text]) => (
-        <label key={v} className={value === v ? 'on' : ''}>
-          <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
-          <span className="box" aria-hidden="true">{value === v ? '✓' : ''}</span>{text}
-        </label>))}
-    </fieldset>
-  )
-}
-
-const BLOCKAGES = ['completely_blocked', 'one_lane_blocked', 'passable_with_caution']
-const ROAD_TYPES = ['mud_or_landslide_debris', 'flood_water', 'fallen_tree', 'rocks_or_rockfall', 'road_collapse_or_crack', 'other']
-
-export function RoadForm({ where }) {
-  const { t, lang } = useT()
-  const [blockage, setBlockage] = useState('')
-  const [kind, setKind] = useState('')
-  const [photo, setPhoto] = useState(null)
-  const [road, setRoad] = useState('')
-  const [note, setNote] = useState('')
-  const [voice, setVoice] = useState(null)
-  const [job, setJob] = useState(null)
-  const [done, setDone] = useState(null)
-  const [err, setErr] = useState('')
-  const [saved, setSaved] = useState(null)
-  const ref = useRef(null)
-  useEffect(() => { ref.current = null }, [photo])
-  const send = async () => {
-    setErr('')
-    if (!photo) return setErr(t('need_photo'))
-    const form = new FormData()
-    form.append('photo', photo)
-    if (voice) form.append('audio', voice, 'note.wav')
-    form.append('note', note); form.append('road', road); form.append('lang', lang)
-    form.append('address', where.address || '')
-    form.append('blockage', blockage === 'unsure' ? '' : blockage); form.append('hazard_type', kind)
-    form.append('lat', where.lat); form.append('lng', where.lng)
-    if (!ref.current) ref.current = newRef()
-    form.append('client_ref', ref.current)
-    setDone(null); setSaved(null)
-    setJob({ state: 'running', steps: [{ key: 'pstep_received', done: false }] })
-    let stored = null
-    try {
-      const r = await postForm('/api/road', form)
-      stored = r; setSaved(r)
-      const s = await waitForJob(r.job, setJob)
-      if (s.state === 'done') { setDone(s.result); ref.current = null; setPhoto(null); setRoad(''); setNote(''); setVoice(null); setBlockage(''); setKind('') } else setErr(t('error_check'))
-    } catch (e) {
-      setJob(j => ({ ...(j || { steps: [] }), state: 'failed' }))
-      setErr(stored ? t('as_pending') : e.code === 'too_many' ? t('too_many') : e.code === 'save_failed' ? t('save_failed') : e.status ? t('error_check') : t('send_unsure'))
-    }
-  }
-  const running = job?.state === 'running'
-  return (
-    <>
-      <StepHead n="2">{t('step_photo2')}</StepHead>
-      <PhotoPicker file={photo} onChange={setPhoto} />
-      <StepHead n="3">{t('step_note')}</StepHead>
-      <Choice name="blockage" label={t('web_q_blocked')} value={blockage} onChange={setBlockage}
-        options={[...BLOCKAGES.map(b => [b, t(`blk_${b}`)]), ['unsure', t('web_not_sure')]]} />
-      <Choice name="kind" label={t('web_q_type')} value={kind} onChange={setKind}
-        options={ROAD_TYPES.map(k => [k, t(`ht_${k}`)])} />
-      <label className="field"><span>{t('road_name')}</span><input className="input" value={road} onChange={e => setRoad(e.target.value)} /></label>
-      <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder={t('describe_note')} aria-label={t('describe_note')} />
-      <div style={{ marginTop: '.6rem' }}><VoiceNote value={voice} onChange={setVoice} /></div>
-      <div style={{ marginTop: '1.2rem' }}>
-        <button className="btn primary big" onClick={send} disabled={running || !where}>{running ? t('web_sending') : t('send_road')}</button>
-      </div>
-      <SavedNote saved={saved} err={err} running={running} onRetry={saved ? null : send} />
-      {job && running && <div style={{ marginTop: '1rem' }}><Progress title={t('progress_road')} steps={job.steps} state={job.state} /></div>}
-      {done && (
-        <div className="notice ok" style={{ marginTop: '1rem' }}>
-          <span className="ico"><Ic n="ok" /></span>
-          <div><b>{t('road_sent')}</b><div className="small">{t('ai_saw')}: {done.type} · {done.blockage_text} · <Ic n="gov" /> {done.gn}</div></div>
-        </div>
-      )}
-    </>
-  )
+    <div className="notice warn">
+      {fp.previous && <SecureImg src={photoUrl('report', fp.previous.id)} alt="" style={{ width: 110, borderRadius: 10 }} />}
+      <div><b>{t('followup_needed')}</b>{fp.previous && <div className="small">{t('previous_photo')}: {fp.previous.at}</div>}
+        <div className="small">{t('same_angle_hint')}</div></div>
+    </div>)
 }
 
 function untilText(iso, t) {
@@ -456,82 +275,70 @@ function Timeline({ r }) {
   )
 }
 
-export function MyReports({ refresh, onUpdate }) {
+/* Reports kept on this phone until the signal returns. */
+export function Waiting() {
+  const { t } = useT()
+  const { items, sent } = useOutbox()
+  const [busy, setBusy] = useState(false)
+  if (!items.length) return sent ? <p className="notice ok" role="status"><Ic n="ok" /> {t('of_sent')}</p> : null
+  return (
+    <section className="notice warn waiting" role="status"><Ic n="signal" size={24} />
+      <div className="grow"><b>{fill(t('of_waiting'), { n: items.length })}</b><div className="small">{items.map(i => i.label).join(', ')}</div></div>
+      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); await flush(); setBusy(false) }}><Ic n="send" /> {t('of_try')}</button></section>)
+}
+
+/* Every report sent by this person or from this phone, each with its four steps. What needs an answer comes first. */
+export function MyReports({ user, refresh, onUpdate, onSignUp }) {
   const { t, lang } = useT()
-  const [items, setItems] = useState(null)
+  const [more, setMore] = useState({})              // the longer record, for people who signed in
   const [helps, setHelps] = useState([])
   const [, tick] = useState(0)
   const [again, setAgain] = useState(0)
   const [q, setQ] = useState('')
-  useEffect(() => { get('/api/my_reports', { lang }).then(setItems).catch(() => setItems([])) }, [lang, refresh, again])
-  useEffect(() => { get('/api/my_assist', { lang }).then(setHelps).catch(() => setHelps([])) }, [lang, refresh])
+  const items = useMyTrack(`${refresh}-${again}`)
+  useEffect(() => {
+    if (!user) return
+    get('/api/my_reports', { lang }).then(x => setMore(Object.fromEntries(x.map(r => [r.id, r])))).catch(() => {})
+    get('/api/my_assist', { lang }).then(setHelps).catch(() => setHelps([]))
+  }, [lang, refresh, again, user?.token])
   useEffect(() => { const id = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(id) }, [])
   if (items === null) return <p className="muted">{t('web_loading')}</p>
   const key = q.trim().toLowerCase().replace(/^#/, '')
   const hit = x => !key || `${x.ref} ${x.place || ''}`.toLowerCase().includes(key)
-  const shownHelps = helps.filter(hit)
+  const asks = r => more[r.id]?.info_request && !more[r.id].info_request.answered
+  const list = items.filter(hit).sort((a, b) => (asks(b) ? 1 : 0) - (asks(a) ? 1 : 0))
   return (
-    <div className="section" style={{ marginTop: 0 }}>
-      {!items.length && <div className="empty">{t('no_my_reports')}</div>}
-      {items.length + helps.length > 2 && <input className="input mr-search" value={q} onChange={e => setQ(e.target.value)} placeholder={`${t('my_search')} (GC-…)`} aria-label={t('my_search')} />}
-      {items.filter(hit).map(r => (
-        <div key={r.id} className={`item lv-${r.level}`}>
-          <Dot level={r.level} />
-          <div className="grow">
-            <h4>{r.place}</h4>
-            <div className="sub">{t(`level_${r.level}`)}{r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? ` (${t('as_temp')})` : ''} · {r.at}</div>
-            <div className="lines">
-              {r.assessment_text && <div className={r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' ? 'manual-box citizen small' : 'small muted'}>
-                {r.assessment_status === 'AI_UNAVAILABLE' && r.assessment_source !== 'MANUAL' && <b><Ic n="warn" /> {t('as_status_text')}<br /></b>}
-                {r.assessment_source === 'MANUAL' && <><Ic n="ok" /> </>}{r.assessment_text}
-                {r.review_note && <div><Ic n="note" /> “{r.review_note}”</div>}</div>}
-              <div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{r.ref}</span>
-                <span className={`badge cs cs-${r.cs}`}>{t(r.cs)}</span>{r.kind === 'sos' && <span className="badge sos-badge"><Ic n="sos" /> {t('tile_sos')}</span>}</div>
-              {r.info_request && !r.info_request.answered && <ReplyBox r={r} onDone={() => setAgain(x => x + 1)} />}
-              {r.info_request?.answered && <div className="small muted"><Ic n="ok" /> {t('mr_replied')}</div>}
-              {r.next_photo_at && (untilText(r.next_photo_at, t)
-                ? <div className="next-photo"><Ic n="clock" /> {fill(t('next_photo_in'), { t: untilText(r.next_photo_at, t) })}</div>
-                : <div className="next-photo due"><Ic n="camera" /> <b>{t('next_photo_due')}</b>
-                    {onUpdate && <button className="btn primary" onClick={() => onUpdate(r)}>{t('send_update')}</button>}</div>)}
-              {r.lines.map((l, i) => <div key={i}>{{ warn: <Ic n="warn" />, alert: <Ic n="notice" />, safe: <Ic n="school" /> }[l.kind]} {l.text}
-                {l.translated && <span className="badge mt" title={l.original}> {t('machine_translated_short')}</span>}</div>)}
-              {r.return && (
-                <div className="notice ok" style={{ marginTop: '.5rem' }}>
-                  <span className="ico"><Ic n="home" /></span>
-                  <div><b>{t('rs_return_allowed')}</b> <span className="small muted">({r.return.by}, {r.return.at})</span>
-                    <div><Ic n="note" /> “{r.return.note}” {r.return.translated && <span className="badge mt" title={`${t('original_text')}: ${r.return.original}`}>{t('machine_translated_short')}</span>}</div>
-                    <div className="small">{t('rs_return_watch')}</div></div>
-                </div>
-              )}
-              <Timeline r={r} />
-            </div>
-          </div>
-        </div>
-      ))}
-      {shownHelps.length > 0 && <>
-        <h3 className="sub-h"><Ic n="assist" /> {t('mr_help_title')}</h3>
-        {shownHelps.map(h => <div key={h.id} className="item lv-amber"><Dot level="amber" icon="assist" /><div className="grow">
-          <h4>{t(`as_${h.type}`)} · {h.people} <Ic n="person" /></h4><div className="sub">{h.place} · {h.at}</div>
-          <div className="lines"><div className="row" style={{ gap: '.35rem' }}><span className="badge ref">{h.ref}</span><span className={`badge cs cs-${h.cs}`}>{t(h.cs)}</span></div>
-            <Timeline r={h} /></div></div></div>)}
+    <div className="stack">
+      <Waiting />
+      {!user && <div className="notice"><Ic n="info" /><div className="grow">{t('trk_phone_only')}</div>
+        {onSignUp && <button className="btn" onClick={onSignUp}>{t('guest_signup')}</button>}</div>}
+      {!items.length && !helps.length && <div className="empty">{t('trk_none')}</div>}
+      {items.length + helps.length > 3 && <input className="input mr-search" value={q} onChange={e => setQ(e.target.value)} placeholder={`${t('my_search')} (GC-…)`} aria-label={t('my_search')} />}
+      {list.map(r => { const m = more[r.id]; return (
+        <TrackCard key={r.id} r={r}>
+          {m && <>
+            {asks(r) && <ReplyBox r={m} onDone={() => setAgain(x => x + 1)} />}
+            {m.info_request?.answered && <p className="small muted"><Ic n="ok" /> {t('mr_replied')}</p>}
+            {m.next_photo_at && (untilText(m.next_photo_at, t)
+              ? <p className="next-photo"><Ic n="clock" /> {fill(t('next_photo_in'), { t: untilText(m.next_photo_at, t) })}</p>
+              : <div className="next-photo due"><Ic n="camera" /> <b>{t('next_photo_due')}</b>
+                {onUpdate && <button className="btn" onClick={() => onUpdate(m)}>{t('send_update')}</button>}</div>)}
+            {m.lines.map((l, i) => <p key={i} className="small">{{ warn: <Ic n="warn" />, alert: <Ic n="notice" />, safe: <Ic n="school" /> }[l.kind]} {l.text}
+              {l.translated && <span className="badge mt" title={l.original}> {t('machine_translated_short')}</span>}</p>)}
+            {m.return && <div className="notice ok"><Ic n="home" /><div><b>{t('rs_return_allowed')}</b> <span className="small">({m.return.by}, {m.return.at})</span>
+              <div>“{m.return.note}” {m.return.translated && <span className="badge mt" title={`${t('original_text')}: ${m.return.original}`}>{t('machine_translated_short')}</span>}</div>
+              <div className="small">{t('rs_return_watch')}</div></div></div>}
+            <details className="timeline"><summary>{t('web_why')}</summary>
+              <p className="small">{t(`level_${m.level}`)}{m.assessment_status === 'AI_UNAVAILABLE' && m.assessment_source !== 'MANUAL' ? ` (${t('as_temp')})` : ''}. {m.assessment_text}</p>
+              {m.review_note && <p className="small"><Ic n="note" /> “{m.review_note}”</p>}</details>
+            <Timeline r={m} /></>}
+        </TrackCard>) })}
+      {helps.filter(hit).length > 0 && <>
+        <h2 className="group-h"><Ic n="assist" /> {t('mr_help_title')}</h2>
+        {helps.filter(hit).map(h => <article key={h.id} className="track-card"><header><h3 aria-level="2">{t(`as_${h.type}`)}, {h.people} <Ic n="person" /></h3><span className="badge ref">{h.ref}</span></header>
+          <p className="muted"><Ic n="pin" /> {h.place}<br /><Ic n="clock" /> {h.at}</p><p><b>{t(h.cs)}</b></p><Timeline r={h} /></article>)}
       </>}
     </div>
   )
 }
-
-function RoadsNear({ where }) {
-  const { t, lang } = useT()
-  const [items, setItems] = useState([])
-  useEffect(() => {
-    if (!where) return
-    get('/api/hazards_near', { lat: where.lat, lng: where.lng, lang }).then(setItems).catch(() => setItems([]))
-  }, [where?.lat, where?.lng, lang])
-  return (
-    <div className="section">
-      <h2>{t('traffic_ahead')}</h2>
-      {!items.length ? <div className="empty">{t('no_road_alerts')}</div> : items.map(h => <HazardItem key={h.id} h={h} />)}
-    </div>
-  )
-}
-
 export { useWhere }

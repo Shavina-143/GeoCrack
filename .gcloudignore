@@ -24,6 +24,7 @@ pages/
 app.py
 tests/
 tools/
+mcp_server/
 hello_gemini.py
 .streamlit/
 firebase.json

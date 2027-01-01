@@ -29,6 +29,8 @@ ACCOUNTS = {
 # Set before any app module is imported; values already set are never overwritten by a local .env file.
 os.environ.update({
     "GEMINI_API_KEY": FAKE_KEY, "GEMINI_API_KEY_BACKUP": "", "OFFICER_PIN": "",
+    "ROAR_API_KEY": "", "ROAR_BASE_URL": "",               # never the real Roar AI key from .env
+    "GOOGLE_GENAI_USE_VERTEXAI": "", "GOOGLE_CLOUD_PROJECT": "",      # and never the real Vertex AI project
     "OFFICER_ACCOUNTS": json.dumps(ACCOUNTS), "API_SECRET": "test-secret-only",
     "GEOCRACK_MET_FEED_FILE": str(ROOT / "tests" / "fixtures" / "met_warnings.json"),
     "GEOCRACK_ROAD_NEWS": "0", "SMTP_HOST": "",
@@ -95,6 +97,9 @@ def _install_fakes():
                                         "gust_max_24h": 30, "hourly_next": [0.5] * 24, "gust_hourly_next": [30] * 24}
     C.flood = lambda lat, lng: None
     C.cyclone = lambda: {"reachable": True, "events": []}
+    import core.voice as V
+    V.real_speak = getattr(V, 'real_speak', V._speak)
+    V._speak = call_gemini                               # no test asks Google for a voice
     import core.nbro_feed as NF
     NF.latest_notice = lambda *a, **k: {}
     NF.refresh_in_background = lambda *a, **k: ""

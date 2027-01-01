@@ -33,12 +33,22 @@ export function PageHead({ title, sub, onBack, back }) {
 
 /* The danger level as a number tile (3, 2, 1, 0). Things that are not a landslide level (roads, shelters,
    help requests) pass an icon instead, so their tile is never read as "Level 3". */
+/* "2026-12-31 01:36" from the server becomes "Today, 01:36" or "31 Dec, 01:36" in the reader's language. */
+export function when(s, lang) {
+  const d = new Date(String(s || '').replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return s || ''
+  const loc = { si: 'si-LK', ta: 'ta-LK' }[lang] || 'en-GB'
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5)
+  const day = days === 0 || days === -1 ? new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(days, 'day') : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })
+  return `${day[0].toUpperCase()}${day.slice(1)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+}
+
 export const Dot = ({ level, icon }) => <span className={`dot lv-${level || 'none'}${icon ? ' dot-ic' : ''}`} aria-hidden="true">{icon && <Ic n={icon} />}</span>
 
 export function StepHead({ n, children }) {
   // Labels already start with their number ("1 · Where is it?"); show that number in the circle.
   const m = typeof children === 'string' && children.match(/^\s*(\d+)\s*[·.)-]\s*(.*)$/)
-  return <div className="step-head"><span className="n">{m ? m[1] : n}</span><h3>{m ? m[2] : children}</h3></div>
+  return <div className="step-head"><span className="n">{m ? m[1] : n}</span><h3 aria-level="2">{m ? m[2] : children}</h3></div>
 }
 
 export function RainBar({ mm = 0 }) {
@@ -64,7 +74,7 @@ export function EmergencyCard({ hospitals }) {
   const { t } = useT()
   return (
     <div className="panel">
-      <h3 style={{ marginBottom: '.6rem' }}>{t('emergency')}</h3>
+      <h3 aria-level="2" style={{ marginBottom: '.6rem' }}>{t('emergency')}</h3>
       <div className="calls">
         {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}><Ic n="phone" /> {n} · {t(`em_${n}`)}</a>)}
       </div>
@@ -304,7 +314,7 @@ export function Progress({ title, steps, state }) {
   const { t } = useT()
   return (
     <div className="panel" aria-live="polite">
-      <h3 style={{ marginBottom: '.5rem' }}>{state === 'failed' ? t('pstep_failed') : title}</h3>
+      <h3 aria-level="2" style={{ marginBottom: '.5rem' }}>{state === 'failed' ? t('pstep_failed') : title}</h3>
       <ul className="progress">
         {steps.map((s, i) => (
           <li key={i} className={s.done ? 'done' : state === 'running' ? 'now' : ''}>
@@ -365,10 +375,11 @@ export function HazardItem({ h }) {
     <div className={`item lv-${h.status === 'cleared' ? 'green' : lv}`}>
       <Dot level={h.status === 'cleared' ? 'green' : lv} icon="road" />
       <div className="grow">
-        <h4>{h.type}{h.road ? ` · ${h.road}` : ''}</h4>
-        <div className="sub">{h.blockage_text} · {h.status_text} · {h.place}{h.km != null ? ` · ${h.km} km` : ''}</div>
+        <h4 aria-level="3">{h.type}{h.road ? `, ${h.road}` : ''}</h4>
+        <div className="sub">{h.blockage_text}, {h.status_text}<br />{h.place}{h.km != null ? `, ${h.km} km` : ''}</div>
+        {h.test && <span className="demo-tag"><Ic n="demo" /> {t('of_test_run')}</span>}
         {h.gn_note && <div className="lines"><Ic n="note" /> {h.gn_note}</div>}
-        <a className="small" href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} <Ic n="out" /></a>
+        <a className="btn" href={h.maps} target="_blank" rel="noreferrer"><Ic n="map" /> {t('open_maps')}</a>
       </div>
     </div>
   )

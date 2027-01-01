@@ -4,6 +4,7 @@ import App from './App'
 import '@fontsource-variable/yaldevi'
 import '@fontsource-variable/noto-sans-tamil'
 import './styles.css'
+import './theme.css'
 
 // After a new version goes live, a page that was left open asks for files that no longer exist: reload it, once a minute at most.
 window.addEventListener('vite:preloadError', e => {
