@@ -68,7 +68,7 @@ export function StayAlerted({ where }) {
   }
   return (
     <section className="stay panel">
-      <h3><Ic n="bell" /> {t('stay_title')}</h3>
+      <h3 aria-level="2"><Ic n="bell" /> {t('stay_title')}</h3>
       {!installed && <div className="stay-row">
         <div className="grow"><b>{t('install_title')}</b><div className="small muted">{iphone() ? t('install_ios') : `${t('install_sub')}${canInstall ? '' : ` ${t('install_menu')}`}`}</div></div>
         {canInstall && <button className="btn" onClick={install}><Ic n="download" /> {t('install_btn')}</button>}

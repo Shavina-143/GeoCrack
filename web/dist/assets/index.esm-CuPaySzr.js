@@ -1,4 +1,4 @@
-import{g as p,i as o,r as e}from"./index.esm2017-DfHtUB-Z.js";import{F as n,D as _,_ as m,a as g,b as A,c as v,d,e as f,f as E}from"./index.esm2017-DfHtUB-Z.js";var r="firebase",s="11.10.0";/**
+import{g as p,i,r as e}from"./index.esm2017-CHwCgsjz.js";import{F as _,S as n,D as m,_ as A,a as g,b as v,c as E,d as b,e as d,f,h as F}from"./index.esm2017-CHwCgsjz.js";var s="firebase",r="11.10.0";/**
  * @license
  * Copyright 2020 Google LLC
  *
@@ -13,4 +13,4 @@ import{g as p,i as o,r as e}from"./index.esm2017-DfHtUB-Z.js";import{F as n,D as
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */e(r,s,"app");export{n as FirebaseError,_ as _DEFAULT_ENTRY_NAME,m as _addComponent,g as _apps,A as _components,v as _getProvider,d as _registerComponent,f as _serverApps,E as getApp,p as getApps,o as initializeApp,e as registerVersion};
+ */e(s,r,"app");export{_ as FirebaseError,n as SDK_VERSION,m as _DEFAULT_ENTRY_NAME,A as _addComponent,g as _apps,v as _components,E as _getProvider,b as _isFirebaseServerApp,d as _registerComponent,f as _serverApps,F as getApp,p as getApps,i as initializeApp,e as registerVersion};

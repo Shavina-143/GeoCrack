@@ -69,8 +69,9 @@ def _new_client() -> genai.Client:
 
 
 def _key_problem(e: Exception) -> bool:
-    """Used-up allowance (429 RESOURCE_EXHAUSTED) or a rejected key (401/403): another key may help."""
-    if not isinstance(e, errors.APIError):
+    """Used-up allowance (429 RESOURCE_EXHAUSTED) or a rejected key (401/403): another key may help.
+    Vertex AI has no keys: there a 429 only means "busy right now", so it is retried and the next model is tried."""
+    if USE_VERTEX or not isinstance(e, errors.APIError):
         return False
     code = getattr(e, "code", None)
     return code in (401, 403) or (code == 429 and "RESOURCE_EXHAUSTED" in str(e))
@@ -215,6 +216,11 @@ def _call_gemini(contents, config=None, tries=2):
     raise last
 
 
+def _empty(response) -> bool:
+    """A "successful" answer with nothing in it: no text and no tool call."""
+    return not getattr(response, "function_calls", None) and not (getattr(response, "text", None) or "").strip()
+
+
 def _call_gemini_models(contents, config=None, tries=2):
     """Call Gemini with retries on 429/5xx or dropped connections (e.g. WinError 10053).
 
@@ -237,6 +243,9 @@ def _call_gemini_models(contents, config=None, tries=2):
                 if config is not None:
                     kwargs["config"] = config
                 response = client.models.generate_content(**kwargs)
+                if attempt < model_tries - 1 and _empty(response):    # happens now and then: ask once more
+                    print(f"Gemini ({model_name}) sent an empty answer, asking once more...", flush=True)
+                    continue
                 _active_model = model_name
                 return response
             except Exception as e:
@@ -401,6 +410,12 @@ HAZARD_PROMPT = (
     "blocked, passable with caution, or not blocked. Give a confidence from 0 to 1 and one "
     "sentence of visible evidence. If the photo is blurry, dark or does not show a road, set "
     "image_usable to false. Never say a road is safe."
+)
+
+# What does not count as a road hazard. The quick look and Roar AI get the same rule, so their answers can be compared.
+NOT_HAZARDS = (
+    "Normal traffic, parked vehicles, people, animals, shadows, wet tar, small potholes, old surface cracks and road "
+    "works signs are not hazards: answer none."
 )
 
 HAZARD_SCHEMA = {

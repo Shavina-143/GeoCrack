@@ -19,7 +19,7 @@ export function SituationCard({ where, demo }) {
   const n = v => (v == null ? '–' : Number(v).toLocaleString())
   return (
     <section className="sit-card">
-      <div className="row"><h3 className="grow"><Ic n="chart" /> {t('sit_title')}: {s.event_text || s.event}</h3>
+      <div className="row"><h3 aria-level="2" className="grow"><Ic n="chart" /> {t('sit_title')}: {s.event_text || s.event}</h3>
         {s.yours && <span className="badge sos-badge"><Ic n="pin" /> {t('sit_yours')}</span>}</div>
       <div className="sit-grid">
         {[['people_affected', 'sit_affected'], ['deaths', 'sit_deaths'], ['injured', 'sit_injured'], ['missing', 'sit_missing'],
@@ -41,7 +41,7 @@ export function Shelters({ where }) {
   useEffect(() => { get('/api/shelters', { lat: where?.lat, lng: where?.lng, lang }).then(setList).catch(() => setList([])) }, [where?.lat, where?.lng, lang])
   return (
     <section className="section" style={{ marginTop: '1rem' }}>
-      <h3 style={{ marginBottom: '.6rem' }}><Ic n="school" /> {t('shelters_title')}</h3>
+      <h3 aria-level="2" style={{ marginBottom: '.6rem' }}><Ic n="school" /> {t('shelters_title')}</h3>
       {list === null ? <p className="muted">{t('web_loading')}</p> : !list.length ? <div className="notice info"><span className="ico"><Ic n="school" /></span><div>
           {t('shelters_none_15')}
           {where?.lat != null && <div style={{ marginTop: '.5rem' }}>
@@ -52,7 +52,7 @@ export function Shelters({ where }) {
         : list.slice(0, 5).map(s => (
           <div key={s.id} className="item lv-green">
             <Dot level="green" icon="school" />
-            <div className="grow"><h4>{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
+            <div className="grow"><h4 aria-level="3">{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
               <div className="sub">{s.place}{s.km != null ? ` · ${s.km} km` : ''}{s.capacity ? ` · ${t('shelter_capacity')} ${s.capacity}` : ''}</div></div>
             <a className="btn" href={s.directions} target="_blank" rel="noreferrer"><Ic n="trip" /> {t('shelter_directions')}</a>
           </div>))}
@@ -73,7 +73,7 @@ export function Notices({ where }) {
       <div className="grow">
         <div className="warn-tags"><span className="warn-level">{t(`lvl_${n.level}`)}</span><span className="warn-kind">{t(`nk_${n.kind}`)}</span>
           {n.translated && <span className="warn-kind" title={n.original}>{t('machine_translated_short')}</span>}</div>
-        <h3>{n.title}</h3><p>{n.message}</p>
+        <h3 aria-level="2">{n.title}</h3><p>{n.message}</p>
         <div className="warn-meta small"><span><Ic n="gov" /> {t('notice_by')}: {n.by} (GN)</span><span><Ic n="pin" /> {n.area_text}</span><span><Ic n="clock" /> {n.at_text}</span></div>
       </div>
     </article>))
@@ -159,7 +159,7 @@ function PlaceSearch({ value, onChange }) {
         <div className="modal" role="dialog" aria-modal="true"><div className="modal-card">
           <div className="pick-map"><MapContainer center={[7.2, 80.7]} zoom={8}>
             <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            <Pick onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />}
+            <Pick onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#C62828', fillOpacity: 1 }} />}
           </MapContainer></div>
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: '.8rem' }}>
             <button className="btn" onClick={() => setMap(false)}>{t('web_cancel')}</button>
@@ -196,25 +196,25 @@ export function TripCheck({ where, demo }) {
           <div><b>{t('trip_passes')}:</b> {res.districts.join(' → ')}</div>
           <a className="btn primary" style={{ marginTop: '.7rem' }} href={res.maps} target="_blank" rel="noreferrer"><Ic n="map" /> {t('trip_maps')} <Ic n="out" /></a>
         </div>
-        <h3 className="sub-h"><Ic n="closed" /> {t('trip_roads')} ({res.roads.length})</h3>
+        <h3 aria-level="2" className="sub-h"><Ic n="closed" /> {t('trip_roads')} ({res.roads.length})</h3>
         {!res.roads.length ? <div className="notice info"><span className="ico"><Ic n="route" /></span><div>{t('trip_no_roads')}</div></div>
           : res.roads.map(r => r.verified ? <HazardItem key={r.id} h={r} /> : (
             <div key={r.id} className="item lv-amber"><Dot level="amber" icon="road" /><div className="grow">
-              <h4>{r.road} <span className="badge mt">{t('roads_unverified')}</span></h4><div className="sub">{r.title} · {r.place}</div>
+              <h4 aria-level="3">{r.road} <span className="badge mt">{t('roads_unverified')}</span></h4><div className="sub">{r.title} · {r.place}</div>
               <a className="small" href={r.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {r.source} <Ic n="out" /></a></div></div>))}
         {res.nbri.length > 0 && <>
-          <h3 className="sub-h"><Ic n="gov" /> {t('trip_nbri')}</h3>
+          <h3 aria-level="2" className="sub-h"><Ic n="gov" /> {t('trip_nbri')}</h3>
           {res.nbri.map((n, i) => <div key={i} className={`item lv-${{ 3: 'red', 2: 'amber', 1: 'yellow' }[n.level] || 'amber'}`}>
             <Dot level={{ 3: 'red', 2: 'amber', 1: 'yellow' }[n.level] || 'amber'} />
-            <div className="grow"><h4>{n.ds}, {n.district}</h4><div className="sub">{n.level ? t(lv[n.level]) : t('nbri_your_district')}</div></div></div>)}
+            <div className="grow"><h4 aria-level="3">{n.ds}, {n.district}</h4><div className="sub">{n.level ? t(lv[n.level]) : t('nbri_your_district')}</div></div></div>)}
         </>}
-        <h3 className="sub-h"><Ic n="warn" /> {t('trip_warnings')}</h3>
+        <h3 aria-level="2" className="sub-h"><Ic n="warn" /> {t('trip_warnings')}</h3>
         {!res.warnings.length && !res.notices.length ? <div className="notice info"><span className="ico"><Ic n="gov" /></span><div>{t('trip_no_warnings')}</div></div> : null}
         {res.warnings.map(w => <div key={w.id} className={`item lv-${LV[w.level]}`}><Dot level={LV[w.level]} icon="warn" /><div className="grow">
-          <h4>{t(`lvl_${w.level}`)} · {w.title}</h4><div className="sub">{w.summary}</div>
+          <h4 aria-level="3">{t(`lvl_${w.level}`)} · {w.title}</h4><div className="sub">{w.summary}</div>
           <a className="small" href={w.source_url} target="_blank" rel="noreferrer">{w.issuer} <Ic n="out" /></a></div></div>)}
         {res.notices.map(n => <div key={n.id} className={`item lv-${LV[n.level]}`}><Dot level={LV[n.level]} icon="notice" /><div className="grow">
-          <h4>{n.title}</h4><div className="sub">{n.message} · {n.area_text}</div></div></div>)}
+          <h4 aria-level="3">{n.title}</h4><div className="sub">{n.message} · {n.area_text}</div></div></div>)}
       </div>}
     </>
   )

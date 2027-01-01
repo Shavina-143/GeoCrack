@@ -1,12 +1,15 @@
 import { Ic } from './icons'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { captcha, get, postForm, store } from './api'
 import MapView from './MapView'
-import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto, StepHead } from './common'
-import { Pill, Terrain } from './ui'
+import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto } from './common'
+import Drive from './Drive'
+import Report from './Report'
+import { TrackCard, useMyTrack } from './Tracker'
+import { Pill } from './ui'
 import { useT } from './i18n'
 import { AssistForm, Notices, Shelters, SituationCard, TripCheck } from './Citizen2'
-import { MyReports, NbriChip, NoSignal, RoadForm, SignForm, WherePicker } from './Resident'
+import { MyReports, Waiting, WherePicker } from './Resident'
 import { StayAlerted } from './Stay'
 
 /* {x} placeholders in labels */
@@ -68,7 +71,7 @@ export function WarningCard({ w }) {
           <span className="warn-level">{t(`lvl_${w.level}`)}</span>
           <span className="warn-kind">{w.official ? (w.demo ? t('warn_demo_tag') : <><Ic n="ok" /> {t('warn_official_tag')}</>) : w.source === 'GDACS' ? t('warn_gdacs_tag') : t('warn_forecast_tag')}</span>
         </div>
-        <h3>{w.title}</h3>
+        <h3 aria-level="2">{w.title}</h3>
         <p className="warn-summary">{w.summary}</p>
         {w.advice?.length > 0 && <details className="warn-advice"><summary>{t('warn_advice')}</summary>
           <ul>{w.advice.map((a, i) => <li key={i}>{a}</li>)}</ul></details>}
@@ -141,14 +144,6 @@ function AllWarnings({ w: where, demo, onBack }) {
   )
 }
 
-// One "Warnings & weather" tile replaces NBRI warnings, Rainfall, Flood watch and Cyclone alert:
-// all four opened the same Hazard watch page (17 Dec). The old routes still work for old links.
-const TILES = [
-  ['sos', <Ic n="sos" />, 'tile_sos', 'red'], ['crack', <Ic n="slope" />, 'tile_crack', 'green'], ['hazard', <Ic n="warn" />, 'tile_hazard', 'blue'],
-  ['road', <Ic n="road" />, 'tile_road', 'gold'], ['closed', <Ic n="closed" />, 'tile_closed', 'gold'], ['trip', <Ic n="trip" />, 'tile_trip', 'green'],
-  ['notices', <Ic n="notice" />, 'tile_notices', 'gold'], ['assist', <Ic n="assist" />, 'tile_assist', 'red'], ['help', <Ic n="hospital" />, 'tile_help', 'red'],
-]
-
 function useTileStatus(where, demo) {
   const { lang } = useT()
   const [s, setS] = useState(null)
@@ -159,51 +154,44 @@ function useTileStatus(where, demo) {
   return s
 }
 
-/* One line at the top of home: is there a warning here, and how much rain is coming.
-   Never says "safe": the lowest message is "no warnings, keep watching". If nothing could be checked,
-   it says so in grey, never green. Taps open the warnings page. */
-function HomeStatus({ w, demo, go, c, n }) {
+/* The home page answers two questions in order: is there danger here, and what do I do now.
+   Never says "safe": the lowest message is "no warnings, keep watching". If nothing could be checked, it says so. */
+function HomeWarning({ w, demo, go, c, n }) {
   const { t } = useT()
   const wr = useWarnings(w.where, demo)
-  if (!w.where) return null
+  const [change, setChange] = useState(false)
+  const gave = useRef(w.where?.key)
+  useEffect(() => { if (w.where && w.where.key !== gave.current) { gave.current = w.where.key; setChange(false) } }, [w.where?.key])
+  if (!w.where && !w.pending && w.locState !== 'wait') return (
+    <section className="now lv-none"><p className="now-do"><Ic n="pin" /> {t('hm_no_place')}</p><WherePicker w={w} compact quiet /></section>)
   const r = c?.rain
   const here = wr?.here || []
   const rainLv = !r ? 0 : r.rain_past_24h >= 150 ? 3 : r.rain_past_24h >= 100 ? 2 : r.rain_past_24h >= 75 ? 1 : 0
   const nbriLv = n?.your_district_warned ? Math.min(3, n.ds_level || 1) : 0
   const offLv = Math.max(0, ...here.map(x => LV_RANK[x.level] || 0))
   const lvl = Math.max(rainLv, nbriLv, offLv)
-  const place = (w.where.gn_line || '').split(' · ')[0]
-  const loading = !wr || c === null || (n === null && !!w.where.gn?.district)
+  const place = (w.where?.gn_line || w.lastWhere?.gn_line || '').split(' · ')[0]
+  const loading = !w.where || !wr || c === null || (n === null && !!w.where.gn?.district)
   const unknown = !loading && !lvl && (wr && !wr.ok) && !r
   const first = here.find(x => (LV_RANK[x.level] || 0) === lvl)
   const title = loading ? t('web_loading') : unknown ? t('home_unknown') : lvl ? t(`hub_lv_${lvl}`) : fill(t('home_none'), { p: place })
   const why = lvl ? (nbriLv === lvl ? fill(t('hub_r_nbri'), { d: n.your_district }) : first ? first.title : fill(t('hub_r_rain'), { mm: Math.round(r?.rain_past_24h || 0), n: rainLv, line: [null, 75, 100, 150][rainLv] })) : ''
-  const whyDemo = lvl && nbriLv !== lvl && (first ? first.demo : r?.rain_mode === 'ditwah')
-  const rainLine = r ? fill(t('home_rain_next'), { mm: Math.round(r.rain_next_24h) }) : ''
-  const tone = loading || unknown ? 'grey' : LV_NAME[lvl]
-  // No warning is drawn in a neutral colour, not green: green could be read as "safe".
-  const tint = { red: '#FF6A5E', amber: '#FFA23F', yellow: '#FFD84A' }[tone] || '#6FA9AC'
+  const isDemo = lvl && nbriLv !== lvl && (first ? first.demo : r?.rain_mode === 'ditwah')
+  const tone = loading || unknown || !lvl ? 'none' : LV_NAME[lvl]
   return (
-    <button className={`status-tile lv-${tone}`} onClick={() => go('hazard')} aria-live="polite">
-      <Terrain mode="lines" tint={tint} split={.74} splitY={.5} open={lvl ? .5 + lvl * .4 : 0} density={16} />
-      <span className="st-top"><span className="st-lv">{lvl ? <><b>{lvl}</b>{t(`lvl_${LV_NAME[lvl]}`)}</> : <><Ic n="gov" /> {t('tile_hazard')}</>}</span></span>
-      <span className="st-main"><strong>{title}</strong>
-        {why && <span>{why}{whyDemo && <em>{first ? t('warn_demo_tag') : t('demo_ditwah_short')}</em>}</span>}
-        {!lvl && !loading && !unknown && <span>{t('home_keep_watching')}</span>}</span>
-      <span className="st-foot">{rainLine && <span><Ic n="rain" /> {rainLine}</span>}<Ic n="next" size={26} /></span>
-    </button>
-  )
-}
-
-/* A crack with a coin beside it: the photo we ask people to take. It opens a little when touched. */
-function CrackArt() {
-  return (
-    <svg className="crack-art" viewBox="20 0 300 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <path className="ca-hair" d="M171 118 L206 104 L222 112 L262 92 M158 170 L118 184 L102 178 L70 196" />
-      <path className="ca-gap" d="M176 -10 L166 28 L180 58 L164 92 L172 120 L150 150 L160 184 L138 214 L146 270 L168 270 L160 218 L180 186 L172 154 L192 122 L182 94 L200 58 L186 28 L198 -10 Z" />
-      <g className="ca-coin"><circle cx="228" cy="172" r="27" /><circle cx="228" cy="172" r="21" /></g>
-    </svg>
-  )
+    <section className={`now lv-${tone}`} aria-live="polite">
+      <p className="now-top">{lvl && !loading ? <b><Ic n={lvl === 3 ? 'sos' : 'warn'} size={24} /> {t(`lvl_${LV_NAME[lvl]}`)}</b> : <b><Ic n={loading ? 'wait' : unknown ? 'ask' : 'eye'} size={24} /> {t('tile_hazard')}</b>}
+        {!!isDemo && <em>{first ? t('warn_demo_tag') : t('demo_ditwah_short')}</em>}</p>
+      <h1>{title}</h1>
+      {why && <p className="now-why">{why}</p>}
+      {!loading && <p className="now-do"><Ic n={lvl === 3 ? 'walk' : 'ok'} /> <span><b>{t('hm_do')}: </b>{t(unknown ? 'hm_do_unknown' : `hm_do_${lvl}`)}</span></p>}
+      <div className="now-foot">
+        <button className="btn" onClick={() => go('hazard')}><Ic n="rain" /> {t('hm_details')}</button>
+        {lvl === 3 && <a className="btn" href="tel:117"><Ic n="phone" /> 117</a>}
+      </div>
+      <button className="now-place" aria-expanded={change} onClick={() => setChange(x => !x)}><Ic n="pin" /> <span>{place}</span> <u>{t('hm_change_place')}</u></button>
+      {change && <WherePicker w={w} compact />}
+    </section>)
 }
 
 export function ResidentHome({ user, w, demo, go }) {
@@ -211,48 +199,36 @@ export function ResidentHome({ user, w, demo, go }) {
   const c = useConditions(w.where, demo)
   const n = useNbri(w.where)
   const st = useTileStatus(w.where, demo)
-  const lv = st?.levels || {}
-  const word = lvl => (lvl ? t(`lvl_${lvl}`) : '')
-  const rain = c?.rain
-  // Each tile only flags its own warning; the warning itself is on that tile's page.
-  const RANK = { advisory: 0, yellow: 1, amber: 2, red: 3 }
-  const worst = ['heavy_rain', 'strong_wind', 'flood', 'cyclone', 'lightning', 'landslide'].map(k => lv[k]).filter(Boolean)
-    .sort((a, b) => (RANK[b] || 0) - (RANK[a] || 0))[0]
-  const hazHot = !!(n?.your_district_warned || worst || st?.cyclone_name || st?.situation_yours)
-  const info = {
-    hazard: n?.your_district_warned ? t('tile_warned') : worst ? word(worst) : st?.cyclone_name
-      || (rain ? fill(t('tile_hazard_rain'), { mm: Math.round(rain.rain_next_24h ?? 0) }) : ''),
-    closed: st ? fill(t('tile_closed_n'), { n: st.roads }) : '',
-    notices: st?.notices ? String(st.notices) : '',
-  }
-  const hot = { hazard: hazHot, closed: st?.roads > 0, notices: st?.notices > 0 }
-  const tile = ([k, icon, label]) => (
-    <button key={k} className={`tile spot${hot[k] ? ' hot' : ''}`} onClick={() => go(k)}>
-      <span className="tile-ico">{icon}</span>
-      <span className="tile-label">{t(label)}</span>
-      {info[k] && <span className="tile-info">{info[k]}</span>}
-    </button>)
+  const mine = useMyTrack(0)
+  const latest = mine?.[0]
+  const row = (k, icon, label, sub) => (
+    <button key={k} className="go-row" onClick={() => go(k)}><Ic n={icon} size={24} /><span><b>{t(label)}</b>{sub && <small>{sub}</small>}</span><Ic n="chevron" /></button>)
   return (
     <div className="page home">
-      <header className="home-head">
-        <h1>{user?.name ? `${t('hello')}, ${user.name}` : 'GeoCrack'}</h1>
-        <NbriChip district={w.where?.gn?.district} />
-      </header>
-      <div className="bento">
-        {w.where && <HomeStatus w={w} demo={demo} go={go} c={c} n={n} />}
-        <section className={`where-tile${w.where ? '' : ' alone'}`}><WherePicker w={w} compact /></section>
-        <button className="report-tile spot" onClick={() => go('crack')}>
-          <CrackArt />
-          <span className="rt-text"><strong>{t('web_h_resident')}</strong><span>{t('web_sub_resident')}</span></span>
-          <span className="btn primary big">{t('tile_crack')} <Ic n="next" /></span>
-        </button>
-        <button className="sos-tile" onClick={() => go('sos')}>
-          <Ic n="sos" size={40} /><span><strong>{t('tile_sos')}</strong><span>{t('sos_title')}</span></span>
-        </button>
-        {TILES.slice(2, 4).map(tile)}
+      <div className="home-main">
+        <HomeWarning w={w} demo={demo} go={go} c={c} n={n} />
+        <button className="report-cta" onClick={() => go('report')}>
+          <span className="cta-ic"><Ic n="camera" size={34} /></span><span><strong>{t('hm_report')}</strong><span>{t('hm_report_sub')}</span></span></button>
+        <Waiting />
+        {latest && <section><div className="group-row"><h2 className="group-h">{t('hm_latest')}</h2>
+          {mine.length > 1 && <button className="linkish" onClick={() => go('reports')}>{t('hm_all_mine')}</button>}</div>
+          <TrackCard r={latest} /></section>}
       </div>
-      <div className="tiles">{TILES.slice(4).map(tile)}</div>
-      <StayAlerted where={w.where} />
+      <div className="home-side">
+        <div className="go-list">
+          {row('drive', 'car', 'hm_drive', t('hm_drive_sub'))}
+          {row('map', 'map', 'hm_map', t('hm_map_sub'))}
+          {row('closed', 'closed', 'tile_closed', st ? fill(t('tile_closed_n'), { n: st.roads }) : '')}
+        </div>
+        <h2 className="group-h">{t('hm_more')}</h2>
+        <div className="go-list">
+          {row('assist', 'assist', 'tile_assist')}
+          {row('help', 'hospital', 'tile_help')}
+          {row('notices', 'notice', 'tile_notices', st?.notices ? String(st.notices) : '')}
+          {row('trip', 'trip', 'tile_trip')}
+        </div>
+        <StayAlerted where={w.where} />
+      </div>
     </div>
   )
 }
@@ -286,6 +262,7 @@ function SosScreen({ w, onBack }) {
   const [res, setRes] = useState(null)
   const [phone, setPhone] = useState('')
   const where = w.where
+  useEffect(() => { if (!w.where && !w.pending) w.locate() }, [])       // the phone looks for the place by itself; one tap then sends
   const send = async () => {
     setState('sending')
     const f = new FormData()
@@ -298,12 +275,12 @@ function SosScreen({ w, onBack }) {
   }
   const smsBody = `GeoCrack EMERGENCY: ground moving at ${where?.gn_line || ''} (${where?.lat?.toFixed(5)}, ${where?.lng?.toFixed(5)}).`
   return (
-    <Shell title={t('sos_title')} sub={t('sos_sub')} onBack={onBack} tone="sos">
+    <Shell title={t(state === 'sent' || state === 'offline' ? 'tile_sos' : 'sos_title')} sub={state === 'sent' || state === 'offline' ? '' : t('sos_sub')} onBack={onBack} tone="sos">
       {state === 'ask' || state === 'sending' ? (
         <div className="panel sos-panel">
-          {!w.lastWhere && <WherePicker w={w} compact />}
-          <button className="btn sos-btn" disabled={!where || state === 'sending'} onClick={send}>
-            {state === 'sending' ? t('web_sending') : <><Ic n="sos" /> {t('sos_send')}</>}
+          {!w.lastWhere && <WherePicker w={w} compact quiet />}
+          <button className="emergency" disabled={!where || state === 'sending'} onClick={send}>
+            <Ic n="sos" size={34} /><span><strong>{state === 'sending' ? t('web_sending') : t('sos_send')}</strong></span>
           </button>
           {where && <p className="sos-to"><Ic n="pin" /> <span>{t('sent_to_gn')}: <b>{(where.gn_line || '').split(' · ')[0]}</b></span></p>}
           <p className="sos-warn"><Ic n="warn" /> {t('sos_no_photo')}</p>
@@ -322,14 +299,14 @@ function SosScreen({ w, onBack }) {
               <div>{fill(t('sos_sent_sub'), { gn: res?.gn_line || '' })}</div></div></div>
             : <div className="notice bad big"><span className="ico"><Ic n="signal" /></span><div><b>{t('sos_offline')}</b></div></div>}
           <div className="panel sos-do">
-            <h3>{t('sos_do_title')}</h3>
+            <h3 aria-level="2">{t('sos_do_title')}</h3>
             <ol>{['sos_do_1', 'sos_do_2', 'sos_do_3'].map(k => <li key={k}>{t(k)}</li>)}</ol>
             <div className="calls">
               <a className="btn call big-call" href="tel:117"><Ic n="phone" /> {t('sos_call')}</a>
               {state === 'offline' && <a className="btn" href={`sms:?body=${encodeURIComponent(smsBody)}`}><Ic n="send" /> {t('send_sms')}</a>}
             </div>
           </div>
-          {res?.safe_places?.length > 0 && <div className="panel"><h3><Ic n="school" /> {t('sos_safe')}</h3><ul>{res.safe_places.map(p => <li key={p}>{p}</li>)}</ul></div>}
+          {res?.safe_places?.length > 0 && <div className="panel"><h3 aria-level="2"><Ic n="school" /> {t('sos_safe')}</h3><ul>{res.safe_places.map(p => <li key={p}>{p}</li>)}</ul></div>}
           <EmergencyCard hospitals={res?.hospitals} />
         </div>
       )}
@@ -357,7 +334,7 @@ function HourlyChart({ rain = [], gust = [] }) {
   const line = gust.map((g, i) => `${i ? 'L' : 'M'}${pad + bw * i + bw / 2},${y(g, gMax)}`).join(' ')
   return (
     <div className="panel">
-      <h3>{t('hub_hourly')}</h3>
+      <h3 aria-level="2">{t('hub_hourly')}</h3>
       <svg viewBox={`0 0 ${W} ${H}`} className="hourly" role="img" aria-label={t('hub_hourly')}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
         {rain.map((mm, i) => <rect key={i} x={pad + bw * i + 1} y={y(mm, rMax)} width={bw - 2} height={H - pad - y(mm, rMax)}
@@ -433,7 +410,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
         {reasons.length > 0 && <ul className="hub-reasons">{reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
         {wr && !wr.ok && <OfficialStatus w={wr} />}
         {compound && <p className="hub-compound">{t('hub_compound')}{' '}
-          <button className="btn small" onClick={() => go('crack')}><Ic n="slope" /> {t('tile_crack')}</button></p>}
+          <button className="btn small" onClick={() => go('report')}><Ic n="slope" /> {t('tile_crack')}</button></p>}
       </section>
 
       <div className="hub-grid">
@@ -462,7 +439,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
           </button>))}
       </div>
 
-      <h3 className="hub-sec">{t('hub_here_now')}</h3>
+      <h3 aria-level="2" className="hub-sec">{t('hub_here_now')}</h3>
       {tab === 'landslide' && (r ? <div className="panel"><RainBar mm={r.rain_past_24h} />
           <div className={`small ${r.rain_mode === 'ditwah' ? 'demo-note' : 'muted'}`}>{r.rain_mode === 'ditwah' ? <><Ic n="demo" /> {t('rain_demo_ditwah')}</> : t('rain_past')}</div></div>
         : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
@@ -471,7 +448,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
       {tab === 'storm' && (r ? <div className="panel"><WindBar kmh={r.gust_max_24h} /></div>
         : c && <div className="empty">{t('map_rain_unavailable')}</div>)}
 
-      <h3 className="hub-sec">{t('hub_official_box')}</h3>
+      <h3 aria-level="2" className="hub-sec">{t('hub_official_box')}</h3>
       {tab === 'landslide' && <NbriAlert district={w.where?.gn?.district} ds={w.where?.gn?.ds || ''} />}
       <WarningsHere where={w.where} demo={demo} filter={kinds} go={onBack} skipForecast quietWhenEmpty />
       {tab === 'storm' && sea.length > 0 && <section className="warnings"><h2><Ic n="sea" /> {t('hub_sea')}</h2>{sea.map(x => <WarningCard key={x.id} w={x} />)}</section>}
@@ -502,7 +479,7 @@ function RainScreen({ w, demo, onBack }) {
           <div className="stat"><div className="v">{Math.round(r.gust_max_24h)} <small>km/h</small></div><div className="k">{t('wind_gust')}</div></div>
         </div>
         <div className="panel">
-          <h3>{t('rain_hourly')}</h3>
+          <h3 aria-level="2">{t('rain_hourly')}</h3>
           <div className="bars" role="img" aria-label={t('rain_hourly')}>
             {r.hourly_next.map((mm, i) => <span key={i} style={{ height: `${Math.min(100, mm * 6 + 2)}%` }} title={`${mm} mm`} />)}
           </div>
@@ -525,7 +502,7 @@ function FloodScreen({ w, demo, onBack }) {
     <Shell title={t('flood_title')} sub={t('flood_sub')} onBack={onBack}>
       <WarningsHere where={w.where} demo={demo} filter={['flood']} go={onBack} skipForecast />
       <SituationCard where={w.where} demo={demo} />
-      <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('road')}><Ic n="road" /> {t('roads_report')}</button>
+      <button className="btn" style={{ marginTop: '1rem' }} onClick={() => onBack('report')}><Ic n="road" /> {t('roads_report')}</button>
       <OfficialNote which={['irrigation', 'dmc', 'met']} gov />
     </Shell>
   )
@@ -556,19 +533,19 @@ function ClosedRoadsScreen({ w, onBack }) {
   }, [lang, district])
   return (
     <Shell title={t('roads_title')} sub={w.where?.gn_line} onBack={onBack}>
-      <button className="btn primary" onClick={() => onBack('road')}><Ic n="road" /> {t('roads_report')}</button>
+      <button className="btn primary" onClick={() => onBack('report')}><Ic n="road" /> {t('roads_report')}</button>
       <p className="small muted" style={{ marginTop: '.8rem' }}><Ic n="pin" /> {t('roads_all')}</p>
-      <h3 className="sub-h"><Ic n="ok" /> {t('roads_verified')}</h3>
+      <h3 aria-level="2" className="sub-h"><Ic n="ok" /> {t('roads_verified')}</h3>
       {!d ? <p className="muted">{t('web_loading')}</p> : !d.verified.length ? <div className="empty">{t('no_road_alerts')}</div>
         : d.verified.map(h => <HazardItem key={h.id} h={h} />)}
-      <h3 className="sub-h"><Ic n="news" /> {t('roads_news')}</h3>
+      <h3 aria-level="2" className="sub-h"><Ic n="news" /> {t('roads_news')}</h3>
       {d && !d.news_ok && <div className="notice warn small"><span className="ico"><Ic n="news" /></span><div>{t('roads_news_off')}</div></div>}
       {d && d.news_ok && !d.news.length && <div className="empty">{t('roads_news_none_all')}</div>}
       {d?.news.map(n => (
         <div key={n.id} className="item lv-amber">
           <Dot level="amber" icon="road" />
           <div className="grow">
-            <h4>{n.road} {n.here && <span className="badge"><Ic n="pin" /> {t('roads_your_district')}</span>}</h4>
+            <h4 aria-level="3">{n.road} {n.here && <span className="badge"><Ic n="pin" /> {t('roads_your_district')}</span>}</h4>
             <div className="sub">{n.cause_text} · {n.status_text} · {n.place}{n.date ? ` · ${n.date}` : ''}</div>
             <div className="lines">{n.title}</div>
             <a className="small" href={n.source_url} target="_blank" rel="noreferrer">{t('roads_source')}: {n.source || 'link'} <Ic n="out" /></a>
@@ -581,25 +558,15 @@ function ClosedRoadsScreen({ w, onBack }) {
 }
 
 /* ---------- screens router ---------- */
-export function ResidentScreen({ screen, user, w, demo, go, onSignUp }) {
+export function ResidentScreen({ screen, user, w, demo, meta, go, onSignUp }) {
   const { t } = useT()
   const back = to => go(typeof to === 'string' ? to : 'home')
   const [sent, setSent] = useState(0)
   switch (screen) {
     case 'sos': return <SosScreen w={w} onBack={back} />
-    case 'crack': return (
-      <Shell title={t('tile_crack')} sub={t('web_sub_resident')} onBack={back}>
-        <StepHead n="1">{t('step_where')}</StepHead>
-        <div className="panel"><WherePicker w={w} /></div>
-        <SignForm where={w.where} demo={demo} onSent={() => setSent(s => s + 1)} />
-      </Shell>)
-    case 'road': return (
-      <Shell title={t('tile_road')} sub={t('web_roads_sub')} onBack={back}>
-        <StepHead n="1">{t('step_where')}</StepHead>
-        <div className="panel"><WherePicker w={w} /></div>
-        <RoadForm where={w.where} />
-        <NoSignal where={w.where} />
-      </Shell>)
+    case 'report': case 'report2': case 'report3':
+      return <Report step={Number(screen.slice(6)) || 1} go={go} w={w} demo={demo} onSent={() => setSent(s => s + 1)} />
+    case 'drive': return <Drive meta={meta} onBack={back} />
     case 'warnings': return <AllWarnings w={w.where} demo={demo} onBack={back} />
     case 'closed': return <ClosedRoadsScreen w={w} onBack={back} />
     case 'hazard': return <HazardHub w={w} demo={demo} onBack={back} go={go} initial="auto" />
@@ -628,16 +595,10 @@ export function ResidentScreen({ screen, user, w, demo, go, onSignUp }) {
     case 'notices': return (
       <Shell title={t('notices_title')} sub={t('notices_sub')} onBack={back}><div className="stack"><Notices where={w.where} /></div></Shell>)
     case 'map': return (
-      <div className="page screen screen-map"><PageHead title={t('map_page')} sub={t('web_map_sub')} /><div className="page-body"><MapView demo={demo} where={w.where} /></div></div>)
-    case 'reports': if (!user) return (
-      <div className="page screen"><PageHead title={t('my_reports')} sub={t('web_reports_sub')} />
-        <div className="page-body"><div className="notice info big"><span className="ico"><Ic n="person" /></span><div>
-          <b>{t('guest_reports')}</b>
-          {onSignUp && <div style={{ marginTop: '.6rem' }}><button className="btn primary" onClick={onSignUp}><Ic n="person" /> {t('guest_signup')}</button></div>}
-        </div></div></div></div>)
-      return (
-      <div className="page screen"><PageHead title={t('my_reports')} sub={t('web_reports_sub')} />
-        <div className="page-body"><MyReports refresh={sent} onUpdate={r => { if (r.lat != null) w.setPoint(r.lat, r.lng); go('crack') }} /></div></div>)
+      <div className="page screen screen-map"><PageHead title={t('mp_title')} sub={t('hm_map_sub')} /><div className="page-body"><MapView demo={demo} where={w.where} /></div></div>)
+    case 'reports': return (
+      <div className="page screen"><PageHead title={t('nav_mine')} />
+        <div className="page-body"><MyReports user={user} refresh={sent} onSignUp={onSignUp} onUpdate={r => { if (r.lat != null) w.setPoint(r.lat, r.lng); go('report') }} /></div></div>)
     default: return <ResidentHome user={user} w={w} demo={demo} go={go} />
   }
 }

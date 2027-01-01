@@ -22,7 +22,7 @@ float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.);
 float fbm(vec2 p){ float s=0.,a=.55; for(int i=0;i<5;i++){ s+=a*n(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.45; } return s; }
 float jag(float y){ return (n(vec2(y*4.,3.))-.5)*.16+(n(vec2(y*17.,9.))-.5)*.05+(n(vec2(y*60.,1.))-.5)*.012; }
 vec3 pal(float t){ t=fract(t)*5.;
-  vec3 a=vec3(.035,.16,.20),b=vec3(.05,.42,.45),c=vec3(.80,.90,.84),d=vec3(.95,.62,.38),e=vec3(.50,.16,.33);
+  vec3 a=vec3(.60,.82,.83),b=vec3(.78,.91,.90),c=vec3(.96,.98,.95),d=vec3(.99,.86,.72),e=vec3(.90,.76,.83);      // the radar colours as pale ink on paper
   float f=smoothstep(0.,1.,fract(t));
   if(t<1.) return mix(a,b,f); if(t<2.) return mix(b,c,f); if(t<3.) return mix(c,d,f); if(t<4.) return mix(d,e,f); return mix(e,a,f); }
 void main(){
@@ -39,14 +39,14 @@ void main(){
     vec3 c=pal(ph);
     // light from the north-west, so the hills stand up
     float e=.012; vec2 g=vec2(fbm(w+.55*vec2(n(w*1.3+4.),n(w*1.3+9.))+vec2(e,0.)),fbm(w+.55*vec2(n(w*1.3+4.),n(w*1.3+9.))+vec2(0.,e)))-(h-A*.10*exp(-dot(pd,pd)*14.));
-    c*=clamp(1.+dot(g,vec2(1.,-1.))*9.,.62,1.35);
+    c*=clamp(1.+dot(g,vec2(1.,-1.))*4.,.86,1.10);
     float k=ph*5., kw=fwidth(k), kn=min(fract(k),1.-fract(k));      // contour lines, five to a colour band
     float bold=step(near*5.,.5);
-    c=mix(c,c*.42+vec3(.0,.03,.04),smoothstep(kw*mix(1.,1.9,bold),0.,kn)*mix(.55,.85,bold));
-    float sh=smoothstep(.10,0.,d)*side; c*=1.-.45*sh*O;
+    c=mix(c,vec3(.04,.36,.38),smoothstep(kw*mix(1.,1.7,bold),0.,kn)*mix(.22,.46,bold));
+    float sh=smoothstep(.10,0.,d)*side; c*=1.-.16*sh*O;
     float gap=O*(.0035+.010*n(vec2(uv.y*9.,2.)));
-    c=mix(c,vec3(.02,.075,.095),smoothstep(gap+.002,gap,abs(d))*O);
-    c*=mix(.62,1.,smoothstep(-.05,.75,uv.y));
+    c=mix(c,vec3(.04,.36,.38),smoothstep(gap+.002,gap,abs(d))*O);
+    c=mix(vec3(1.),c,mix(.35,1.,smoothstep(.0,.8,uv.y)));      // paler at the bottom, where the name is
     c+= (h2(gl_FragCoord.xy)-.5)*.02;
     o=vec4(c,1.);
   } else {
@@ -188,7 +188,13 @@ export function SidePanel({ onClose, label, children }) {
     window.addEventListener('popstate', pop)
     const before = document.activeElement
     ref.current?.focus()
-    const k = e => e.key === 'Escape' && shut()
+    const k = e => {
+      if (e.key === 'Escape') return shut()
+      if (e.key !== 'Tab' || !ref.current?.contains(document.activeElement)) return       // Tab stays inside the open panel
+      const f = [...ref.current.querySelectorAll('a[href],button,input,select,textarea,summary')].filter(x => !x.disabled && x.offsetParent)
+      const first = f[0], last = f[f.length - 1], at = document.activeElement
+      if (e.shiftKey ? at === first || at === ref.current : at === last) { e.preventDefault(); (e.shiftKey ? last : first)?.focus() }
+    }
     window.addEventListener('keydown', k)
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('popstate', pop); window.removeEventListener('keydown', k); document.body.style.overflow = ''; before?.focus?.() }

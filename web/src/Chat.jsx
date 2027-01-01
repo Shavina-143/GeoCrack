@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { post, store } from './api'
+import { createPortal } from 'react-dom'
+import { post } from './api'
 import { AnimatePresence, motion } from 'motion/react'
 import { useT } from './i18n'
 import { Ic } from './icons'
 import { useEscape } from './ui'
 
 /* The GeoCrack assistant (Google ADK agent on the server; plain Gemini if ADK is not installed).
-   A round button bottom-right; a small greeting shows once; it never opens by itself. */
+   Its button is in the top bar, so it never covers a form or the map; it never opens by itself. */
 export default function Chat({ role, where, mainQuestions, allQuestions }) {
   const { t, lang } = useT()
   const [open, setOpen] = useState(false)
-  const [hint, setHint] = useState(() => !store.get('bimsanna_chat_hint_closed', false))
+  const [slot, setSlot] = useState(null)
+  useEffect(() => setSlot(document.getElementById('ask-slot')), [])
   const [log, setLog] = useState([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef()
   useEscape(() => setOpen(false))
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [log, busy])
-  // The greeting hides by itself so it never sits on top of the form on a phone.
-  useEffect(() => { if (!hint) return; const id = setTimeout(() => setHint(false), 8000); return () => clearTimeout(id) }, [hint])
 
   const ask = async ({ question, question_key }) => {
     const shown = question || t(`q_${question_key}`)
@@ -34,12 +34,10 @@ export default function Chat({ role, where, mainQuestions, allQuestions }) {
     setBusy(false)
   }
   const submit = e => { e.preventDefault(); const q = text.trim(); if (q && !busy) { setText(''); ask({ question: q }) } }
-  const closeHint = () => { setHint(false); store.set('bimsanna_chat_hint_closed', true) }
   const title = t(role === 'officer' ? 'assistant_gn_title' : 'assistant_title')
 
   return (
     <>
-      {hint && !open && <div className="fab-hint" role="note">{t('chat_hint')}<button aria-label={t('web_close')} onClick={closeHint}><Ic n="close" /></button></div>}
       <AnimatePresence>{open && (
         <motion.section className="chat" aria-label={title} initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 24, scale: .96 }} transition={{ type: 'spring', stiffness: 420, damping: 34 }}>
@@ -63,7 +61,7 @@ export default function Chat({ role, where, mainQuestions, allQuestions }) {
           </form>
         </motion.section>
       )}</AnimatePresence>
-      <button className="fab" aria-label={title} aria-expanded={open} onClick={() => { setOpen(o => !o); closeHint() }}><Ic n={open ? 'close' : 'chat'} size={26} /></button>
+      {slot && createPortal(<button className="acc-btn" aria-label={t('bl_menu')} aria-expanded={open} onClick={() => setOpen(o => !o)}><Ic n={open ? 'close' : 'chat'} /><span className="hide-md">{t('bl_menu')}</span></button>, slot)}
     </>
   )
 }

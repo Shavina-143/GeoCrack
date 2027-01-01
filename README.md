@@ -36,7 +36,16 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 - **Ask for help**, including **"Someone from my home is missing"**: it goes only to that area's GN officer (top of their list, never public, no photos or ID numbers) and tells the family to call Police 119 or DMC 117 as well.
 - **Also:** report a blocked road, a map, SOS, emergency numbers, and an assistant for questions. If Gemini is down, the assistant still answers its suggested questions from the app's own data.
 
+### Drive Mode
+- A phone on the windscreen sends one photo every 4 seconds while the car moves. The driver touches nothing.
+- **Gemini** takes a quick look. No hazard: the photo is dropped and never saved. A hazard: it is reported with the photo, place and time.
+- A stronger Gemini check and **Roar AI** then look at the same photo, and the app adds the rain, the NBRI level and nearby reports for the officer.
+- One rockfall is **one card**, however many photos or phones see it.
+- The officer's screen asks for news every 3 seconds. **Only after the officer confirms** do other drivers near it get a full-screen, spoken warning.
+- For a test on a table, Drive Mode can play a video file. Those reports are marked as a test everywhere and never send a notification.
+
 ### For GN officers
+- **One case at a time**, worst first, with the evidence and one main button.
 - **Sign in with an officer ID and PIN** (or the PIN alone). The GN division comes from the officer's account, set by the admin on the server; it cannot be chosen in the browser.
 - **Rain watch list** for every DS division, updated by itself: divisions expecting 75, 100 or 150 mm in the next 24 hours (NBRO's lines), with open crack reports first. A GN officer sees their own division and district. It is labelled as a forecast, not an NBRO warning. In demo mode it shows the wettest day of Cyclone Ditwah.
 - An **inbox sorted by level** with the photo, signs found, crack comparison, rainfall and a short Gemini summary.
@@ -81,6 +90,15 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 | **Cloud Run, Cloud Build, Secret Manager, Cloud Storage** | Hosting, building from source, the Gemini keys and officer accounts, and the data and photos. |
 | **Cloud Firestore** | Optional live copy of reports and alerts (without ID numbers or photos). |
 | **Google Maps** | Walking directions to a safety centre, and nearby hospitals, schools and halls (plain links, no API key). |
+
+---
+
+## Other services
+
+| Service | What it does in GeoCrack |
+|---|---|
+| **Roar AI** | A second, separate opinion on road photos. The officer sees whether the two AIs agree. Off until `ROAR_API_KEY` and `ROAR_BASE_URL` are set. |
+| **MCP hazard service** (`mcp_server/`) | A small separate service that lets other AI assistants ask for officer-confirmed road hazards. Read only, no personal details. |
 
 ---
 

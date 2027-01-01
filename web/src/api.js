@@ -21,15 +21,17 @@ export function deviceId() {
   return id
 }
 
+// Who this tab is for. Kept in memory, so an officer tab and a citizen tab can be open in one browser
+// and each sends its own session.
+export const tab = { role: null }
+
 export function authHeader() {
-  const officer = store.get('bimsanna_officer')
-  const user = store.get('bimsanna_user')
-  const token = officer?.token || user?.token
+  const token = store.get(tab.role === 'officer' ? 'bimsanna_officer' : 'bimsanna_user')?.token
   return { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Device': deviceId() }
 }
 
 // Not signed in (an emergency or a report without an account)?
-export const isGuest = () => !store.get('bimsanna_user')?.token && !store.get('bimsanna_officer')?.token
+export const isGuest = () => !authHeader().Authorization
 
 // Google services switched on for this server (filled from /api/meta by App.jsx).
 export const google = { recaptcha: '', push: { on: false } }

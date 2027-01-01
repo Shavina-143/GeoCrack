@@ -2,8 +2,11 @@
 
     valid_nic(nic) / valid_phone(phone)         format checks
     register(name, nic, phone, home_gn, home_ds, home_district, language) -> user (with "token")
-    send_code(phone) -> code      SIMULATED SMS code for the prototype (shown on screen)
+    sms_on() / sms_config()                     real SMS codes with Firebase Phone Authentication (SMS_LOGIN=1)
+    phone_from_firebase(id_token) -> phone      the number Google checked with the SMS code
+    send_code(phone) -> code      without SMS_LOGIN: a DEMO code shown on screen, clearly marked as such
     check_code(phone, code) -> bool
+    set_area(user_id, place)                    the person's area comes from their location, never from a form
     user_by_token(token) -> user | None     the app keeps the token in a browser cookie,
                                             so people stay signed in (like Instagram)
     users_in_gn(gn) -> [user]               who to warn when the GN confirms an alert
@@ -76,7 +79,49 @@ def check_code(phone: str, code: str) -> bool:
     return _codes.get(re.sub(r"[\s-]", "", phone)) == (code or "").strip()
 
 
-def register(name: str, nic: str, phone: str, home_gn: str, home_ds: str = "",
+def same_phone(a: str | None, b: str | None) -> bool:
+    tail = lambda x: re.sub(r"\D", "", x or "")[-9:]
+    return len(tail(a)) == 9 and tail(a) == tail(b)
+
+
+def sms_config() -> dict | None:
+    """Firebase web config for Phone Authentication (public values), or None when it is not set up."""
+    from core.push import web_config
+    c = web_config()
+    if not c or not c.get("apiKey"):
+        return None
+    return {**c, "authDomain": c.get("authDomain") or os.getenv("FIREBASE_AUTH_DOMAIN", "").strip() or f"{c['projectId']}.firebaseapp.com"}
+
+
+def sms_on() -> bool:
+    return os.getenv("SMS_LOGIN", "").strip().lower() in ("1", "true", "yes") and bool(sms_config())
+
+
+def phone_from_firebase(id_token: str) -> str:
+    """The phone number inside a Firebase sign-in token. Google signed it after the right SMS code was typed,
+    so the number cannot be made up by the browser. Raises ValueError when the token is not valid."""
+    from core.push import _messaging
+    _messaging()                                   # starts firebase_admin with the same credentials as push
+    from firebase_admin import auth
+    try:
+        return auth.verify_id_token(id_token).get("phone_number") or ""
+    except Exception as e:
+        raise ValueError("code") from e
+
+
+def set_area(user_id: str, place: dict) -> None:
+    """Remember which GN division the person is in, so that a warning confirmed there reaches them."""
+    if not place.get("gn"):
+        return
+    users = _load()
+    for u in users:
+        if u["id"] == user_id and u.get("home_gn") != place["gn"]:
+            u.update({"home_gn": place["gn"], "home_ds": place.get("ds") or "", "home_district": place.get("district") or ""})
+            _save(users)
+            return
+
+
+def register(name: str, nic: str, phone: str, home_gn: str = "", home_ds: str = "",
              home_district: str = "", language: str = "si", keep_token: bool = False) -> dict:
     """Create (or re-open) a resident account. Raises ValueError with a plain message.
     keep_token: only for the shared demo account, so several judges can use it at the same time."""
@@ -90,6 +135,8 @@ def register(name: str, nic: str, phone: str, home_gn: str, home_ds: str = "",
     h = _hash(nic)
     for u in users:
         if u["nic_hash"] == h:           # same person signing in on a new phone
+            if not same_phone(u.get("phone"), phone):
+                raise ValueError("nic_phone")   # knowing someone's NIC must not open their account
             if not (keep_token and u.get("token")):
                 u["token"] = secrets.token_urlsafe(24)
             u.update({"phone": phone, "language": language})

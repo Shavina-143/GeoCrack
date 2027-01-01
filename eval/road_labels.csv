@@ -1,0 +1,8 @@
+photo,expect,source,notes
+sign_04.jpg,road_collapse_or_crack,web,CHECK road surface torn by slope movement
+sign_05.jpg,road_collapse_or_crack,web,CHECK road dropped at the slip
+008.jpeg,mud_or_landslide_debris,synthetic,CHECK slope failure beside the road
+010.jpeg,mud_or_landslide_debris,synthetic,CHECK cut slope failing onto the road
+ok_02.jpg,none,web,CHECK old crack in tar: not a hazard for a driver
+ok_04.jpg,none,real,CHECK concrete path with hairline cracks
+ok_06.jpg,none,real,CHECK trees on a grass slope

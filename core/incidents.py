@@ -80,6 +80,37 @@ def citizen_status(item: dict) -> str:
     return "cs_closed"
 
 
+# The four steps every reporter sees: Submitted -> Assigned -> Dispatched -> Resolved.
+TRACK = ("submitted", "assigned", "dispatched", "resolved")
+
+
+def track(item: dict) -> dict:
+    """Where a report stands, in four steps. "Dispatched" is shown only when an officer has written down who was sent;
+    a report that was closed as not confirmed says so instead of "Resolved"."""
+    if "hazard_type" in item:                                    # road hazard
+        st = item.get("status")
+        closed = st == "dismissed"
+        step = {"reported": 0, "verified": 1, "clearing": 2 if item.get("team") else 1, "cleared": 3, "dismissed": 3}.get(st, 0)
+        note = "trk_team" if step == 2 else "trk_clearing" if st == "clearing" else ""
+        who = item.get("team") or ""
+    else:
+        st = stage_of(item)
+        closed = bool(item.get("dismissed"))
+        sent = bool(item.get("assigned_to")) and st in ("action", "monitoring")
+        step = 3 if st == "resolved" else 2 if sent else 1 if st in ("verification", "action", "monitoring") else 0
+        note = "trk_watching" if st == "monitoring" else "trk_team" if sent else ""
+        who = item.get("assigned_to") or ""
+        if item.get("info_request") and not item["info_request"].get("answered") and step < 3:
+            note = "cs_info"
+    at = {"submitted": item.get("taken_at") or item.get("created_at")}
+    for h in item.get("history") or []:
+        k = {"verified": "assigned", "clearing": "dispatched", "cleared": "resolved", "dismissed": "resolved",
+             "moved:verification": "assigned", "moved:action": "dispatched", "moved:resolved": "resolved"}.get(h.get("status") or h.get("action"))
+        if k:
+            at[k] = h.get("at")
+    return {"step": step, "closed": closed, "note": note, "who": who if step == 2 else "", "at": at}
+
+
 def can_move(item: dict, to: str) -> bool:
     cur = stage_of(item)
     if to not in STAGES or to == cur:
