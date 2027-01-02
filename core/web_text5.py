@@ -1,0 +1,31 @@
+"""core/web_text5.py - words added on 2 January 2027: sign-in protection, safety-centre checks, SMS previews,
+posters, sharing and driver warnings.
+
+English is the agreed wording. Sinhala and Tamil are drafts: a fluent speaker must read them before they are used.
+Rule for every text: say what is happening, then what to do. Never say that a place or road is safe.
+"""
+
+_T = {
+    # ---------- officer sign-in ----------
+    "too_many_tries": ("Too many wrong PINs. Wait {m} min and try again, or ask your supervisor to unlock you.",
+                       "වැරදි PIN අංක වැඩියි. විනාඩි {m} ක් රැඳී නැවත උත්සාහ කරන්න, නැතහොත් අගුල හරින ලෙස ඔබේ අධීක්ෂකගෙන් ඉල්ලන්න.",
+                       "தவறான PIN முயற்சிகள் அதிகம். {m} நிமிடம் காத்திருந்து மீண்டும் முயலுங்கள், அல்லது பூட்டைத் திறக்க உங்கள் மேற்பார்வையாளரிடம் கேளுங்கள்."),
+    "supervisor_only": ("Only a supervisor can do this.", "මෙය කළ හැක්කේ අධීක්ෂකයෙකුට පමණි.", "இதை மேற்பார்வையாளர் மட்டுமே செய்ய முடியும்."),
+    "si_tab": ("Officer sign-ins", "නිලධාරී පිවිසුම්", "அதிகாரி உள்நுழைவுகள்"),
+    "si_sub": ("After 5 wrong PINs an account waits 1 minute, then 5, then 15. A phone the officer has used before is counted on its own.",
+               "වැරදි PIN 5කට පසු ගිණුම විනාඩි 1ක්, ඉන්පසු 5ක්, ඉන්පසු 15ක් රැඳී සිටී. නිලධාරියා කලින් භාවිත කළ දුරකථනය වෙනම ගණන් ගැනේ.",
+               "5 தவறான PIN முயற்சிகளுக்குப் பின் கணக்கு 1 நிமிடம், பின் 5, பின் 15 நிமிடம் காத்திருக்கும். அதிகாரி முன்பு பயன்படுத்திய தொலைபேசி தனியாகக் கணக்கிடப்படும்."),
+    "si_ok": ("Can sign in", "පිවිසිය හැක", "உள்நுழையலாம்"),
+    "si_locked": ("Locked for {m} min", "විනාඩි {m} ක් අගුලු දමා ඇත", "{m} நிமிடம் பூட்டப்பட்டுள்ளது"),
+    "si_unlock": ("Unlock", "අගුල හරින්න", "பூட்டைத் திற"),
+    "si_unlocked": ("Unlocked", "අගුල හැරියා", "பூட்டு திறக்கப்பட்டது"),
+    "si_short": ("PIN is shorter than 6 digits. Ask the admin for a longer one.", "PIN අංකය ඉලක්කම් 6කට වඩා කෙටියි. දිගු එකක් පරිපාලකගෙන් ඉල්ලන්න.",
+                 "PIN 6 இலக்கங்களை விடக் குறைவு. நீளமான ஒன்றை நிர்வாகியிடம் கேளுங்கள்."),
+    "si_alone": ("PIN without an officer ID", "නිලධාරී හැඳුනුම් අංකය නැති PIN", "அதிகாரி எண் இல்லாத PIN"),
+    "si_log": ("Last locks and unlocks", "අවසන් අගුලු දැමීම් සහ හැරීම්", "கடைசி பூட்டல்களும் திறப்புகளும்"),
+    "si_log_locked": ("locked for {m} min after wrong PINs", "වැරදි PIN නිසා විනාඩි {m} ක් අගුලු දැමිණි", "தவறான PIN காரணமாக {m} நிமிடம் பூட்டப்பட்டது"),
+    "si_log_unlocked": ("unlocked by {by}", "අගුල හැරියේ {by}", "{by} பூட்டைத் திறந்தார்"),
+    "si_log_none": ("No locks so far.", "මෙතෙක් අගුලු දැමීම් නැත.", "இதுவரை பூட்டல்கள் இல்லை."),
+}
+
+WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}

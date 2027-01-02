@@ -136,7 +136,9 @@ function CitizenLogin({ sms, onDone }) {
 
 function OfficerLogin({ onDone }) {
   const { t } = useT()
-  const [oid, setOid] = useState('')
+  // This phone remembers the last officer ID and one key per ID, so wrong PINs typed elsewhere do not lock it out. Never the PIN.
+  const [phone] = useState(() => store.get('geocrack_officer_phone', null) || { last: '', keys: {} })
+  const [oid, setOid] = useState(phone.last)
   const [pin, setPin] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -146,8 +148,11 @@ function OfficerLogin({ onDone }) {
     e.preventDefault(); setErr('')
     if (!pin.trim()) return document.getElementById(pinId)?.focus()
     setBusy(true)
-    try { onDone(await post('/api/officer/login', { officer_id: oid.trim(), pin: pin.trim() })) }
-    catch (x) { setErr(x.status ? (t(x.code) !== x.code ? t(x.code) : x.message) : t('web_offline')); setBusy(false) }
+    try {
+      const { device, ...officer } = await post('/api/officer/login', { officer_id: oid.trim(), pin: pin.trim(), device: phone.keys[oid.trim()] })
+      store.set('geocrack_officer_phone', { last: officer.officer_id, keys: { ...phone.keys, [officer.officer_id]: device } })
+      onDone(officer)
+    } catch (x) { setErr(x.status ? (t(x.code) !== x.code ? t(x.code).replace('{m}', Math.ceil((x.info.wait_s || 60) / 60)) : x.message) : t('web_offline')); setBusy(false) }
   }
   return (
     <form onSubmit={go}>

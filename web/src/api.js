@@ -55,7 +55,7 @@ export async function captcha(action) {
 }
 
 export class ApiError extends Error {
-  constructor(code, status) { super(code); this.code = code; this.status = status }
+  constructor(code, status, info) { super(code); this.code = code; this.status = status; this.info = info || {} }
 }
 
 async function handle(res, path = '') {
@@ -66,7 +66,7 @@ async function handle(res, path = '') {
     store.set('bimsanna_officer', null)
     location.reload()
   }
-  if (!res.ok) throw new ApiError(body?.error || `http_${res.status}`, res.status)
+  if (!res.ok) throw new ApiError(body?.error || `http_${res.status}`, res.status, body)
   return body
 }
 
