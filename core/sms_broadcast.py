@@ -44,15 +44,16 @@ TEXT = {
     },
     "leave": {
         "en": "LEAVE NOW. Landslide danger in {area}. Go to {centre}. Do not wait. Help: 117",
-        "si": "දැන්ම ඉවත් වන්න. {area} හි නායයෑම් අනතුරක්. {centre} වෙත යන්න. බලා නොසිටින්න. උදව්: 117",
-        "ta": "இப்போதே வெளியேறுங்கள். {area} இல் மண்சரிவு ஆபத்து. {centre} செல்லுங்கள். காத்திருக்க வேண்டாம். உதவி: 117",
+        "si": "දැන්ම ඉවත් වන්න. නායයෑම් අනතුර: {area}. යා යුතු තැන: {centre}. බලා නොසිටින්න. උදව්: 117",
+        "ta": "இப்போதே வெளியேறுங்கள். மண்சரிவு ஆபத்து: {area}. செல்ல வேண்டிய இடம்: {centre}. காத்திருக்க வேண்டாம். உதவி: 117",
     },
     "shelters": {
         "en": "Safety centres open in {area}: {link} Help: 117",
-        "si": "{area} හි විවෘත ආරක්ෂිත මධ්‍යස්ථාන: {link} උදව්: 117",
-        "ta": "{area} இல் திறந்துள்ள பாதுகாப்பு நிலையங்கள்: {link} உதவி: 117",
+        "si": "{area}. විවෘත ආරක්ෂිත මධ්‍යස්ථාන: {link} උදව්: 117",
+        "ta": "{area}. திறந்துள்ள பாதுகாப்பு நிலையங்கள்: {link} உதவி: 117",
     },
 }
+# A place name cannot take an ending here (names are filled in), so in Sinhala and Tamil it stands on its own.
 # Added to the two messages with a link, only when it does not make the SMS longer by a part (no extra cost).
 NO_PHONE = {"en": " No smartphone? Call 117.", "si": " ස්මාර්ට් දුරකථනයක් නැද්ද? 117 අමතන්න.", "ta": " ஸ்மார்ட்போன் இல்லையா? 117 ஐ அழையுங்கள்."}
 
