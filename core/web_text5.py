@@ -123,6 +123,16 @@ _T = {
     "po_private": ("Only numbers are kept: no phone number, name or internet address. One phone counts once a day.",
                    "තබා ගන්නේ සංඛ්‍යා පමණි: දුරකථන අංකයක්, නමක් හෝ අන්තර්ජාල ලිපිනයක් නැත. එක් දුරකථනයක් දිනකට වරක් ගණන් ගනී.",
                    "எண்ணிக்கை மட்டுமே சேமிக்கப்படும்: தொலைபேசி எண், பெயர் அல்லது இணைய முகவரி இல்லை. ஒரு தொலைபேசி நாளுக்கு ஒருமுறை கணக்கிடப்படும்."),
+    # ---------- AI money for today ----------
+    "ab_80": ("{p}% of today's AI money is used. AI in Drive Mode and in the chat has stopped, so that residents' photos still get checked.",
+              "අද AI මුදලින් {p}% ක් භාවිත කර ඇත. නේවාසිකයන්ගේ ඡායාරූප තවදුරටත් පරීක්ෂා කිරීමට හැකි වන පරිදි රිය පැදවීමේ ක්‍රමයේ සහ කතාබහේ AI නවතා ඇත.",
+              "இன்றைய AI பணத்தில் {p}% பயன்படுத்தப்பட்டது. குடியிருப்பாளர்களின் புகைப்படங்கள் தொடர்ந்து சரிபார்க்கப்பட, ஓட்டுநர் முறையிலும் அரட்டையிலும் AI நிறுத்தப்பட்டுள்ளது."),
+    "ab_100": ("Today's AI money is used up. Photos still arrive, but the AI does not check them. Please look at each one yourself.",
+               "අද AI මුදල් අවසන්. ඡායාරූප තවමත් ලැබේ, නමුත් AI ඒවා පරීක්ෂා නොකරයි. කරුණාකර එක් එක් ඡායාරූපය ඔබම බලන්න.",
+               "இன்றைய AI பணம் முடிந்தது. புகைப்படங்கள் தொடர்ந்து வரும், ஆனால் AI அவற்றைச் சரிபார்க்காது. ஒவ்வொன்றையும் நீங்களே பாருங்கள்."),
+    "dr_rest": ("The camera check has stopped for today to keep AI for residents' photos. Warnings from other reports still work.",
+                "නේවාසිකයන්ගේ ඡායාරූප සඳහා AI තබා ගැනීමට අද කැමරා පරීක්ෂාව නවතා ඇත. වෙනත් වාර්තාවලින් ලැබෙන අනතුරු ඇඟවීම් තවමත් ක්‍රියා කරයි.",
+                "குடியிருப்பாளர்களின் புகைப்படங்களுக்காக AI ஐ வைத்திருக்க, இன்று கேமரா சரிபார்ப்பு நிறுத்தப்பட்டது. மற்ற அறிக்கைகளின் எச்சரிக்கைகள் தொடர்ந்து வேலை செய்யும்."),
 }
 
 WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}

@@ -233,6 +233,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
         </header>
         {err && <div className="notice bad">{err === 'login' ? t('sign_out') : err}</div>}
         {!d ? <p className="muted">{t('web_loading')}</p> : <>
+          {tab === 'today' && d.ai_budget?.pct >= 80 && <p className={`notice ${d.ai_budget.photos ? 'warn' : 'bad'}`} role="status"><Ic n="bot" /> <span>{t(d.ai_budget.photos ? 'ab_80' : 'ab_100').replace('{p}', d.ai_budget.pct)}</span></p>}
           {tab === 'today' && <Queue todo={d.todo} live={live} reload={reload} toast={setMsg} onOpen={setGoto} />}
           {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices') }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}

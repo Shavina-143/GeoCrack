@@ -236,7 +236,7 @@ def test_paid_ai_stops_at_the_daily_limit(monkeypatch, tmp_path):
     import pytest
     from core import ai, drive
     monkeypatch.setattr(ai, "USE_VERTEX", True)
-    monkeypatch.setattr(ai, "DAY_LIMIT_USD", 0.002)
+    monkeypatch.setattr(ai, "DAY_LIMIT_USD", 0.004)          # Drive Mode may use half of it: 3 photos
     monkeypatch.setattr(ai, "SPENT_FILE", tmp_path / "ai_spend.json")      # never the real count on this computer
     monkeypatch.setattr(ai, "spent", {"day": "", "usd": 0.0, "saved": 0.0})
     for _ in range(3):
@@ -252,6 +252,38 @@ def test_paid_ai_stops_at_the_daily_limit(monkeypatch, tmp_path):
     for _ in range(9):
         ai.spend("check")                                    # the free key is not counted
     assert ai.spent["usd"] < 0.001
+
+
+def test_a_busy_road_day_leaves_ai_money_for_residents_photos(app, monkeypatch, tmp_path, capsys):
+    import pytest
+    from core import ai, drive
+    from test_security import auth, login
+    client, _ = app
+    monkeypatch.setattr(ai, "USE_VERTEX", True)
+    monkeypatch.setattr(ai, "DAY_LIMIT_USD", 1.0)
+    monkeypatch.setattr(ai, "SPENT_FILE", tmp_path / "ai_spend.json")
+    monkeypatch.setattr(ai, "spent", {"day": "", "usd": 0.0, "saved": 0.0})
+
+    def until_stop(kind):
+        n = 0
+        with pytest.raises(ai.BudgetStop):
+            while True:
+                ai.spend(kind)
+                n += 1
+        return n
+    see = lambda: client.get("/api/officer/dashboard", headers=auth(login(client, "4821").json()["token"])).json()["ai_budget"]
+    assert until_stop("quick") == 833 and round(ai.spent["usd"], 2) == 0.5          # Drive Mode: half, then it stops
+    assert see() == {"usd": 0.5, "limit": 1.0, "pct": 50, "drive": False, "chat": True, "photos": True}
+    monkeypatch.setattr(drive, "QUICK_MODELS", ["any"])
+    assert _look(client, (6.89, 80.59), device="phone-budget")["state"] == "ai_rest"   # the phone then sends no photos for 5 minutes
+    until_stop("chat"), until_stop("other"), until_stop("voice"), until_stop("agent")
+    assert ai.spent["usd"] <= 0.8 and "AI BUDGET" not in capsys.readouterr().err
+    assert until_stop("check") >= 33                                                # the last 20% is for residents' photos only
+    assert "AI BUDGET: 80%" in capsys.readouterr().err
+    last = see()
+    assert last["photos"] is False and last["pct"] == 100
+    monkeypatch.setattr(ai, "USE_VERTEX", False)
+    assert ai.budget() == {}                                                        # free keys: nothing to limit
 
 
 def test_the_daily_limit_survives_a_restart(monkeypatch, tmp_path):

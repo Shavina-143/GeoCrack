@@ -259,7 +259,7 @@ def test_low_thinking_falls_back_when_a_model_has_no_thinking_setting(monkeypatc
     calls = []
     class R:
         text = '{"ok": true}'
-    def fake(parts, config=None, tries=2):
+    def fake(parts, config=None, tries=2, kind="other"):
         calls.append(getattr(config, "thinking_config", None))
         if len(calls) == 1 and calls[0] is not None:
             raise RuntimeError("400 thinking_level is not supported for this model")

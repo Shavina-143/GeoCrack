@@ -57,7 +57,7 @@ export default function Drive({ meta, onBack }) {
   const [last, setLast] = useState(null)                  // {state, type, ref, at}
   const [warn, setWarn] = useState(null)                  // the full-screen warning
   const [ahead, setAhead] = useState([])
-  const video = useRef(), stream = useRef(null), pos = useRef(null), heading = useRef(null), said = useRef({}), sending = useRef(false), testUrl = useRef('')
+  const video = useRef(), stream = useRef(null), pos = useRef(null), heading = useRef(null), said = useRef({}), sending = useRef(false), rest = useRef(0), testUrl = useRef('')
   const voice = useVoice(lang)
   const every = (meta?.drive?.every_s || 4) * 1000
 
@@ -112,7 +112,7 @@ export default function Drive({ meta, onBack }) {
     const lookAhead = () => { const n = ++asked; return get('/api/drive/ahead', here()).then(r => n === asked && seen(r.ahead)).catch(() => {}) }
     const tick = async () => {
       if (!pos.current || document.hidden) return
-      if (sending.current) return lookAhead()     // never two photos at once on a slow line, but warnings do not wait for the AI
+      if (sending.current || Date.now() < rest.current) return lookAhead()     // never two photos at once on a slow line, but warnings do not wait for the AI
       sending.current = true
       try {
         const photo = await shot(), at = here(), n = ++asked
@@ -120,8 +120,9 @@ export default function Drive({ meta, onBack }) {
         else {
           const f = new FormData(); f.append('photo', photo, 'road.jpg'); Object.entries(at).forEach(([k, v]) => f.append(k, v)); f.append('test', source === 'file')
           const r = await postForm('/api/drive/look', f)
-          setMsg(r.state === 'ai_busy' ? 'dr_busy' : '')
-          if (r.state !== 'ai_busy') setCount(n => n + 1)
+          setMsg({ ai_busy: 'dr_busy', ai_rest: 'dr_rest' }[r.state] || '')
+          if (r.state === 'ai_rest') rest.current = Date.now() + 300000           // no photos for 5 minutes; warnings go on
+          if (!r.state.startsWith('ai_')) setCount(n => n + 1)
           if (['reported', 'joined'].includes(r.state)) setLast({ ...r, at: Date.now() })
           if (n === asked) seen(r.ahead)
         }

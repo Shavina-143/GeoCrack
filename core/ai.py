@@ -83,11 +83,21 @@ class KeysResting(RuntimeError):
     """Every Gemini key is resting after a quota/key error; callers use their no-AI fallback."""
 
 
+class BudgetStop(KeysResting):
+    """This use of AI has reached its part of today's money."""
+
+
 # Vertex AI is paid and the app is public, so the app stops asking when it has used about this much in one day (USD, our
 # own estimate from the prices of 1 Jan 2027; it starts again at 0 when the server restarts). 0 switches the limit off.
 # When it is reached every caller uses its no-AI path: reports still arrive and the officer checks them by hand.
+# Each use has its own stop line (a part of the day's money), so a busy day on the roads can never use up what
+# residents' photos need: Drive Mode stops first, then the chat, then translations and spoken warnings.
+# The last 20% is only for photos and voice notes from residents and for reading official warnings ("check").
 DAY_LIMIT_USD = float(os.getenv("AI_DAY_LIMIT_USD", "5"))
 PRICE = {"quick": 0.0006, "check": 0.006, "agent": 0.015, "voice": 0.004, "chat": 0.01}
+STOP_AT = {"quick": 0.5, "chat": 0.6, "other": 0.8, "voice": 0.8, "agent": 0.8, "check": 1.0}
+PRICE["other"] = PRICE["check"]
+WARN_AT = 0.8
 SPENT_FILE = Path("data/ai_spend.json")                      # so the count survives a server restart or sleep
 SAVE_EVERY_USD = 0.05
 spent = {"day": "", "usd": 0.0, "saved": 0.0}
@@ -111,9 +121,11 @@ def spend(kind: str) -> None:
         if spent["day"] != today:
             before = _spent_before(today)
             spent.update(day=today, usd=before, saved=before)
-        if spent["usd"] + PRICE[kind] > DAY_LIMIT_USD:
-            raise KeysResting(f"today's AI spending limit (${DAY_LIMIT_USD:g}) is used up")
-        spent["usd"] += PRICE[kind]
+        if spent["usd"] + PRICE[kind] > DAY_LIMIT_USD * STOP_AT[kind] + 1e-9:
+            raise BudgetStop(f"today's AI money for '{kind}' is used up (${DAY_LIMIT_USD * STOP_AT[kind]:g} of ${DAY_LIMIT_USD:g})")
+        before, spent["usd"] = spent["usd"], spent["usd"] + PRICE[kind]
+        if before < DAY_LIMIT_USD * WARN_AT <= spent["usd"]:
+            print(f"AI BUDGET: {WARN_AT:.0%} of today's ${DAY_LIMIT_USD:g} is used. Only residents' photos still use AI.", file=sys.stderr, flush=True)
         if spent["usd"] - spent["saved"] >= SAVE_EVERY_USD:
             try:
                 SPENT_FILE.parent.mkdir(exist_ok=True)
@@ -121,6 +133,17 @@ def spend(kind: str) -> None:
                 spent["saved"] = spent["usd"]
             except OSError as e:
                 print("could not save today's AI spending:", e, file=sys.stderr)
+
+
+def budget() -> dict:
+    """Today's AI money for the officer's screen: {} when it is not limited (free keys, or the limit is off)."""
+    if not USE_VERTEX or DAY_LIMIT_USD <= 0:
+        return {}
+    today = time.strftime("%Y-%m-%d")
+    usd = spent["usd"] if spent["day"] == today else _spent_before(today)
+    on = {k: usd + PRICE[k] <= DAY_LIMIT_USD * STOP_AT[k] + 1e-9 for k in ("quick", "chat", "check")}
+    return {"usd": round(usd, 2), "limit": DAY_LIMIT_USD, "pct": min(100, round(100 * usd / DAY_LIMIT_USD)),
+            "drive": on["quick"], "chat": on["chat"], "photos": on["check"]}
 
 
 client = _new_client()
@@ -229,10 +252,11 @@ CRACK_SCHEMA = {
 _active_model = MODEL
 
 
-def _call_gemini(contents, config=None, tries=2):
-    """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while."""
+def _call_gemini(contents, config=None, tries=2, kind="other"):
+    """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while.
+    kind: "check" for a resident's photo or voice note or an official warning, "chat", otherwise "other" (see STOP_AT)."""
     global client, _key_idx
-    spend("check")
+    spend(kind)
     keys = max(1, len(API_KEYS))
     last = None
     for _ in range(keys):
@@ -346,11 +370,11 @@ def _ask(parts, system_prompt, schema, tries=2, fast=False):
                                            response_schema=schema, **extra)
     thinking = _low_thinking() if fast else None
     try:
-        response = _call_gemini(parts, config=config(thinking), tries=tries)
+        response = _call_gemini(parts, config=config(thinking), tries=tries, kind="check")
     except Exception as e:
         if thinking is None or "think" not in str(e).lower():
             raise
-        response = _call_gemini(parts, config=config(None), tries=tries)    # this model has no thinking setting
+        response = _call_gemini(parts, config=config(None), tries=tries, kind="check")    # this model has no thinking setting
     return json.loads(response.text)
 
 
@@ -500,6 +524,7 @@ def transcribe_note(audio_bytes: bytes, mime_type: str = "audio/wav") -> dict:
                 "language": {"type": "string", "enum": ["si", "ta", "en"]}},
                 "required": ["text", "language"]},
         ),
+        kind="check",
     )
     return json.loads(response.text)
 
