@@ -2,7 +2,7 @@ import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
 import { captcha, get, linkArea, postForm, store } from './api'
 import MapView from './MapView'
-import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto } from './common'
+import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, ShareWhatsApp, shrinkPhoto } from './common'
 import Drive from './Drive'
 import Report from './Report'
 import { TrackCard, useMyTrack } from './Tracker'
@@ -227,6 +227,7 @@ export function ResidentHome({ user, w, demo, go }) {
           {row('notices', 'notice', 'tile_notices', st?.notices ? String(st.notices) : '')}
           {row('trip', 'trip', 'tile_trip')}
         </div>
+        <ShareWhatsApp code={w.where?.gn?.gn_code} label={t('po_tell')} className="btn big share-btn" />
         <StayAlerted where={w.where} />
       </div>
     </div>

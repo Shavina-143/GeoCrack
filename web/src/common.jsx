@@ -17,6 +17,13 @@ export function CallBack({ value, onChange }) {
         onChange={e => onChange(e.target.value)} placeholder="07X XXX XXXX" /></label>)
 }
 
+/* A ready WhatsApp message with a link. The link says only which GN division it came from, never who shared it. */
+export function ShareWhatsApp({ code, label, className = 'btn' }) {
+  const { t } = useT()
+  const link = `${location.origin}/report${code ? `?src=wa-${code}` : ''}`
+  return <a className={className} href={`https://wa.me/?text=${encodeURIComponent(t('po_wa_text').replace('{link}', link))}`} target="_blank" rel="noreferrer"><Ic n="share" /> {label || t('po_wa')}</a>
+}
+
 /* Google Maps walking directions from here to a place (no API key: a normal Google Maps link). */
 export const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`
 

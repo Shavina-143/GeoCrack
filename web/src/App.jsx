@@ -59,6 +59,7 @@ function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) 
 
 // Links from an SMS, a poster or a shared message: /report opens the report form, /centres the open safety centres,
 // both at once and with no sign-in. Back goes to the home page.
+const SRC = new URLSearchParams(location.search).get('src') || ''          // read first: the address is cleaned below
 const OPEN = { '/report': 'report', '/centres': 'help' }[location.pathname]
 if (OPEN) {
   const q = new URLSearchParams(location.search)
@@ -67,6 +68,13 @@ if (OPEN) {
   try { sessionStorage.setItem('geocrack_tab_role', resident ? 'resident' : 'guest') } catch { /* private window */ }
   history.replaceState({ screen: 'home', depth: 0 }, '', '/')
   history.pushState({ screen: OPEN, depth: 1 }, '')
+}
+
+// SRC = opened from a poster, a shared message or an SMS: one is added to that day's count, once a day for this phone.
+if (/^(qr|wa|sms)-LK\d{7}$/.test(SRC)) {
+  const key = `${new Date().toDateString()} ${SRC}`
+  if (store.get('geocrack_counted', '') !== key) { store.set('geocrack_counted', key); fetch('/api/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src: SRC }) }).catch(() => {}) }
+  if (!OPEN) history.replaceState(history.state, '', location.pathname)
 }
 
 function Screens({ lang, setLang }) {

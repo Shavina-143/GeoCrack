@@ -62,6 +62,7 @@ from core import push as PUSH  # noqa: E402
 from core import drive as DRIVE  # noqa: E402
 from core import roar as ROAR  # noqa: E402
 from core import pin_guard as PG  # noqa: E402
+from core import reach as REACH  # noqa: E402
 from core import sms_broadcast as SMS  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
@@ -406,7 +407,7 @@ def api_gn_list(district: str, ds: str, lang: str = "en"):
             if not i.get("ta") and not extra.get(i["en"]):
                 extra[i["en"]] = gn_name_ta(i["en"], i.get("si", ""))
     return [{"value": i["en"], "label": (i.get(lang) if lang != "en" else "") or extra.get(i["en"]) or i["en"],
-             "transliterated": bool(lang != "en" and not i.get(lang) and extra.get(i["en"]))} for i in items]
+             "code": i["code"], "transliterated": bool(lang != "en" and not i.get(lang) and extra.get(i["en"]))} for i in items]
 
 
 @app.post("/api/signup/code")
@@ -2685,6 +2686,59 @@ def officer_shelters(authorization: str | None = Header(None)):
     rows = [{**s, "mine": _in_own_ds(o, s), "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s)}
             for s in INC.list_shelters()]
     return sorted(rows, key=lambda s: (not s["mine"], bool(s.get("demo")), not s["open"], not s["check_old"]))
+
+
+# ---------- posters with a QR code, sharing, and how many phones came from them ----------
+
+PUBLIC_URL = os.getenv("GEOCRACK_PUBLIC_URL", "").strip().rstrip("/")
+
+
+def _base_url(req: Request) -> str:
+    """The address people open, for links on paper. GEOCRACK_PUBLIC_URL wins (an official short name)."""
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    host = req.headers.get("host", "")
+    if not re.fullmatch(r"[A-Za-z0-9.-]+(:\d+)?", host):
+        raise HTTPException(400, "bad host")
+    local = host.split(":")[0] in ("localhost", "127.0.0.1")
+    return f"{'http' if local else req.headers.get('x-forwarded-proto', req.url.scheme).split(',')[0]}://{host}"
+
+
+@app.get("/poster/{code}", include_in_schema=False)
+def poster(code: str, req: Request, lang: str = "en"):
+    """The A4 poster of one GN division, or of a whole DS division ("Nuwara Eliya|Norwood"), ready to print."""
+    from core.geo import areas_in, gn_by_code
+    from core.localize import gn_names_ta
+    places = areas_in(*code.split("|", 1)) if "|" in code else [gn_by_code(code)]
+    if not places or not places[0]:
+        raise HTTPException(404, "not found")
+    places = [{**p, "gn_ta": p.get("gn_ta") or gn_names_ta().get(p["gn"], "")} for p in places]
+    return HTMLResponse(REACH.poster_page(places, _base_url(req), labels(lang)["po_print"]))
+
+
+@app.post("/api/visit", status_code=204)
+async def visit(req: Request):
+    """A phone opened GeoCrack from a poster, a shared message or an SMS. Only a number goes up by one."""
+    b = await req.json()
+    if T.allow("visit:all", 5000, 3600):
+        REACH.hit(str(b.get("src", ""))[:20])
+    return Response(status_code=204)
+
+
+@app.get("/api/officer/reach")
+def reach_counts(req: Request, authorization: str | None = Header(None)):
+    from core.geo import find_area, gn_by_code
+    o = _officer(authorization)
+    rows = []
+    for code, n in REACH.week().items():
+        p = gn_by_code(code)
+        if p and _in_own_ds(o, p):
+            rows.append({"gn_code": code, "gn": p["gn"], "ds": p["ds"], **n, "all": sum(n.values())})
+    rows.sort(key=lambda r: -r["all"])
+    base, h = _base_url(req), _home_of(o)
+    home = find_area(h["district"], h["ds"], h["gn"]) if h.get("ds") else {}
+    return {"rows": rows[:50], "total": {k: sum(r[k] for r in rows) for k in REACH.SOURCES}, "base": base,
+            "local": "://localhost" in base or "://127.0.0.1" in base, "home": home if home.get("gn_code") else None}
 
 
 # ---------- SMS to a whole area: preview only, nothing is ever sent ----------

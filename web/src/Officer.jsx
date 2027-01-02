@@ -11,6 +11,7 @@ import { SituationCard } from './Citizen2'
 import Queue from './Queue'
 import SignIns from './SignIns'
 import SmsPreview from './SmsPreview'
+import Posters from './Posters'
 
 function Bulletin({ b, reload }) {
   const { t } = useT()
@@ -206,7 +207,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
   }, [reload])
   const waiting = d?.metrics.needs_action || 0
   const tabs = [['today', <Ic n="reports" />, t('of_queue'), waiting], ['roads', <Ic n="road" />, t('road_queue'), d?.metrics.roads_new],
-    ['map', <Ic n="map" />, t('map_title')], ['board', <Ic n="board" />, t('gn_tab_board')], ['notices', <Ic n="notice" />, t('gn_tab_notices')], ['sms', <Ic n="note" />, t('sm_tab')],
+    ['map', <Ic n="map" />, t('map_title')], ['board', <Ic n="board" />, t('gn_tab_board')], ['notices', <Ic n="notice" />, t('gn_tab_notices')], ['sms', <Ic n="note" />, t('sm_tab')], ['posters', <Ic n="qr" />, t('po_tab')],
     ['shelters', <Ic n="school" />, t('gn_tab_shelters')], ['rain', <Ic n="rain" />, t('rain_watch')], ['analytics', <Ic n="chart" />, t('of_results')],
     ...(officer.gn === '__all__' ? [['signins', <Ic n="key" />, t('si_tab')]] : [])]
   const now = tabs.find(x => x[0] === tab) || tabs[0]
@@ -236,6 +237,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
           {tab === 'board' && <Board toast={setMsg} onNotice={() => { setTab('notices') }} />}
           {tab === 'notices' && <NoticesTab toast={setMsg} />}
           {tab === 'sms' && <SmsPreview officer={officer} toast={setMsg} />}
+          {tab === 'posters' && <Posters officer={officer} />}
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
           {tab === 'analytics' && <><Metrics m={d.metrics} /><Analytics onOpen={setGoto} /><AllReports onOpen={setGoto} stamp={d} /><Sent d={d} /></>}
           {tab === 'signins' && officer.gn === '__all__' && <SignIns toast={setMsg} />}
