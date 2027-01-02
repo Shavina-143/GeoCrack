@@ -1,5 +1,5 @@
 id,task,confidence,correct,expected,false_growth,gemini,gemini_strong,missed_growth,same_spot,seconds,sign_expected,sign_found,source,types_missed,usable_expected,usable_gemini
-sign_01,signs,,,ground_crack,,ground_crack,yes,,,60.7,True,True,web,,yes,yes
+sign_01,signs,,,ground_crack,,ground_crack,yes,,,13.8,True,True,web,,yes,yes
 sign_02,signs,,,ground_crack;slope_bulge_or_slump,,ground_crack;slope_bulge_or_slump,yes,,,12.2,True,True,web,,yes,yes
 sign_03,signs,,,ground_crack,,ground_crack,yes,,,4.5,True,True,web,,yes,yes
 sign_04,signs,,,ground_crack,,fallen_rocks_or_soil;ground_crack;slope_bulge_or_slump,yes,,,3.9,True,True,web,,yes,yes
@@ -23,9 +23,9 @@ p006,signs,,,none,,muddy_water;wall_or_floor_crack,yes,,,3.8,False,True,syntheti
 p007,signs,,,leaning_tree_post_or_fence;slope_bulge_or_slump,,fallen_rocks_or_soil;leaning_tree_post_or_fence;muddy_water,yes,,,4.2,True,True,synthetic,slope_bulge_or_slump,yes,yes
 p008,signs,,,leaning_tree_post_or_fence;fallen_rocks_or_soil,,leaning_tree_post_or_fence;new_spring_or_seepage;slope_bulge_or_slump,yes,,,4.6,True,True,synthetic,fallen_rocks_or_soil,yes,yes
 p009,signs,,,leaning_tree_post_or_fence,,leaning_tree_post_or_fence;muddy_water;slope_bulge_or_slump,yes,,,4.8,True,True,synthetic,,yes,yes
-p010,signs,,,fallen_rocks_or_soil;muddy_water,,fallen_rocks_or_soil;muddy_water;new_spring_or_seepage,yes,,,87.9,True,True,synthetic,,yes,yes
-p011,signs,,,new_spring_or_seepage,,new_spring_or_seepage,yes,,,38.2,True,True,synthetic,,yes,yes
-p012,signs,,,muddy_water,,muddy_water,no,,,59.3,True,True,synthetic,,yes,yes
+p010,signs,,,fallen_rocks_or_soil;muddy_water,,fallen_rocks_or_soil;muddy_water;new_spring_or_seepage,yes,,,14.4,True,True,synthetic,,yes,yes
+p011,signs,,,new_spring_or_seepage,,new_spring_or_seepage,yes,,,13.1,True,True,synthetic,,yes,yes
+p012,signs,,,muddy_water,,muddy_water,yes,,,13.9,True,True,synthetic,,yes,yes
 p013,signs,,,muddy_water,,muddy_water,yes,,,5.3,True,True,synthetic,,yes,yes
 p014,signs,,,slope_bulge_or_slump,,fallen_rocks_or_soil;ground_crack;muddy_water;slope_bulge_or_slump,yes,,,5.4,True,True,synthetic,,yes,yes
 p015,signs,,,fallen_rocks_or_soil,,fallen_rocks_or_soil;muddy_water;slope_bulge_or_slump,yes,,,4.1,True,True,synthetic,,yes,yes

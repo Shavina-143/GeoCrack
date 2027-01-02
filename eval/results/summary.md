@@ -84,6 +84,6 @@
 | Nothing changed and Gemini said it grew (false alarm) | - |
 | Gemini said 'cannot tell' (app asks for a better photo) | 0/1 (0%) |
 
-Average time per Gemini call: 12.1 s
+Average time per Gemini call: 6.7 s
 
 Gemini only describes what it sees. The level is set by fixed rules (tests/test_rules.py), so these numbers measure the AI part only.
