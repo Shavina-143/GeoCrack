@@ -1,6 +1,19 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { net } from './api'
+
+/* Is the phone connected? back goes up each time the connection returns: put it in a list of things to watch to load again. */
+export function useNet() {
+  const [s, setS] = useState({ ...net })
+  useEffect(() => {
+    const on = () => setS({ ...net })
+    on()
+    window.addEventListener('geocrack-net', on)
+    return () => window.removeEventListener('geocrack-net', on)
+  }, [])
+  return s
+}
 
 export const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 

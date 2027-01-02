@@ -5,7 +5,7 @@ import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leafl
 import { captcha, get, linkArea, post } from './api'
 import { CallBack, Checked, Dot, HazardItem } from './common'
 import { useT } from './i18n'
-import { useEscape } from './ui'
+import { useEscape, useNet } from './ui'
 
 export const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const LV = { red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }
@@ -37,12 +37,13 @@ export function SituationCard({ where, demo }) {
 /* ---------- safety centres ---------- */
 export function Shelters({ where }) {
   const { t, lang } = useT()
-  const [list, setList] = useState(null)
-  useEffect(() => { get('/api/shelters', { lat: where?.lat, lng: where?.lng, lang, ...linkArea }).then(setList).catch(() => setList([])) }, [where?.lat, where?.lng, lang])
+  const { back } = useNet()
+  const [list, setList] = useState(null)        // false: could not be loaded, so never shown as "none"
+  useEffect(() => { get('/api/shelters', { lat: where?.lat, lng: where?.lng, lang, ...linkArea }).then(setList).catch(() => setList(false)) }, [where?.lat, where?.lng, lang, back])
   return (
     <section className="section" style={{ marginTop: '1rem' }}>
       <h3 aria-level="2" style={{ marginBottom: '.6rem' }}><Ic n="school" /> {t('shelters_title')}</h3>
-      {list === null ? <p className="muted">{t('web_loading')}</p> : !list.length ? <div className="notice info"><span className="ico"><Ic n="school" /></span><div>
+      {list === null ? <p className="muted">{t('web_loading')}</p> : list === false ? <div className="notice warn"><span className="ico"><Ic n="signal" /></span><div>{t('list_unknown')}</div></div> : !list.length ? <div className="notice info"><span className="ico"><Ic n="school" /></span><div>
           {t('shelters_none_15')}
           {where?.lat != null && <div style={{ marginTop: '.5rem' }}>
             <a className="btn small" href={`https://www.google.com/maps/search/school+OR+community+hall/@${where.lat},${where.lng},14z`}
@@ -65,9 +66,12 @@ export function Shelters({ where }) {
 /* ---------- GN notices ---------- */
 export function Notices({ where }) {
   const { t, lang } = useT()
+  const { back, off } = useNet()
   const [list, setList] = useState(null)
-  useEffect(() => { if (where) get('/api/notices', { lat: where.lat, lng: where.lng, lang }).then(setList).catch(() => setList([])) }, [where?.lat, where?.lng, lang])
+  useEffect(() => { if (where) get('/api/notices', { lat: where.lat, lng: where.lng, lang }).then(setList).catch(() => setList(false)) }, [where?.lat, where?.lng, lang, back])
+  if (!where) return <p className="muted">{t(off ? 'list_unknown' : 'hm_no_place')}</p>
   if (list === null) return <p className="muted">{t('web_loading')}</p>
+  if (list === false) return <div className="notice warn"><span className="ico"><Ic n="signal" /></span><div>{t('list_unknown')}</div></div>
   if (!list.length) return <div className="notice info"><span className="ico"><Ic n="notice" /></span><div>{t('notices_none')}</div></div>
   return list.map(n => (
     <article key={n.id} className={`warn-card lvl-${n.level}`}>

@@ -3,6 +3,7 @@
 
 /* ---------- small helpers ---------- */
 .with-ic { display: flex; gap: .5rem; align-items: flex-start; } .with-ic .ic, p > .ic:first-child { flex: none; }
+.net-off { display: flex; align-items: center; gap: .7rem; padding: .6rem 1rem; background: var(--amber-soft); color: var(--amber-ink); font-weight: 600; line-height: 1.35; } .net-off > span { flex: 1; min-width: 0; } .net-off > .ic { flex: none; font-size: 1.3rem; } .net-off .btn { flex: none; color: var(--ink); }
 p.notice { align-items: center; } p.notice > .ic { flex: none; font-size: 1.3rem; } .notice .grow { flex: 1; min-width: 0; }
 .group-h { display: flex; align-items: center; gap: .5rem; margin: 1.5rem 0 .7rem; font-size: 1.2rem; }
 .item .grow > :is(.btn, .demo-tag) { margin-top: .5rem; margin-right: .5rem; } .group-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; } .group-row .group-h { margin: .6rem 0; }

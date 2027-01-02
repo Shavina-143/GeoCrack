@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { get, google, linkArea, store, tab as thisTab } from './api'
+import { get, google, linkArea, net, reach, store, tab as thisTab } from './api'
 import Chat from './Chat'
 import { AnimatePresence, motion } from 'motion/react'
 import { LangSwitch, LoginPage } from './Start'
 import { LabelsProvider, useT } from './i18n'
 import { Ic } from './icons'
-import { useScreenHistory, useSpotlight } from './ui'
+import { useNet, useScreenHistory, useSpotlight } from './ui'
 
 // The resident and the officer side load separately, so a phone never downloads the other one.
 const Officer = lazy(() => import('./Officer'))
@@ -20,6 +20,18 @@ function TopBar({ lang, setLang, account }) {
       {account}
     </header>
   )
+}
+
+/* No connection: said at the top of every screen, until the phone reaches the server again. */
+function NetBar() {
+  const { t } = useT()
+  const { off } = useNet()
+  useEffect(() => {
+    if (!off) return
+    const id = setInterval(() => { reach('/api/health').catch(() => {}) }, 8000)
+    return () => clearInterval(id)
+  }, [off])
+  return off || net.off ? <div className="net-off" role="alert"><Ic n="signal" /> <span>{t('net_off')}</span><a className="btn small" href="tel:117"><Ic n="phone" /> 117</a></div> : null
 }
 
 function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) {
@@ -141,6 +153,7 @@ export default function App() {
   useSpotlight()
   return (
     <LabelsProvider lang={lang}>
+      <NetBar />
       <Screens lang={lang} setLang={setLang} />
     </LabelsProvider>
   )

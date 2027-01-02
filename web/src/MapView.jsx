@@ -3,6 +3,7 @@ import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, GeoJSON, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import { get } from './api'
+import { useNet } from './ui'
 import { when } from './common'
 import { Ic } from './icons'
 import { useT } from './i18n'
@@ -34,14 +35,15 @@ function Zoom({ onZoom }) { const map = useMapEvents({ zoomend: () => onZoom(map
 export default function MapView({ demo, where, officer }) {
   const { t, lang } = useT()
   const [ds, setDs] = useState(dsCache)
+  const { back } = useNet()
   const [pts, setPts] = useState(null)
   const [show, setShow] = useState({ nbri: false, rain: false, reports: true })
   const [zoom, setZoom] = useState(where && !officer ? 11 : 8)
   const [sel, setSel] = useState(null)
   useEffect(() => { if (show.nbri && !dsCache) get('/api/map/ds').then(d => { dsCache = d; setDs(d) }).catch(() => {}) }, [show.nbri])
   useEffect(() => {
-    get('/api/map/points', { lang, demo, lat: where?.lat, lng: where?.lng }).then(setPts).catch(() => setPts({ rain: [], reports: [], hazards: [] }))
-  }, [lang, demo, where?.lat, where?.lng, officer])
+    get('/api/map/points', { lang, demo, lat: where?.lat, lng: where?.lng }).then(setPts).catch(() => setPts(p => p || { failed: true, rain: [], reports: [], hazards: [] }))
+  }, [lang, demo, where?.lat, where?.lng, officer, back])
   const centre = where && !officer ? [where.lat, where.lng] : [7.05, 80.75]
   const roads = pts?.hazards || []
   const chosen = roads.find(h => h.id === sel)
@@ -74,7 +76,7 @@ export default function MapView({ demo, where, officer }) {
         <p className="muted"><Ic n="clock" /> {chosen.status_text}, {when(chosen.updated, lang)}</p>
         {chosen.gn_note && <p><Ic n="note" /> {chosen.gn_note}</p>}
         {chosen.maps && <a className="btn" href={chosen.maps} target="_blank" rel="noreferrer"><Ic n="out" /> {t('mp_other_way')}</a>}</section>}
-      {pts && !roads.length && <p className="notice"><Ic n="info" /> {t('mp_none')}</p>}
+      {pts && !roads.length && <p className="notice"><Ic n="info" /> {t(pts.failed ? 'list_unknown' : 'mp_none')}</p>}
       {roads.length > 0 && <section className="map-list"><h2 className="group-h">{t('mp_list')}</h2>{roads.filter(h => h.id !== sel).slice(0, 30).map(row)}</section>}
       <details className="sheet more"><summary><Ic n="level" /> {t('mp_layers')}</summary>
         <div className="map-tools">

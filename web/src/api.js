@@ -61,6 +61,21 @@ export class ApiError extends Error {
   constructor(code, status, info) { super(code); this.code = code; this.status = status; this.info = info || {} }
 }
 
+// Is there a connection? The bar at the top of every screen says so (App.jsx), and a screen that could not load its
+// list must never say "none". back: goes up by one each time the connection returns, so those lists load again.
+export const net = { off: navigator.onLine === false, back: 0 }
+function setNet(off) {
+  if (off === net.off) return
+  net.off = off
+  if (!off) net.back++
+  window.dispatchEvent(new Event('geocrack-net'))
+}
+window.addEventListener('offline', () => setNet(true))
+window.addEventListener('online', () => setNet(false))
+export async function reach(url, options) {
+  try { const res = await fetch(url, options); setNet(false); return res } catch (e) { if (e.name !== 'AbortError') setNet(true); throw e }
+}
+
 async function handle(res, path = '') {
   let body = null
   try { body = await res.json() } catch {}
@@ -75,19 +90,19 @@ async function handle(res, path = '') {
 
 export async function get(path, params = {}) {
   const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''))
-  const res = await fetch(`${API_BASE}${path}${q.toString() ? `?${q}` : ''}`, { headers: authHeader() })
+  const res = await reach(`${API_BASE}${path}${q.toString() ? `?${q}` : ''}`, { headers: authHeader() })
   return handle(res, path)
 }
 
 export async function post(path, body = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await reach(`${API_BASE}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeader() }, body: JSON.stringify(body),
   })
   return handle(res, path)
 }
 
 export async function postForm(path, form) {
-  const res = await fetch(`${API_BASE}${path}`, { method: 'POST', headers: authHeader(), body: form })
+  const res = await reach(`${API_BASE}${path}`, { method: 'POST', headers: authHeader(), body: form })
   return handle(res, path)
 }
 
@@ -95,10 +110,16 @@ export async function postForm(path, form) {
 export const photoUrl = (kind, id, extra = '') => `${API_BASE}/api/photo/${kind}/${id}${extra}`
 export const audioUrl = (kind, id) => `${API_BASE}/api/audio/${kind}/${id}`
 
-// Poll a background job (a report takes 30-70 s); onUpdate gets each new state.
+// Poll a background job (a photo check takes 3-6 s, at most 45); onUpdate gets each new state.
+// A weak signal may drop some of the questions: the check goes on, so it only gives up after 20 in a row.
 export async function waitForJob(job, onUpdate) {
-  for (;;) {
-    const s = await get(`/api/jobs/${job}`)
+  for (let lost = 0; ;) {
+    let s
+    try { s = await get(`/api/jobs/${job}`); lost = 0 } catch (e) {
+      if (e.status || ++lost >= 20) throw e
+      await new Promise(r => setTimeout(r, 1500))
+      continue
+    }
     onUpdate(s)
     if (s.state !== 'running') return s
     await new Promise(r => setTimeout(r, 900))

@@ -134,6 +134,12 @@ _T = {
     "ts_web_joined": ("{n} other photo of this hazard was already on the web. It is not counted as a witness.",
                       "මෙම අනතුරේ තවත් ඡායාරූප {n}ක් දැනටමත් වෙබ් අඩවිවල තිබුණි. එය සාක්ෂියක් ලෙස ගණන් නොගනී.",
                       "இந்த ஆபத்தின் மற்றொரு {n} புகைப்படம் ஏற்கனவே இணையத்தில் இருந்தது. அது சாட்சியாகக் கணக்கிடப்படவில்லை."),
+    "net_off": ("No internet. This information may be old. In danger? Leave first and call 117.",
+                "අන්තර්ජාලය නැත. මෙම තොරතුරු පැරණි විය හැක. අනතුරක් නම් පළමුව ඉවත් වී 117 අමතන්න.",
+                "இணையம் இல்லை. இந்தத் தகவல் பழையதாக இருக்கலாம். ஆபத்து எனில் முதலில் வெளியேறி 117 ஐ அழையுங்கள்."),
+    "list_unknown": ("This could not be loaded, so we do not know. In danger, call 117.",
+                     "මෙය ලබා ගත නොහැකි විය, එබැවින් තත්ත්වය අප නොදනී. අනතුරක් නම් 117 අමතන්න.",
+                     "இதை ஏற்ற முடியவில்லை, அதனால் நிலைமை எங்களுக்குத் தெரியவில்லை. ஆபத்து எனில் 117 ஐ அழையுங்கள்."),
 }
 
 WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}
