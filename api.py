@@ -2164,7 +2164,7 @@ def api_rain_watch(authorization: str | None = Header(None)):
     return RAIN_WATCH[o["gn"]]
 
 
-RAIN_LINES = ((150, 3), (100, 2), (75, 1))          # NBRO's rain lines: urgent, act, watch
+RAIN_LINES = ((150, 3), (100, 2), (75, 1))          # NBRI's rain lines: urgent, act, watch
 
 
 def _gn_ds(gn_name: str) -> tuple[str, str] | None:
@@ -2179,7 +2179,7 @@ def _gn_ds(gn_name: str) -> tuple[str, str] | None:
 
 @app.get("/api/officer/rain_divisions")
 def api_rain_divisions(demo: bool = False, lang: str = "en", authorization: str | None = Header(None)):
-    """Rain watch list for every DS division, updated by itself (no button). A forecast, not an NBRO warning:
+    """Rain watch list for every DS division, updated by itself (no button). A forecast, not an NBRI warning:
     it only helps the officer get ready. Divisions with open crack reports come first within each level."""
     o = _officer(authorization)
     mode = "ditwah" if demo else "live"

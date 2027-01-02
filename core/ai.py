@@ -1,6 +1,6 @@
 """GeoCrack - Gemini calls (owner: Haritha).
 
-check_signs(image_bytes)            -> dict  (NBRO warning signs in one photo)
+check_signs(image_bytes)            -> dict  (NBRI warning signs in one photo)
 compare_crack(before, after, d1, d2) -> dict (has the crack changed between two photos?)
 
 Needs a .env file in the project folder with:
@@ -401,7 +401,7 @@ def _shrink(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
 
 
 def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
-    """Look for NBRO landslide warning signs in one photo."""
+    """Look for NBRI landslide warning signs in one photo."""
     image_bytes, mime_type = _shrink(image_bytes, mime_type)
     parts = [
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),

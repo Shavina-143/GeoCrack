@@ -111,7 +111,7 @@ def rain_watch(places, threshold_mm=75):
     """Which open spots expect heavy rain in the next 24 hours?
 
     places: [{"spot_id", "place", "lat", "lng", ...}]  (e.g. the latest report of each open spot)
-    Returns the ones at or above threshold_mm (NBRO Level 1 = 75 mm), wettest first,
+    Returns the ones at or above threshold_mm (NBRI Level 1 = 75 mm), wettest first,
     each with "forecast_24h" added. For the GN dashboard "Rain watch" panel.
     """
     out = []

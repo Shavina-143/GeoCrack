@@ -44,7 +44,7 @@ At $20 in a month Google pauses Gemini for this project, within minutes, so a li
 take up to an hour, so do not choose a very low number for the finale.
 
 GeoCrack also has its own limit: it stops asking Gemini after about **$5 a day** (`AI_DAY_LIMIT_USD`) and officers then check
-reports by hand. $5 is about 9 phone-hours of Drive Mode. Roar AI stops at $10 a month.
+reports by hand. Drive Mode may use half of it (about 4.5 phone-hours), then it stops so that residents' photos still get checked. Roar AI stops at $10 a month.
 
 ---
 
@@ -155,6 +155,12 @@ Do this on the test copy, and again on the `new` address in Part 2.
 ```powershell
 gcloud.cmd run services update geocrack --project=geocrack-519318 --region=asia-south1 --account=$ME --update-env-vars="RESTART=1"
 ```
+
+9. **Laptop:** sign in as the supervisor, open **Safety centres** and add one real place. Without a real centre the "leave now"
+   SMS preview stays blocked, and that is on purpose.
+10. **Laptop:** open **Posters**, print one (or show it on the screen). **Phone B:** scan it with the camera. The report form opens,
+    and the count under "Posters" goes up by one (press Refresh after a few seconds).
+11. **Laptop:** open **SMS preview**, choose "Safety centres", press Save, open the link on a phone. Then press End: the link says it has ended.
 
 (Skip step 8 in Part 2. Delete or dismiss your test reports there, because they are saved with the real ones.)
 
@@ -286,4 +292,5 @@ Reports sent in the meantime stay; the old version can read them.
 ## Still untested, so do not promise it
 
 SMS login codes, push alerts to a locked phone, the MCP service, and the Sinhala and Tamil wording until a fluent speaker has
-read and heard it. We tested the AI on 7 photos only, so do not quote an accuracy number.
+read and heard it. The AI test has 33 photos, and only 5 are our own, so always say the number of photos with any result.
+The driver warning, the posters and the SMS preview were tried on a laptop with a fake GPS, not yet on a phone in a car.

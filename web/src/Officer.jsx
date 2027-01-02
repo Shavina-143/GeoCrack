@@ -121,7 +121,7 @@ function Sent({ d }) {
 
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 
-/* Rain watch list for every DS division (NBRO's 75 / 100 / 150 mm lines). Loads by itself and every 30 min. */
+/* Rain watch list for every DS division (NBRI's 75 / 100 / 150 mm lines). Loads by itself and every 30 min. */
 function DivisionWatch({ demo }) {
   const { t, lang } = useT()
   const [d, setD] = useState(null)
