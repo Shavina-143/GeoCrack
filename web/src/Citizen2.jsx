@@ -2,7 +2,7 @@ import { Ic } from './icons'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import { captcha, get, post } from './api'
+import { captcha, get, linkArea, post } from './api'
 import { CallBack, Checked, Dot, HazardItem } from './common'
 import { useT } from './i18n'
 import { useEscape } from './ui'
@@ -38,7 +38,7 @@ export function SituationCard({ where, demo }) {
 export function Shelters({ where }) {
   const { t, lang } = useT()
   const [list, setList] = useState(null)
-  useEffect(() => { get('/api/shelters', { lat: where?.lat, lng: where?.lng, lang }).then(setList).catch(() => setList([])) }, [where?.lat, where?.lng, lang])
+  useEffect(() => { get('/api/shelters', { lat: where?.lat, lng: where?.lng, lang, ...linkArea }).then(setList).catch(() => setList([])) }, [where?.lat, where?.lng, lang])
   return (
     <section className="section" style={{ marginTop: '1rem' }}>
       <h3 aria-level="2" style={{ marginBottom: '.6rem' }}><Ic n="school" /> {t('shelters_title')}</h3>

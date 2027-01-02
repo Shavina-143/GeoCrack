@@ -35,10 +35,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from urllib.parse import quote  # noqa: E402
+
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from core import hazards as hz  # noqa: E402
@@ -60,6 +62,7 @@ from core import push as PUSH  # noqa: E402
 from core import drive as DRIVE  # noqa: E402
 from core import roar as ROAR  # noqa: E402
 from core import pin_guard as PG  # noqa: E402
+from core import sms_broadcast as SMS  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
 WEB_DIST = (Path("web") / "dist").resolve()
@@ -2637,8 +2640,13 @@ def centres_near(lat: float | None, lng: float | None) -> list[str]:
 
 
 @app.get("/api/shelters")
-def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
-    """For residents. The examples (marked "demo") are shown only where no officer has added a real centre."""
+def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en", at: str = "", at_ds: str = ""):
+    """For residents. The examples (marked "demo") are shown only where no officer has added a real centre.
+    at / at_ds: a GN code or "district|DS" from an SMS link, used instead of the phone's place."""
+    from core.geo import find_area, gn_by_code
+    a = gn_by_code(at) if at else find_area(*at_ds.split("|", 1)) if "|" in at_ds else {}
+    if a:
+        lat, lng = a["lat"], a["lng"]
     rows = _open_centres(lat, lng, real=True) or _open_centres(lat, lng)
     return [{**{k: s.get(k) for k in ("id", "name", "lat", "lng", "capacity", "km", "demo")}, "place": place_of(s, lang),
              "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s),
@@ -2677,6 +2685,116 @@ def officer_shelters(authorization: str | None = Header(None)):
     rows = [{**s, "mine": _in_own_ds(o, s), "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s)}
             for s in INC.list_shelters()]
     return sorted(rows, key=lambda s: (not s["mine"], bool(s.get("demo")), not s["open"], not s["check_old"]))
+
+
+# ---------- SMS to a whole area: preview only, nothing is ever sent ----------
+
+def _sms_area(o: dict, b: dict) -> dict:
+    """The area of a message, checked against what this officer may write for."""
+    from core.geo import find_area
+    kind = str(b.get("kind", ""))
+    if kind not in SMS.KINDS:
+        raise HTTPException(400, "bad_type")
+    home = _home_of(o)
+    whole_ds = b.get("level") == "ds" and kind != "leave"        # "leave now" is for one GN division, never a whole DS
+    if o["gn"] == words.ALL:
+        district, ds, gn = (str(b.get(k) or "") for k in ("district", "ds", "gn"))
+    else:
+        district, ds, gn = home.get("district", ""), home.get("ds", ""), home.get("gn", "")
+    a = find_area(district, ds, "" if whole_ds else gn or "?")
+    if not a:
+        raise HTTPException(400, "need_area")
+    return {**a, "key": a.get("gn_code") or f"{district}|{ds}", "level": "ds" if whole_ds else "gn"}
+
+
+def _sms_build(o: dict, b: dict, code: str) -> dict:
+    """Words, cost and what still stops this message. The same code makes the preview and the prepared message."""
+    a = _sms_area(o, b)
+    kind, name = b["kind"], "ds" if a["level"] == "ds" else "gn"
+    areas = {lang: place_name(a[name], lang, a.get(f"{name}_{lang}")) for lang in SMS.LANGS}
+    near = [s for s in _open_centres(a["lat"], a["lng"], None, real=True)
+            if s["km"] <= NEAR_KM or (s.get("district"), s.get("ds")) == (a["district"], a["ds"])]
+    centres = [{"id": s["id"], "name": s["name"], "km": s["km"], "check_old": INC.check_is_old(s), "checked_h": INC.checked_hours(s)} for s in near]
+    chosen = next((c for c in centres if c["id"] == b.get("centre_id")), None) or next((c for c in centres if not c["check_old"]), None) \
+        or (centres[0] if centres else None)
+    problem = None
+    if kind != "rain" and not centres:
+        problem = "no_open_centre"
+    elif kind == "leave" and chosen["check_old"]:
+        problem = "centre_old"
+    from core.nbro_feed import nbro_level
+    return {"kind": kind, "area": a, "area_text": areas, "centres": centres, "centre_id": chosen and chosen["id"],
+            "centre": chosen["name"] if chosen and kind == "leave" else "", "problem": problem,
+            "nbri_level": nbro_level(a["district"], a["ds"]),
+            "texts": SMS.write(kind, areas, code, chosen["name"] if chosen else "-"), "example_link": not SMS.SHORT_BASE}
+
+
+@app.post("/api/officer/sms/preview")
+async def sms_preview(req: Request, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    r = _sms_build(o, await req.json(), "ab2cd")
+    again = SMS.repeat_of(r["kind"], r["area"]["key"])
+    return {**r, "repeat": again and {"id": again["id"], "at": again["at"], "by": again["by"]}}
+
+
+@app.post("/api/officer/sms/prepare")
+async def sms_prepare(req: Request, authorization: str | None = Header(None)):
+    """Saves the message and makes its link work, so it can be shown and tested. Does not send anything."""
+    o = _officer(authorization)
+    b = await req.json()
+    code = SMS.new_code()
+    r = _sms_build(o, b, code)
+    if r["problem"]:
+        raise HTTPException(400, r["problem"])
+    extra = {}
+    if r["kind"] == "leave":
+        who, ref = str(b.get("approved_by", "")), str(b.get("approval_note", "")).strip()[:200]
+        if who not in SMS.APPROVERS or len(ref) < 5:
+            raise HTTPException(400, "need_approval")
+        extra = {"approved_by": who, "approval_note": ref, "centre": r["centre"]}
+    if SMS.repeat_of(r["kind"], r["area"]["key"]):
+        raise HTTPException(409, "sms_repeat")
+    return _sms_card(SMS.prepare(r["kind"], r["area"], r["texts"], code, o["name"], **extra), o)
+
+
+def _sms_card(d: dict, o: dict) -> dict:
+    return {**{k: d.get(k) for k in ("id", "kind", "area", "texts", "by", "at", "expires_at", "ended_at", "ended_by", "approved_by", "approval_note", "centre")},
+            "active": SMS.is_active(d), "try_link": f"/s/{d['code']}" if d["kind"] != "leave" else "", "mine": _in_own_ds(o, d["area"])}
+
+
+@app.get("/api/officer/sms")
+def sms_list(authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    return [c for c in (_sms_card(d, o) for d in reversed(SMS.list_all())) if c["mine"]][:30]
+
+
+@app.post("/api/officer/sms/{mid}/end")
+def sms_end(mid: str, authorization: str | None = Header(None)):
+    """Takes the message out of use: its link then says that it has ended."""
+    o = _officer(authorization)
+    d = next((x for x in SMS.list_all() if x["id"] == mid), None)
+    if not d:
+        raise HTTPException(404, "not found")
+    if not _in_own_ds(o, d["area"]):
+        raise HTTPException(403, "not_your_area")
+    SMS.end(mid, o["name"])
+    return {"ok": True}
+
+
+@app.get("/s/{code}", include_in_schema=False)
+def sms_link(code: str):
+    """The short link inside an SMS. After 3 days, or when an officer ended it, people see that instead of an old list."""
+    d = SMS.by_code(code)
+    if d and SMS.is_active(d) and d["kind"] != "leave":
+        gn = d["area"].get("gn_code") or ""
+        q = f"?src=sms-{gn}&at={gn}" if gn else f"?at_ds={quote(d['area']['key'])}"
+        return RedirectResponse(("/report" if d["kind"] == "rain" else "/centres") + q, 302, {"Cache-Control": "no-store"})
+    lines = [labels(x)["sms_link_over"] for x in ("si", "ta", "en")]
+    return HTMLResponse("<!doctype html><html lang=si><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>GeoCrack</title>"
+                        "<body style='margin:0;padding:1.5rem;font:600 1.15rem/1.5 system-ui,sans-serif;background:#eef3f4;color:#123'>"
+                        + "".join(f"<p style='background:#fff;border-radius:16px;padding:1rem 1.2rem'>{x}</p>" for x in lines)
+                        + "<p><a href='tel:117' style='display:block;background:#b3261e;color:#fff;border-radius:16px;padding:1rem;text-align:center;font-size:1.3rem;text-decoration:none'>117</a>"
+                          "<p><a href='/' style='display:block;padding:1rem;text-align:center;color:#0b5a5e'>GeoCrack</a>", 410 if d else 404)
 
 
 # ---------- GN notices (local warnings) ----------
