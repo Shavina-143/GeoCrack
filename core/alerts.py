@@ -18,7 +18,7 @@ For Imara (Officer page):
 
 import json
 
-from core.safe_json import read_json, write_json
+from core.safe_json import one_at_a_time, read_json, write_json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -66,6 +66,7 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+@one_at_a_time(ALERTS_FILE)
 def raise_gn_alert(report: dict) -> dict | None:
     """Create an urgent GN alert if the report is RED. Returns the alert, or None."""
     if report.get("level") != "red":
@@ -98,6 +99,7 @@ def raise_gn_alert(report: dict) -> dict | None:
     return alert
 
 
+@one_at_a_time(ALERTS_FILE)
 def raise_sos(report: dict) -> dict:
     """Emergency from a resident ("it is happening now"): an urgent GN alert straight away,
     before any AI check. The GN still decides whether residents are warned."""
@@ -147,6 +149,19 @@ def residents_in(gn_division: str) -> list[dict]:
     return people
 
 
+@one_at_a_time(ALERTS_FILE)
+def _update(alert_id: str, only_if: str | None = None, **fields) -> dict:
+    """Change one alert. The messages are translated before this, so a slow translation never holds up a new alert."""
+    alerts = _load()
+    a = next((x for x in alerts if x["id"] == alert_id), None)
+    if a is None:
+        raise KeyError(f"No alert with id {alert_id}")
+    if only_if is None or a["status"] == only_if:
+        a.update(fields, updated_at=_now())
+        _save(alerts)
+    return a
+
+
 def confirm_alert(alert_id: str, officer_name: str, safe_place: str = "") -> list[dict]:
     """GN confirms: build (simulated) messages to every resident in that GN division."""
     alerts = _load()
@@ -156,7 +171,7 @@ def confirm_alert(alert_id: str, officer_name: str, safe_place: str = "") -> lis
                 return a["notifications"]
             from core.localize import place_of, translate_text
             rep = _report_of(a) or a
-            a["notifications"] = [
+            messages = [
                 {
                     "resident": r["label"],
                     "language": r["language"],
@@ -166,15 +181,12 @@ def confirm_alert(alert_id: str, officer_name: str, safe_place: str = "") -> lis
                 }
                 for r in residents_in(a["gn_division"])
             ]
-            a["status"] = "confirmed"
-            a["safe_place"] = safe_place
-            a["decided_by"] = officer_name
-            a["updated_at"] = _now()
-            _save(alerts)
-            return a["notifications"]
+            return _update(alert_id, only_if="awaiting_gn", notifications=messages, status="confirmed",
+                           safe_place=safe_place, decided_by=officer_name)["notifications"]
     raise KeyError(f"No alert with id {alert_id}")
 
 
+@one_at_a_time(ALERTS_FILE)
 def dismiss_alert(alert_id: str, officer_name: str, reason: str) -> dict:
     """GN decides it's a false alarm. Nobody in the area is alerted; the reason is kept."""
     alerts = _load()
@@ -219,8 +231,5 @@ def allow_return(report: dict, officer_name: str, note: str) -> list[dict]:
                      "message": f"{return_message(r['language'], place_of(report, r['language']))} "
                                 f"GN: \"{translate_text(note, r['language'])['text']}\""}
                     for r in residents_in(a["gn_division"])]
-            a["return_allowed"] = decision
-            a["return_notifications"] = sent
-            a["updated_at"] = _now()
-            _save(alerts)
+            _update(a["id"], return_allowed=decision, return_notifications=sent)
     return sent

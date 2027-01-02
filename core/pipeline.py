@@ -23,6 +23,7 @@ Try it:
 
 import argparse
 import json
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -36,15 +37,16 @@ from core.spots import get_spot
 STAND_INS = []  # names of stand-ins in use, shown in the report
 
 
-_progress = None  # set by analyze_report(progress=...) so the app can show each step
+_here = threading.local()  # .progress: set by analyze_report(progress=...) so the app can show each step of that photo
 
 
 def step(message: str) -> None:
     """Show progress in the terminal (and in the app's step box), so you can see it is working."""
     print(f"  ... {message}", flush=True)
-    if _progress:
+    progress = getattr(_here, "progress", None)
+    if progress:
         try:
-            _progress(message)
+            progress(message)
         except Exception:
             pass
 
@@ -126,14 +128,13 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
             level is decided from this photo and the rain; finish_crack_compare() runs the comparison
             right after and can only RAISE the level (never lower it), for the officer.
     """
-    global _progress
-    _progress = progress
+    _here.progress = progress
     try:
         return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
                         officer_language, mime_type, before, create_alerts, note, user, gn, report_id,
                         summary_later, compare_later)
     finally:
-        _progress = None
+        _here.progress = None
 
 
 FALLBACK_REASON = ("AI analysis could not be completed. This report has been temporarily assigned Level 2 "

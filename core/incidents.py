@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 
-from core.safe_json import read_json, write_json
+from core.safe_json import one_at_a_time, read_json, write_json
 import math
 import re
 import sys
@@ -135,6 +135,7 @@ TREMOR_GROUP_MINUTES = 60      # tremor reports within an hour of each other in 
 TREMOR_SHOW_HOURS = 24
 
 
+@one_at_a_time(DATA / ASSIST_FILE)
 def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None,
                tremor: dict | None = None, extra: dict | None = None) -> dict:
     items = _load(ASSIST_FILE)
@@ -163,6 +164,7 @@ def list_assist() -> list:
     return _load(ASSIST_FILE)
 
 
+@one_at_a_time(DATA / ASSIST_FILE)
 def update_assist(aid: str, **changes) -> dict | None:
     items = _load(ASSIST_FILE)
     for a in items:
@@ -187,6 +189,7 @@ DEMO_SHELTERS = [
 ]
 
 
+@one_at_a_time(DATA / SHELTER_FILE)
 def list_shelters() -> list:
     items = _load(SHELTER_FILE)
     if not items:
@@ -196,6 +199,7 @@ def list_shelters() -> list:
     return items
 
 
+@one_at_a_time(DATA / SHELTER_FILE)
 def add_shelter(name: str, lat: float, lng: float, capacity: int, place: dict, officer: str) -> dict:
     items = list_shelters()
     s = {"id": "s-" + uuid.uuid4().hex[:6], "name": name, "lat": lat, "lng": lng, "capacity": int(capacity or 0),
@@ -207,6 +211,7 @@ def add_shelter(name: str, lat: float, lng: float, capacity: int, place: dict, o
     return s
 
 
+@one_at_a_time(DATA / SHELTER_FILE)
 def check_shelter(sid: str, officer: str, is_open: bool | None = None) -> dict | None:
     """An officer opened or closed a centre, or (is_open=None) looked and it is still as shown."""
     items = list_shelters()
@@ -350,6 +355,7 @@ NOTICE_FILE = "notices.json"
 NOTICE_KINDS = ("evacuate", "tremor", "landslide", "flood", "road", "weather", "general")
 
 
+@one_at_a_time(DATA / NOTICE_FILE)
 def add_notice(kind: str, level: str, title: str, message: str, area: dict, officer: str) -> dict:
     items = _load(NOTICE_FILE)
     n = {"id": "n-" + uuid.uuid4().hex[:6], "kind": kind if kind in NOTICE_KINDS else "general",
@@ -365,6 +371,7 @@ def list_notices(active_only: bool = True) -> list:
     return [n for n in _load(NOTICE_FILE) if n.get("active") or not active_only]
 
 
+@one_at_a_time(DATA / NOTICE_FILE)
 def end_notice(nid: str, officer: str) -> None:
     items = _load(NOTICE_FILE)
     for n in items:

@@ -14,6 +14,7 @@ import os
 import sys
 import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -31,6 +32,9 @@ FALLBACK_MODELS = [
 # Reads GEMINI_API_KEY from the environment. If Gemini doesn't answer within
 # 90 seconds, the call stops and is retried instead of hanging forever.
 TIMEOUT_MS = 90_000
+# A resident waits for the photo check, so it has its own, shorter limits. It normally takes 3 to 5 seconds.
+PHOTO_SLOW_S = 8                     # no answer after this: ask the next model as well, the first answer wins
+PHOTO_LIMIT_S = 45                   # no answer at all: the officer checks the photo by hand (Level 2)
 
 
 # Optional backup key (GEMINI_API_KEY_BACKUP), ideally from another Google Cloud project, so a used-up
@@ -96,7 +100,8 @@ class BudgetStop(KeysResting):
 DAY_LIMIT_USD = float(os.getenv("AI_DAY_LIMIT_USD", "5"))
 PRICE = {"quick": 0.0006, "check": 0.006, "agent": 0.015, "voice": 0.004, "chat": 0.01}
 STOP_AT = {"quick": 0.5, "chat": 0.6, "other": 0.8, "voice": 0.8, "agent": 0.8, "check": 1.0}
-PRICE["other"] = PRICE["check"]
+PRICE["other"] = PRICE["photo"] = PRICE["check"]
+STOP_AT["photo"] = STOP_AT["check"]
 WARN_AT = 0.8
 SPENT_FILE = Path("data/ai_spend.json")                      # so the count survives a server restart or sleep
 SAVE_EVERY_USD = 0.05
@@ -254,7 +259,8 @@ _active_model = MODEL
 
 def _call_gemini(contents, config=None, tries=2, kind="other"):
     """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while.
-    kind: "check" for a resident's photo or voice note or an official warning, "chat", otherwise "other" (see STOP_AT)."""
+    kind: "photo" when a resident is waiting for a photo check, "check" for a voice note or an official warning,
+    "chat", otherwise "other" (see STOP_AT)."""
     global client, _key_idx
     spend(kind)
     keys = max(1, len(API_KEYS))
@@ -268,7 +274,7 @@ def _call_gemini(contents, config=None, tries=2, kind="other"):
             _key_idx = ready[0]
             client = _new_client()
         try:
-            response = _call_gemini_models(contents, config, tries)
+            response = _photo_now(contents, config) if kind == "photo" else _call_gemini_models(contents, config, tries)
             _key_fails[_key_idx] = 0
             return response
         except Exception as e:
@@ -286,6 +292,56 @@ def _call_gemini(contents, config=None, tries=2, kind="other"):
 def _empty(response) -> bool:
     """A "successful" answer with nothing in it: no text and no tool call."""
     return not getattr(response, "function_calls", None) and not (getattr(response, "text", None) or "").strip()
+
+
+def first_answer(ask, models, slow_s, limit_s=None, stop=lambda e: False):
+    """ask(model) for the first model. When it is slow or fails, the next one is asked too and the first answer wins.
+    stop(error): asking other models cannot help. Raises when none answers."""
+    last, models, running = None, list(models), set()
+    end = time.monotonic() + limit_s if limit_s else None
+    pool = ThreadPoolExecutor(max_workers=max(1, len(models)))
+    try:
+        while models or running:
+            if models:
+                running.add(pool.submit(ask, models.pop(0)))
+            left = [x for x in (slow_s if models else None, end - time.monotonic() if end else None) if x is not None]
+            if left and min(left) <= 0:
+                break
+            done, running = wait(running, timeout=min(left) if left else None, return_when=FIRST_COMPLETED)
+            for job in done:
+                try:
+                    return job.result()
+                except Exception as e:
+                    last = e
+                    if stop(e):
+                        models.clear()
+        raise last or TimeoutError("no model answered in time")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _photo_now(contents, config):
+    """The photo check a resident is waiting for. One slow or busy model must not keep them waiting."""
+    shared = client              # held here: another thread may replace it, and the library closes a client nobody holds
+
+    def ask(model):
+        if model != MODEL:
+            spend("photo")       # the first model is already counted
+        try:
+            r = shared.models.generate_content(model=model, contents=contents, config=config)
+            if _empty(r):
+                raise ConnectionError("empty answer")
+        except Exception as e:
+            print(f"photo check: {model} {type(e).__name__} {getattr(e, 'code', '') or ''}", flush=True)
+            if _retryable(e):
+                time.sleep(1.5)  # a short breath before the next one is asked
+            raise
+        if model != MODEL:
+            print(f"photo check: {model} answered first", flush=True)
+        return r
+    order = [MODEL, *FALLBACK_MODELS]
+    return first_answer(ask, order + order, PHOTO_SLOW_S, PHOTO_LIMIT_S,
+                        stop=lambda e: _key_problem(e) or getattr(e, "code", None) == 400)
 
 
 def _call_gemini_models(contents, config=None, tries=2):
@@ -309,7 +365,8 @@ def _call_gemini_models(contents, config=None, tries=2):
                 kwargs = {"model": model_name, "contents": contents}
                 if config is not None:
                     kwargs["config"] = config
-                response = client.models.generate_content(**kwargs)
+                held = client        # see _photo_now
+                response = held.models.generate_content(**kwargs)
                 if attempt < model_tries - 1 and _empty(response):    # happens now and then: ask once more
                     print(f"Gemini ({model_name}) sent an empty answer, asking once more...", flush=True)
                     continue
@@ -362,7 +419,7 @@ def _low_thinking():
     return None
 
 
-def _ask(parts, system_prompt, schema, tries=2, fast=False):
+def _ask(parts, system_prompt, schema, tries=2, fast=False, kind="check"):
     """Send images + text to Gemini and return the JSON answer as a Python dict."""
     def config(thinking):
         extra = {"thinking_config": thinking} if thinking is not None else {}
@@ -370,11 +427,11 @@ def _ask(parts, system_prompt, schema, tries=2, fast=False):
                                            response_schema=schema, **extra)
     thinking = _low_thinking() if fast else None
     try:
-        response = _call_gemini(parts, config=config(thinking), tries=tries, kind="check")
+        response = _call_gemini(parts, config=config(thinking), tries=tries, kind=kind)
     except Exception as e:
         if thinking is None or "think" not in str(e).lower():
             raise
-        response = _call_gemini(parts, config=config(None), tries=tries, kind="check")    # this model has no thinking setting
+        response = _call_gemini(parts, config=config(None), tries=tries, kind=kind)    # this model has no thinking setting
     return json.loads(response.text)
 
 
@@ -407,7 +464,7 @@ def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
         "Check this photo.",
     ]
-    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA, fast=True)
+    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA, fast=True, kind="photo")
 
 
 def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str,
@@ -506,7 +563,7 @@ def check_road_hazard(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict
     """What is on the road, and how blocked is it?"""
     image_bytes, mime_type = _shrink(image_bytes, mime_type)
     parts = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), "Check this road."]
-    return _ask(parts, HAZARD_PROMPT, HAZARD_SCHEMA)
+    return _ask(parts, HAZARD_PROMPT, HAZARD_SCHEMA, kind="photo")
 
 
 # ---------- Voice notes (added Tue 8 Dec) ----------

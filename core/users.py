@@ -23,7 +23,7 @@ import hmac
 import json
 
 from core.keys import nic_key
-from core.safe_json import read_json, write_json
+from core.safe_json import one_at_a_time, read_json, write_json
 import os
 import random
 import re
@@ -65,6 +65,7 @@ def _keyed(old_hash: str, key: bytes) -> str:
     return KEYED + hmac.new(key, old_hash.encode(), hashlib.sha256).hexdigest()
 
 
+@one_at_a_time(USERS_FILE)
 def protect_old_hashes() -> int:
     """Fingerprints saved before the secret key existed are locked with the key, all at once (safe to repeat).
     It works on the stored fingerprint, so nobody has to type their NIC again. Returns how many changed."""
@@ -138,6 +139,7 @@ def phone_from_firebase(id_token: str) -> str:
         raise ValueError("code") from e
 
 
+@one_at_a_time(USERS_FILE)
 def set_area(user_id: str, place: dict) -> None:
     """Remember which GN division the person is in, so that a warning confirmed there reaches them."""
     if not place.get("gn"):
@@ -150,6 +152,7 @@ def set_area(user_id: str, place: dict) -> None:
             return
 
 
+@one_at_a_time(USERS_FILE)
 def register(name: str, nic: str, phone: str, home_gn: str = "", home_ds: str = "",
              home_district: str = "", language: str = "si", keep_token: bool = False) -> dict:
     """Create (or re-open) a resident account. Raises ValueError with a plain message.
