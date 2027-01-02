@@ -13,7 +13,6 @@ import json
 import math
 import os
 import time
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from core import ai, hazards as hz
 from core.geo import distance_km
@@ -59,28 +58,14 @@ def quick_look(image: bytes, mime: str = "image/jpeg") -> dict:
     parts = [types.Part.from_bytes(data=image, mime_type=mime), "Check the road ahead."]
     config = types.GenerateContentConfig(system_instruction=QUICK_PROMPT, response_mime_type="application/json",
                                          response_schema=ai.HAZARD_SCHEMA)
-    t0 = time.time()
+    t0, shared = time.time(), ai.client          # held for as long as it is used: see ai._photo_now
 
     def ask(model):
         ai.spend("quick")
-        r = ai.client.models.generate_content(model=model, contents=parts, config=config)
+        r = shared.models.generate_content(model=model, contents=parts, config=config)
         return {**json.loads(r.text), "model": model, "seconds": round(time.time() - t0, 1)}
 
-    last, models, running = None, list(QUICK_MODELS), set()
-    pool = ThreadPoolExecutor(max_workers=max(1, len(models)))
-    try:
-        while models or running:
-            if models:
-                running.add(pool.submit(ask, models.pop(0)))
-            done, running = wait(running, timeout=SLOW_S if models else None, return_when=FIRST_COMPLETED)
-            for job in done:
-                try:
-                    return job.result()
-                except Exception as e:
-                    last = e
-        raise last or RuntimeError("no quick model set")
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+    return ai.first_answer(ask, QUICK_MODELS, SLOW_S)
 
 
 def is_hazard(look: dict) -> bool:

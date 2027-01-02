@@ -43,7 +43,8 @@ def _speak(text: str) -> bytes:
     for model in MODELS:
         for part in ({"text": text, "speech_metadata": {"style": STYLE}}, {"text": text}):
             try:
-                r = ai.client.models.generate_content(
+                shared = ai.client               # held while it is used: see ai._photo_now
+                r = shared.models.generate_content(
                     model=model, contents=[{"role": "user", "parts": [part]}],
                     config={"response_modalities": ["AUDIO"],
                             "speech_config": {"voice_config": {"prebuilt_voice_config": {"voice_name": VOICE}}}})

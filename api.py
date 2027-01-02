@@ -669,7 +669,7 @@ def hazard_photo(hid: str, authorization: str | None = Header(None)):
 # ---------- background jobs (a report takes ~30-70 s; the app shows each step) ----------
 
 JOBS: dict[str, dict] = {}
-_pipeline_lock = threading.Lock()   # pipeline.py keeps the progress function in a global
+_photo_slots = threading.BoundedSemaphore(6)   # photos checked at the same time: one slow answer must not hold up the others
 STEP_KEYS = {"1/5": "pstep_1", "2/5": "pstep_2", "3/5": "pstep_3", "4/5": "pstep_4", "5/5": "pstep_5"}
 
 
@@ -840,7 +840,7 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
         if key:
             _step(job, key)
 
-    with _pipeline_lock:
+    with _photo_slots:
         report = analyze_report(image, where_["spot_id"], where_["lat"], where_["lng"], lang, demo,
                                 place=where_["place"], mime_type=mime, note=full or None,
                                 user=user, gn=where_["gn"], progress=progress, report_id=rid,
