@@ -1883,8 +1883,11 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     overdue = spots_needing_update(reports) or []
     alerted = {rid for a in open_alerts for rid in (a.get("report_ids") or [])}
     visits = [v for v in spots_needing_visit(reports) if v["report_id"] not in alerted]
+    # A false alarm that warned nobody needs no "you may go home" decision. If people were warned, it always does.
+    warned = {rid for a in list_alerts() if a.get("status") == "confirmed" for rid in (a.get("report_ids") or [a.get("report_id")])}
     returns = [r for r in reports if r.get("level") == "red" and r.get("status", "new") != "new"
-               and not r.get("return_allowed") and r.get("id") not in alerted]
+               and not r.get("return_allowed") and r.get("id") not in alerted
+               and (not r.get("dismissed") or r.get("id") in warned)]
     active = [r for r in reports if r.get("status", "new") not in ("closed", "fixed")]
 
     todo = []
