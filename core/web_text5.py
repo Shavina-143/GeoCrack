@@ -29,6 +29,16 @@ _T = {
     "si_log_locked": ("locked for {m} min after wrong PINs", "වැරදි PIN නිසා විනාඩි {m} ක් අගුලු දැමිණි", "தவறான PIN காரணமாக {m} நிமிடம் பூட்டப்பட்டது"),
     "si_log_unlocked": ("unlocked by {by}", "අගුල හැරියේ {by}", "{by} பூட்டைத் திறந்தார்"),
     "si_log_none": ("No locks so far.", "මෙතෙක් අගුලු දැමීම් නැත.", "இதுவரை பூட்டல்கள் இல்லை."),
+    # ---------- safety centres ----------
+    "demo_shelter": ("This is an example centre, not a real one. Type the real place people should go to.",
+                     "මෙය උදාහරණයකි, සැබෑ මධ්‍යස්ථානයක් නොවේ. මිනිසුන් යා යුතු සැබෑ ස්ථානය ලියන්න.",
+                     "இது ஒரு உதாரணம் மட்டுமே, உண்மையான நிலையம் அல்ல. மக்கள் செல்ல வேண்டிய உண்மையான இடத்தை எழுதுங்கள்."),
+    "sh_example": ("Example only. Do not go here.", "උදාහරණයක් පමණි. මෙහි නොයන්න.", "உதாரணம் மட்டுமே. இங்கே செல்ல வேண்டாம்."),
+    "sh_example_of": ("Example only. Never used in a warning.", "උදාහරණයක් පමණි. අනතුරු ඇඟවීමක කිසිවිට භාවිත නොවේ.", "உதாரணம் மட்டுமே. எச்சரிக்கையில் ஒருபோதும் பயன்படுத்தப்படாது."),
+    "sh_other_area": ("Another DS division looks after this one.", "මෙය වෙනත් ප්‍රාදේශීය ලේකම් කොට්ඨාසයක් භාරයේ ඇත.", "இதை வேறு பிரதேச செயலகப் பிரிவு கவனிக்கிறது."),
+    "sh_area_rule": ("You can add and change centres in your own DS division: {ds}.", "ඔබට එක් කිරීමට සහ වෙනස් කිරීමට හැක්කේ ඔබේ ප්‍රාදේශීය ලේකම් කොට්ඨාසයේ මධ්‍යස්ථාන පමණි: {ds}.",
+                     "உங்கள் பிரதேச செயலகப் பிரிவில் உள்ள நிலையங்களை மட்டும் சேர்க்கலாம், மாற்றலாம்: {ds}."),
+    "not_your_area": ("This place is outside your area.", "මෙම ස්ථානය ඔබේ ප්‍රදේශයෙන් පිටත ය.", "இந்த இடம் உங்கள் பகுதிக்கு வெளியே உள்ளது."),
 }
 
 WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}

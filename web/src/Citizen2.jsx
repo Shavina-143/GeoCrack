@@ -50,10 +50,11 @@ export function Shelters({ where }) {
             <div className="small muted" style={{ marginTop: '.3rem' }}>{t('shelters_halls_note')}</div></div>}
         </div></div>
         : list.slice(0, 5).map(s => (
-          <div key={s.id} className="item lv-green">
-            <Dot level="green" icon="school" />
+          <div key={s.id} className={`item lv-${s.demo ? 'none' : 'green'}`}>
+            <Dot level={s.demo ? 'none' : 'green'} icon="school" />
             <div className="grow"><h4 aria-level="3">{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
-              <div className="sub">{s.place}{s.km != null ? ` · ${s.km} km` : ''}{s.capacity ? ` · ${t('shelter_capacity')} ${s.capacity}` : ''}</div></div>
+              <div className="sub">{s.place}{s.km != null ? ` · ${s.km} km` : ''}{s.capacity ? ` · ${t('shelter_capacity')} ${s.capacity}` : ''}</div>
+              {s.demo && <div className="sub"><Ic n="warn" /> {t('sh_example')}</div>}</div>
             <a className="btn" href={s.directions} target="_blank" rel="noreferrer"><Ic n="trip" /> {t('shelter_directions')}</a>
           </div>))}
     </section>

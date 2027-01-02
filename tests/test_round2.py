@@ -11,7 +11,43 @@ def test_only_safety_centres_within_15_km_are_offered(app):
     near = client.get("/api/shelters", params={"lat": HATTON[0], "lng": HATTON[1]}).json()
     assert near and all(s["km"] <= 15 for s in near)
     assert api.centres_near(*COLOMBO) == []
-    assert "Hatton Highlands College hall" in api.centres_near(*HATTON)
+    assert api.centres_near(*HATTON) == []                        # only examples there: never offered for a real warning
+
+
+def test_an_example_centre_is_shown_but_never_used_in_a_warning(app):
+    from core.alerts import raise_sos
+    client, api = app
+    sup = login(client, "4821").json()["token"]
+    near = {"lat": HATTON[0], "lng": HATTON[1]}
+    assert all(s["demo"] for s in client.get("/api/shelters", params=near).json())
+    a = raise_sos({"id": "r-demo1", "spot_id": "HAT-01", "gn": "Hatton South", "place": "Hatton"})
+    url = f"/api/officer/alerts/{a['id']}/confirm"
+    r = client.post(url, headers=auth(sup), json={"safe_place": " hatton highlands COLLEGE hall "})
+    assert r.status_code == 400 and r.json()["error"] == "demo_shelter"
+    mine = client.post("/api/officer/shelters", headers=auth(sup), json={"name": "Test hall A", "capacity": 50, **near}).json()
+    assert api.centres_near(*HATTON) == ["Test hall A"]
+    shown = client.get("/api/shelters", params=near).json()       # a real centre: the examples near it disappear
+    assert [s["name"] for s in shown] == ["Test hall A"] and "verified_by" not in shown[0]
+    assert client.post(url, headers=auth(sup), json={"safe_place": "Test hall A"}).status_code == 200
+    client.post(f"/api/officer/shelters/{mine['id']}/closed", headers=auth(sup))
+
+
+def test_an_officer_changes_centres_only_in_their_own_ds_division(app):
+    client, _ = app
+    sup, hat = login(client, "4821").json()["token"], login(client, "7391", "gn-hatton").json()["token"]
+    add = lambda tok, at, name: client.post("/api/officer/shelters", headers=auth(tok), json={"name": name, "lat": at[0], "lng": at[1]})
+    r = add(hat, COLOMBO, "Far hall")
+    assert r.status_code == 403 and r.json()["error"] == "not_your_area"
+    own, far = add(hat, HATTON, "Own hall").json(), add(sup, COLOMBO, "Far hall").json()
+    url = "/api/officer/shelters/{}/{}".format
+    assert client.post(url(far["id"], "closed"), headers=auth(hat)).status_code == 403
+    assert client.post(url(own["id"], "closed"), headers=auth(hat)).status_code == 200
+    assert client.post(url(own["id"], "nonsense"), headers=auth(hat)).status_code == 404      # used to close the centre
+    assert client.post(url("s-nobody", "open"), headers=auth(sup)).status_code == 404
+    rows = {s["id"]: s for s in client.get("/api/officer/shelters", headers=auth(hat)).json()}
+    assert rows[own["id"]]["mine"] and not rows[far["id"]]["mine"] and rows[own["id"]]["open"] is False
+    assert all(s["mine"] for s in client.get("/api/officer/shelters", headers=auth(sup)).json())
+    client.post(url(far["id"], "closed"), headers=auth(sup))
 
 
 def test_the_typed_address_is_kept_but_the_gn_still_comes_from_the_pin(app):

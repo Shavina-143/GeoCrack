@@ -464,13 +464,16 @@ export function SheltersTab({ toast }) {
   const [list, setList] = useState([])
   const [f, setF] = useState({ name: '', capacity: '' })
   const [pt, setPt] = useState(null)
+  const [home, setHome] = useState(null)
   const load = () => get('/api/officer/shelters').then(setList).catch(() => setList([]))
-  useEffect(() => { load() }, [])
-  const save = async () => { await post('/api/officer/shelters', { name: f.name, capacity: Number(f.capacity) || 0, lat: pt[0], lng: pt[1] }); setF({ name: '', capacity: '' }); setPt(null); toast('✓'); load() }
+  useEffect(() => { load(); get('/api/officer/home_area').then(setHome).catch(() => {}) }, [])
+  const act = async fn => { try { await fn(); toast('✓') } catch (e) { toast(t(e.code) !== e.code ? t(e.code) : t('web_offline')) } load() }
+  const save = () => act(async () => { await post('/api/officer/shelters', { name: f.name, capacity: Number(f.capacity) || 0, lat: pt[0], lng: pt[1] }); setF({ name: '', capacity: '' }); setPt(null) })
   return (
     <div className="two-col-gn">
       <div className="panel">
         <h3 aria-level="2" style={{ marginBottom: '.7rem' }}><Ic n="school" /> {t('sh_add')}</h3>
+        {home?.ds && <p className="small muted">{t('sh_area_rule').replace('{ds}', home.ds)}</p>}
         <label className="field"><span>{t('sh_name')}</span><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <label className="field"><span>{t('sh_capacity')}</span><input className="input" type="number" value={f.capacity} onChange={e => setF({ ...f, capacity: e.target.value })} style={{ maxWidth: 140 }} /></label>
         <p className="small" style={{ margin: '0 0 .4rem', fontWeight: 600 }}>{t('sh_pick')}</p>
@@ -484,8 +487,10 @@ export function SheltersTab({ toast }) {
         {list.map(s => <div key={s.id} className={`item lv-${s.open ? 'green' : 'none'}`}>
           <Dot level={s.open ? 'green' : 'none'} icon="school" />
           <div className="grow"><h4 aria-level="3">{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
-            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')} · <Ic n="ok" /> {s.verified_by}</div></div>
-          <button className="btn" onClick={async () => { await post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`); load() }}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button>
+            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')}{!s.demo && <> · <Ic n="ok" /> {s.verified_by}</>}</div>
+            {s.demo && <div className="sub"><Ic n="warn" /> {t('sh_example_of')}</div>}
+            {!s.mine && <div className="sub"><Ic n="lock" /> {t('sh_other_area')}</div>}</div>
+          {s.mine && <button className="btn" onClick={() => act(() => post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`))}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button>}
         </div>)}
       </div>
     </div>

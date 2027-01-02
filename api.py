@@ -279,7 +279,9 @@ def _officer_accounts() -> dict:
         for oid, a in (data.items() if isinstance(data, dict) else []):
             if isinstance(a, dict) and str(a.get("pin", "")).strip() and str(a.get("gn", "")).strip():
                 accounts[str(oid).strip()] = {"pin": str(a["pin"]).strip(), "gn": str(a["gn"]).strip(),
-                                              "name": str(a.get("name") or oid).strip()}
+                                              "name": str(a.get("name") or oid).strip(),
+                                              # GN names repeat across the island: these two (optional) say which one is meant
+                                              "district": str(a.get("district") or "").strip(), "ds": str(a.get("ds") or "").strip()}
     legacy = os.getenv("OFFICER_PIN", "").strip()
     if legacy and not any(a["pin"] == legacy for a in accounts.values()):
         accounts.setdefault("gn-demo-1", {"pin": legacy, "gn": words.ALL, "name": "Demo supervisor"})
@@ -347,12 +349,22 @@ def _label(item: dict, lang: str) -> str:
 def officer_home_area(authorization: str | None = Header(None)):
     """The officer's own division, so GN forms (notices) start there instead of a fixed default.
     A supervisor who covers every division gets {} and picks the area by hand."""
-    o = _officer(authorization)
+    return _home_of(_officer(authorization))
+
+
+def _home_of(o: dict) -> dict:
+    """{province, district, ds, gn} of an officer's own division; {} for a supervisor."""
     if o["gn"] == words.ALL:
         return {}
     from core.geo import gn_home
     acct = _officer_accounts().get(o.get("account") or "", {})
     return gn_home(o["gn"], acct.get("district", ""), acct.get("ds", ""))
+
+
+def _in_own_ds(o: dict, place: dict) -> bool:
+    """A safety centre serves a whole DS division, so an officer may look after the ones in their own."""
+    home = _home_of(o)
+    return o["gn"] == words.ALL or bool(home) and (place.get("district"), place.get("ds")) == (home["district"], home["ds"])
 
 
 @app.get("/api/places_tree")
@@ -1985,7 +1997,10 @@ async def api_confirm(aid: str, req: Request, authorization: str | None = Header
     o = _officer_for(authorization, next((a for a in list_alerts() if a["id"] == aid), None))
     b = await req.json()
     a = next((x for x in list_alerts() if x["id"] == aid), {})
-    sent = confirm_alert(aid, o["name"], safe_place=str(b.get("safe_place", "")).strip()) or []
+    safe_place = str(b.get("safe_place", "")).strip()
+    if INC.is_demo_shelter(safe_place):                      # an example must never be where people are sent
+        raise HTTPException(400, "demo_shelter")
+    sent = confirm_alert(aid, o["name"], safe_place=safe_place) or []
     SENT[aid] = {"place": a.get("place", ""), "messages": _sent_lines(sent)}
     pushed = _push_confirmed(a)
     return {"sent": len(sent), "pushed": pushed.get("sent", 0)}
@@ -2586,12 +2601,13 @@ async def assist(req: Request, authorization: str | None = Header(None), x_devic
 NEAR_KM = 15      # a safety centre farther than this is not offered to residents or in a warning
 
 
-def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_KM) -> list:
-    """Open, GN-verified safety centres, nearest first; only those within `km` when a place is given."""
+def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_KM, real: bool = False) -> list:
+    """Open, GN-verified safety centres, nearest first; only those within `km` when a place is given.
+    real=True leaves out the made-up examples the app starts with: use it for anything people act on."""
     from core.geo import distance_km
     out = []
     for s in INC.list_shelters():
-        if not (s.get("verified") and s.get("open")):
+        if not (s.get("verified") and s.get("open")) or (real and s.get("demo")):
             continue
         d = round(distance_km(lat, lng, s["lat"], s["lng"]), 1) if lat is not None and lng is not None else None
         if km is not None and d is not None and d > km:
@@ -2603,15 +2619,16 @@ def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_
 
 def centres_near(lat: float | None, lng: float | None) -> list[str]:
     """Names of open safety centres near a place, for the officer's 'safe place' list and SOS replies.
-    (Replaces the old fixed demo names, so a centre an officer adds is the one people are sent to.)"""
-    return [s["name"] for s in _open_centres(lat, lng)][:6]
+    Never an example centre: if no officer has added a real one, the list is empty and the officer types the place."""
+    return [s["name"] for s in _open_centres(lat, lng, real=True)][:6]
 
 
 @app.get("/api/shelters")
 def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
-    return [{**s, "place": place_of(s, lang),
-             "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"}
-            for s in _open_centres(lat, lng)]
+    """For residents. The examples (marked "demo") are shown only where no officer has added a real centre."""
+    rows = _open_centres(lat, lng, real=True) or _open_centres(lat, lng)
+    return [{**{k: s.get(k) for k in ("id", "name", "lat", "lng", "capacity", "km", "demo")}, "place": place_of(s, lang),
+             "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"} for s in rows]
 
 
 @app.post("/api/officer/shelters")
@@ -2620,21 +2637,29 @@ async def add_shelter(req: Request, authorization: str | None = Header(None)):
     b = await req.json()
     if not str(b.get("name", "")).strip() or b.get("lat") is None:
         raise HTTPException(400, "need_note")
-    s = INC.add_shelter(b["name"].strip(), b["lat"], b["lng"], b.get("capacity", 0), find_gn(b["lat"], b["lng"]), o["name"])
-    return s
+    place = find_gn(b["lat"], b["lng"])
+    if not _in_own_ds(o, place):
+        raise HTTPException(403, "not_your_area")
+    return INC.add_shelter(b["name"].strip()[:120], b["lat"], b["lng"], b.get("capacity", 0), place, o["name"])
 
 
 @app.post("/api/officer/shelters/{sid}/{state}")
 def shelter_state(sid: str, state: str, authorization: str | None = Header(None)):
     o = _officer(authorization)
+    s = next((x for x in INC.list_shelters() if x["id"] == sid), None)
+    if not s or state not in ("open", "closed"):
+        raise HTTPException(404, "not found")
+    if not _in_own_ds(o, s):
+        raise HTTPException(403, "not_your_area")
     INC.set_shelter_open(sid, state == "open", o["name"])
     return {"ok": True}
 
 
 @app.get("/api/officer/shelters")
 def officer_shelters(authorization: str | None = Header(None)):
-    _officer(authorization)
-    return INC.list_shelters()
+    """All centres, the ones this officer looks after first."""
+    o = _officer(authorization)
+    return sorted(({**s, "mine": _in_own_ds(o, s)} for s in INC.list_shelters()), key=lambda s: not s["mine"])
 
 
 # ---------- GN notices (local warnings) ----------
