@@ -52,6 +52,7 @@ export function useWarnings(where, demo) {
       if (!live) return
       setW(x)
       if (x.pending && tries++ < 6) timer = setTimeout(load, 5000)
+      else if (x.pending) setW({ ...x, pending: false })       // still not read after 30 s: say so, never "no warnings"
     }).catch(() => live && setW({ here: [], forecast: [], all: [], ok: false }))
     load()
     return () => { live = false; clearTimeout(timer) }
@@ -174,8 +175,8 @@ function HomeWarning({ w, demo, go, c, n }) {
   const offLv = Math.max(0, ...here.map(x => LV_RANK[x.level] || 0))
   const lvl = Math.max(rainLv, nbriLv, offLv)
   const place = (w.where?.gn_line || w.lastWhere?.gn_line || '').split(' · ')[0]
-  const loading = !w.where || !wr || c === null || (n === null && !!w.where.gn?.district)
-  const unknown = !loading && !lvl && ((wr && !wr.ok && !wr.pending) || n?.reachable === false)      // never "no warnings" when one source could not be read
+  const loading = !w.where || !wr || c === null || (n === null && !!w.where.gn?.district) || (!lvl && !!wr.pending)      // still being fetched
+  const unknown = !loading && !lvl && (!wr.ok || n?.reachable === false)      // never "no warnings" when one source could not be read
   const first = here.find(x => (LV_RANK[x.level] || 0) === lvl)
   const title = loading ? t('web_loading') : unknown ? t('home_unknown') : lvl ? t(`hub_lv_${lvl}`) : fill(t('home_none'), { p: place })
   const why = lvl ? (nbriLv === lvl ? fill(t('hub_r_nbri'), { d: n.your_district }) : first ? first.title : fill(t('hub_r_rain'), { mm: Math.round(r?.rain_past_24h || 0), n: rainLv, line: [null, 75, 100, 150][rainLv] })) : ''

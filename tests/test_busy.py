@@ -101,3 +101,4 @@ def test_no_internet_is_never_shown_as_no_danger():
             assert all("setList([])" not in line for line in text.splitlines() if path in line), name
     home = (src / "Home.jsx").read_text(encoding="utf-8")
     assert "hub_lv_${overall}" in home and "!wr.ok" in home and "'hub_lv_0'" in home
+    assert "(!lvl && !!wr.pending)" in home, "while the official warnings are still being fetched, Home says loading"
