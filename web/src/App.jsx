@@ -14,7 +14,7 @@ const ResidentApp = lazy(() => import('./ResidentApp'))
 function TopBar({ lang, setLang, account }) {
   return (
     <header className="topbar">
-      <a className="brand" href="/" aria-label="GeoCrack" onClick={e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><img src="/logo.svg?v=2" alt="" /><span className="hide-sm">GeoCrack</span></a>
+      <a className="brand" href="/" aria-label="GeoCrack" onClick={e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><img className="brand-mark" src="/logo-mark.webp" alt="" /><img className="brand-name hide-sm" src="/logo-name.webp" alt="" /></a>
       <span className="spacer" />
       <LangSwitch lang={lang} setLang={setLang} />
       {account}

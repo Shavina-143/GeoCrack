@@ -113,16 +113,6 @@ export function Terrain({ mode = 'fringe', tint = '#7FB7B4', split = .52, splitY
   return <div ref={box} className={`terrain terrain-${mode} ${className}`} aria-hidden="true" />
 }
 
-/* The name, torn along the same crack as the ground behind it. */
-export function Wordmark({ innerRef }) {
-  return (
-    <span className="wordmark" ref={innerRef}>
-      <span className="wm-l">GeoCrack</span>
-      <span className="wm-r" aria-hidden="true">GeoCrack</span>
-    </span>
-  )
-}
-
 /* Soft light that follows the pointer over any element with the class "spot" (one listener for all). */
 export function useSpotlight() {
   useEffect(() => {

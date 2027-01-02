@@ -26,7 +26,7 @@ export async function listenWhileOpen() {
     const reg = await navigator.serviceWorker.ready
     onMessage(await firebaseMessaging(), p => {
       const d = p.data || {}
-      reg.showNotification(d.title || 'GeoCrack', { body: d.body || '', icon: '/icon-192.png?v=2', tag: 'geocrack-alert', renotify: true })
+      reg.showNotification(d.title || 'GeoCrack', { body: d.body || '', icon: '/icon-192.png?v=3', tag: 'geocrack-alert', renotify: true })
     })
   } catch {}
 }

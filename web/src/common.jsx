@@ -221,7 +221,7 @@ export function NbriAlert({ district, ds }) {
     const key = `bimsanna_notified_${n.link}_${district}`
     if (store.get(key)) return
     store.set(key, true)
-    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/logo.svg?v=2', tag: key }) } catch {}
+    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/icon-192.png?v=3', tag: key }) } catch {}
   }, [warned, perm, n?.link])
 
   if (!n) return null

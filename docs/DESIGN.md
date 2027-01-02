@@ -8,7 +8,11 @@ One light look on every screen, taken from the login page. No black or dark them
 **Warning first.** The first thing on every screen is what is happening now and what to do. A person should
 understand it in three seconds, outside, in the sun, with one hand.
 
-The one decorated thing is the login page: cracked terrain and a torn wordmark. Everything else stays quiet.
+The one decorated thing is the login page: cracked terrain with the logo on a white card. Everything else stays quiet.
+
+**Logo:** the pin and phone picture, chosen by the team on 2 January 2027. Big files are in `docs/logo`. In the app: `logo-full.webp`
+on the login and loading screens, `logo-mark.webp` with `logo-name.webp` in the top bar (only the mark on a phone), and the icon files
+for the home screen. Always on white or a very light colour. After changing a picture, raise the `?v=` number and `SHELL` in `sw.js`.
 
 ## Colours
 
