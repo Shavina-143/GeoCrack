@@ -205,13 +205,20 @@ def add_shelter(name: str, lat: float, lng: float, capacity: int, place: dict, o
     return s
 
 
-def set_shelter_open(sid: str, is_open: bool, officer: str) -> None:
+def set_shelter_open(sid: str, is_open: bool, officer: str) -> dict | None:
     items = list_shelters()
-    for s in items:
-        if s["id"] == sid:
-            s["open"] = is_open
-            s["updated_by"], s["updated_at"] = officer, _now()
-    _save(SHELTER_FILE, items)
+    s = next((x for x in items if x["id"] == sid), None)
+    if s:
+        s.update(open=is_open, updated_by=officer, updated_at=_now())
+        _save(SHELTER_FILE, items)
+    return s
+
+
+def is_demo_shelter(name: str) -> bool:
+    """The made-up examples the app starts with. They may be shown, but never used in a warning."""
+    n = name.strip().lower()
+    mine = [s for s in list_shelters() if s["name"].strip().lower() == n]
+    return n in {s["name"].lower() for s in DEMO_SHELTERS} and all(s.get("demo") for s in mine)
 
 
 def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
