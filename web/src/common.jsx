@@ -44,6 +44,14 @@ export function when(s, lang) {
   return `${day[0].toUpperCase()}${day.slice(1)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 }
 
+/* How long ago an officer last checked a safety centre. Old checks are shown as a warning, never hidden. */
+export function Checked({ s, officer }) {
+  const { t } = useT()
+  if (s.demo) return null
+  const old = s.check_old
+  return <div className={`sub checked${old ? ' old' : ''}`}><Ic n={old ? 'warn' : 'clock'} /> <span>{old ? t(officer ? 'sh_ck_old_of' : 'sh_ck_old') : s.checked_h < 1 ? t('sh_ck_now') : t('sh_ck_h').replace('{h}', s.checked_h)}</span></div>
+}
+
 export const Dot = ({ level, icon }) => <span className={`dot lv-${level || 'none'}${icon ? ' dot-ic' : ''}`} aria-hidden="true">{icon && <Ic n={icon} />}</span>
 
 export function StepHead({ n, children }) {

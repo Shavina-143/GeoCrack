@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
 import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
-import { Dot, RainBar, Toast } from './common'
+import { Checked, Dot, RainBar, Toast } from './common'
 import { useT } from './i18n'
 import { Pill, SidePanel } from './ui'
 import { GnPicker } from './Start'
@@ -488,9 +488,11 @@ export function SheltersTab({ toast }) {
           <Dot level={s.open ? 'green' : 'none'} icon="school" />
           <div className="grow"><h4 aria-level="3">{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
             <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')}{!s.demo && <> · <Ic n="ok" /> {s.verified_by}</>}</div>
+            {s.open && <Checked s={s} officer />}
             {s.demo && <div className="sub"><Ic n="warn" /> {t('sh_example_of')}</div>}
             {!s.mine && <div className="sub"><Ic n="lock" /> {t('sh_other_area')}</div>}</div>
-          {s.mine && <button className="btn" onClick={() => act(() => post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`))}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button>}
+          {s.mine && <div className="item-acts">{s.open && !s.demo && <button className={`btn${s.check_old ? ' primary' : ''}`} onClick={() => act(() => post(`/api/officer/shelters/${s.id}/checked`))}><Ic n="check" /> {t('sh_still')}</button>}
+            <button className="btn" onClick={() => act(() => post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`))}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button></div>}
         </div>)}
       </div>
     </div>

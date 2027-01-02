@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 _locks: dict[str, threading.RLock] = {}
@@ -76,7 +77,15 @@ def _write(path: Path, obj) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     text = json.dumps(obj, ensure_ascii=False, indent=1)
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    for wait in (.02, .05, .1, .2, .4, None):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:      # Windows: a virus scanner or backup tool is reading the file for a moment
+            if wait is None:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(wait)
     try:
         st = path.stat()
         _TEXT[str(path)] = ((st.st_mtime_ns, st.st_size), text)
