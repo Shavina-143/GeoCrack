@@ -59,6 +59,7 @@ from core import trust as T  # noqa: E402
 from core import push as PUSH  # noqa: E402
 from core import drive as DRIVE  # noqa: E402
 from core import roar as ROAR  # noqa: E402
+from core import pin_guard as PG  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
 WEB_DIST = (Path("web") / "dist").resolve()
@@ -208,7 +209,8 @@ def labels(lang: str = "en"):
         from core.web_text2 import WEB_TEXT2
         from core.web_text3 import WEB_TEXT3
         from core.web_text4 import WEB_TEXT4
-        for table in (REACT_TEXT, WEB_TEXT, WEB_TEXT2, WEB_TEXT3, WEB_TEXT4):
+        from core.web_text5 import WEB_TEXT5
+        for table in (REACT_TEXT, WEB_TEXT, WEB_TEXT2, WEB_TEXT3, WEB_TEXT4, WEB_TEXT5):
             out.update(table["en"])
             out.update(table.get(lang, {}))
         for code in ("red", "amber", "yellow", "green"):
@@ -457,37 +459,58 @@ def me(authorization: str | None = Header(None)):
     return _public_user(u)
 
 
-LOGIN_FAILS: dict[str, list] = {}         # ip -> recent failed tries (5 wrong tries = wait 1 minute)
-
-
 @app.post("/api/officer/login")
 async def officer_login(req: Request):
-    """Officer ID + PIN, or the PIN alone. The area comes from the account, never from the request."""
+    """Officer ID + PIN, or the PIN alone. The area comes from the account, never from the request.
+    Wrong PINs are counted per account (core/pin_guard.py); "device" is the key a phone got when it signed in before."""
     b = await req.json()
     accounts = _officer_accounts()
     if not accounts:                                       # fail closed: no accounts, no officer sign-in
         raise HTTPException(503, "officer_login_off")
-    ip = req.client.host if req.client else "?"
-    now = time.time()
-    recent = [t for t in LOGIN_FAILS.get(ip, []) if now - t < 60]
-    if len(recent) >= 5:
-        raise HTTPException(429, "too_many_tries")
     oid = str(b.get("officer_id", "")).strip()
     pin = str(b.get("pin", "")).strip()
-    if oid in accounts:                                    # a real officer ID: its own PIN only
-        acct = accounts[oid]
-        ok = hmac.compare_digest(pin, acct["pin"])
-    else:                                                  # no ID, or a name typed in the box: PIN alone,
-        # and it must match exactly one account (the area still comes from that account)
-        hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin, a["pin"])]
+    acct = accounts.get(oid)
+    # A real officer ID is counted on its own. No ID, or a name typed in the box, shares one count.
+    who = oid if acct else PG.PIN_ALONE
+    phone = PG.known_phone(_secret(), oid, acct["pin"], b.get("device")) if acct else ""
+    wait = PG.wait_s(who, phone)
+    if wait:                                               # not even the right PIN is looked at while waiting
+        raise HTTPException(429, "too_many_tries", headers={"Retry-After": str(wait)})
+    if acct:                                               # a real officer ID: its own PIN only
+        ok = hmac.compare_digest(pin.encode(), acct["pin"].encode())
+    else:                                                  # PIN alone: it must match exactly one account
+        hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin.encode(), a["pin"].encode())]
         ok = len(hits) == 1
         oid, acct = hits[0] if ok else ("", None)
     if not ok or not pin:
-        LOGIN_FAILS[ip] = recent + [now]
+        PG.wrong(who, phone)
         raise HTTPException(403, "wrong_login")        # same error for a wrong ID or PIN
-    LOGIN_FAILS.pop(ip, None)
+    PG.right(who, phone)
     return {"token": _officer_token(acct["name"], acct["gn"], oid), "name": acct["name"], "gn": acct["gn"],
-            "officer_id": oid}
+            "officer_id": oid, "device": PG.remember(_secret(), oid, acct["pin"])}
+
+
+def _supervisor(authorization: str | None) -> dict:
+    o = _officer(authorization)
+    if o["gn"] != words.ALL:
+        raise HTTPException(403, "supervisor_only")
+    return o
+
+
+@app.get("/api/officer/sign_ins")
+def officer_sign_ins(authorization: str | None = Header(None)):
+    """Supervisor only: which officer accounts are locked after wrong PINs, and the last lock events."""
+    _supervisor(authorization)
+    return PG.state(_officer_accounts())
+
+
+@app.post("/api/officer/sign_ins/{oid}/unlock")
+def officer_unlock(oid: str, authorization: str | None = Header(None)):
+    o = _supervisor(authorization)
+    if oid not in _officer_accounts() and oid != PG.PIN_ALONE:
+        raise HTTPException(404, "not found")
+    PG.unlock(oid, o["name"])
+    return PG.state(_officer_accounts())
 
 
 # ---------- places ----------
@@ -3034,4 +3057,6 @@ if WEB_DIST.exists():
 
 @app.exception_handler(HTTPException)
 async def http_error(_, exc: HTTPException):
-    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    wait = (exc.headers or {}).get("Retry-After")
+    return JSONResponse({"error": exc.detail, **({"wait_s": int(wait)} if wait else {})},
+                        status_code=exc.status_code, headers=exc.headers)

@@ -9,6 +9,7 @@ import { Analytics, Board, IncidentPanel, NoticesTab, SheltersTab } from './Boar
 import { GotoId, HazardPanel, RoadBoard, useHashOpen } from './Roads'
 import { SituationCard } from './Citizen2'
 import Queue from './Queue'
+import SignIns from './SignIns'
 
 function Bulletin({ b, reload }) {
   const { t } = useT()
@@ -205,7 +206,8 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
   const waiting = d?.metrics.needs_action || 0
   const tabs = [['today', <Ic n="reports" />, t('of_queue'), waiting], ['roads', <Ic n="road" />, t('road_queue'), d?.metrics.roads_new],
     ['map', <Ic n="map" />, t('map_title')], ['board', <Ic n="board" />, t('gn_tab_board')], ['notices', <Ic n="notice" />, t('gn_tab_notices')],
-    ['shelters', <Ic n="school" />, t('gn_tab_shelters')], ['rain', <Ic n="rain" />, t('rain_watch')], ['analytics', <Ic n="chart" />, t('of_results')]]
+    ['shelters', <Ic n="school" />, t('gn_tab_shelters')], ['rain', <Ic n="rain" />, t('rain_watch')], ['analytics', <Ic n="chart" />, t('of_results')],
+    ...(officer.gn === '__all__' ? [['signins', <Ic n="key" />, t('si_tab')]] : [])]
   const now = tabs.find(x => x[0] === tab) || tabs[0]
   const [slim, setSlim] = useState(() => store.get('geocrack_rail_slim', false))
   const fold = () => setSlim(v => { store.set('geocrack_rail_slim', !v); return !v })
@@ -234,6 +236,7 @@ export default function Officer({ officer, demo, meta, tab, setTab }) {
           {tab === 'notices' && <NoticesTab toast={setMsg} />}
           {tab === 'shelters' && <SheltersTab toast={setMsg} />}
           {tab === 'analytics' && <><Metrics m={d.metrics} /><Analytics onOpen={setGoto} /><AllReports onOpen={setGoto} stamp={d} /><Sent d={d} /></>}
+          {tab === 'signins' && officer.gn === '__all__' && <SignIns toast={setMsg} />}
           {tab === 'roads' && <RoadBoard toast={setMsg} />}
           {tab === 'rain' && <><div className="stack"><NbriBanner /><Bulletin b={d.bulletin} reload={reload} /></div><SituationCard demo={demo} /><RainTab reload={reload} demo={demo} /></>}
           {tab === 'map' && <MapView demo={demo} officer />}

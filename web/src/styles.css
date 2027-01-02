@@ -320,3 +320,7 @@ svg.hourly { width: 100%; height: auto; display: block; } .hourly .axis { stroke
   .group-banner { flex-wrap: wrap; } .group-banner .grow { flex-basis: 70%; } .group-banner .btn { width: 100%; }
 
 }
+
+/* ---------- Officer sign-ins (supervisor) ---------- */
+.signins { display: grid; gap: .6rem; max-width: 860px; } .signins .item + .item { margin-top: 0; } .signins h3 { margin-top: 1.4rem; } .signins .sub svg { vertical-align: -.15em; }
+.plain-log { list-style: none; margin: 0; padding: 0; display: grid; } .plain-log li { padding: .7rem 0; border-top: 1px solid var(--line); line-height: 1.45; }
