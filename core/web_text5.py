@@ -130,9 +130,7 @@ _T = {
     "ab_100": ("Today's AI money is used up. Photos still arrive, but the AI does not check them. Please look at each one yourself.",
                "අද AI මුදල් අවසන්. ඡායාරූප තවමත් ලැබේ, නමුත් AI ඒවා පරීක්ෂා නොකරයි. කරුණාකර එක් එක් ඡායාරූපය ඔබම බලන්න.",
                "இன்றைய AI பணம் முடிந்தது. புகைப்படங்கள் தொடர்ந்து வரும், ஆனால் AI அவற்றைச் சரிபார்க்காது. ஒவ்வொன்றையும் நீங்களே பாருங்கள்."),
-    "dr_rest": ("The camera check has stopped for today to keep AI for residents' photos. Warnings from other reports still work.",
-                "නේවාසිකයන්ගේ ඡායාරූප සඳහා AI තබා ගැනීමට අද කැමරා පරීක්ෂාව නවතා ඇත. වෙනත් වාර්තාවලින් ලැබෙන අනතුරු ඇඟවීම් තවමත් ක්‍රියා කරයි.",
-                "குடியிருப்பாளர்களின் புகைப்படங்களுக்காக AI ஐ வைத்திருக்க, இன்று கேமரா சரிபார்ப்பு நிறுத்தப்பட்டது. மற்ற அறிக்கைகளின் எச்சரிக்கைகள் தொடர்ந்து வேலை செய்யும்."),
+    "dr_rest": ("The camera check is off for today. Warnings still work.", "අද කැමරා පරීක්ෂාව නවතා ඇත. අනතුරු ඇඟවීම් තවමත් ක්‍රියා කරයි.", "இன்று கேமரா சரிபார்ப்பு இல்லை. எச்சரிக்கைகள் தொடர்ந்து வேலை செய்யும்."),
 }
 
 WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}

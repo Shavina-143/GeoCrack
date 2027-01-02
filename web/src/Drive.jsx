@@ -6,6 +6,7 @@ import { useT } from './i18n'
 
 const ICON = b => (b === 'completely_blocked' ? 'closed' : b === 'one_lane_blocked' ? 'road' : 'warn')
 const LEVEL = b => (b === 'completely_blocked' ? 'red' : b === 'one_lane_blocked' ? 'amber' : 'yellow')
+const GLANCE_MS = 10000, DRIVING = 2.5                   // the picture closes itself after 10 s; 2.5 m/s (9 km/h) and faster is driving
 const FAR = 2000, NEAR = 400                             // metres: warn once when it comes into range, once more close to it
 
 /* Direction of travel from two positions, for phones that do not report a heading. */
@@ -55,9 +56,11 @@ export default function Drive({ meta, onBack }) {
   const [gps, setGps] = useState('')                      // '' waiting | ok | off
   const [count, setCount] = useState(0)
   const [last, setLast] = useState(null)                  // {state, type, ref, at}
-  const [warn, setWarn] = useState(null)                  // the full-screen warning
+  const [warn, setWarn] = useState(null)                  // the full-screen picture: spoken first, seen in a glance, closes itself
+  const [shown, setShown] = useState(0)                   // when it opened (or was said again)
+  const [moving, setMoving] = useState(false)             // no buttons on a warning while the vehicle moves
   const [ahead, setAhead] = useState([])
-  const video = useRef(), stream = useRef(null), pos = useRef(null), heading = useRef(null), said = useRef({}), sending = useRef(false), rest = useRef(0), testUrl = useRef('')
+  const video = useRef(), stream = useRef(null), pos = useRef(null), heading = useRef(null), said = useRef({}), sending = useRef(false), rest = useRef(0), testUrl = useRef(''), fix = useRef(null)
   const voice = useVoice(lang)
   const every = (meta?.drive?.every_s || 4) * 1000
 
@@ -65,12 +68,19 @@ export default function Drive({ meta, onBack }) {
     setAhead(list || [])
     for (const h of list || []) {
       const stage = h.metres <= NEAR ? 2 : h.metres <= FAR ? 1 : 0
-      if (stage > (said.current[h.id] || 0)) { said.current[h.id] = stage; setWarn(h); voice.say(h); navigator.vibrate?.([300, 120, 300]); break }
+      if (stage > (said.current[h.id] || 0)) { said.current[h.id] = stage; voice.say(h); setWarn(h); setShown(Date.now()); navigator.vibrate?.([300, 120, 300]); break }
     }
   }, [lang])
   useEffect(() => {                                       // the distance on an open warning keeps counting down
     if (warn) { const now = ahead.find(h => h.id === warn.id); if (now && now.metres !== warn.metres) setWarn(now) }
   }, [ahead])
+  const quiet = () => { voice.stop(); setWarn(null) }
+  useEffect(() => {
+    if (!warn) return undefined
+    const id = setTimeout(() => setWarn(null), GLANCE_MS), key = e => e.key === 'Escape' && quiet()
+    window.addEventListener('keydown', key)
+    return () => { clearTimeout(id); window.removeEventListener('keydown', key) }
+  }, [warn?.id, shown])
 
   // Position: from the phone's GPS. In a video test the place is the phone's own place.
   useEffect(() => {
@@ -81,6 +91,10 @@ export default function Drive({ meta, onBack }) {
       if (Number.isFinite(p.coords.heading) && p.coords.speed > 1.5) heading.current = p.coords.heading
       else if (pos.current && metres(pos.current, here) > 15) heading.current = bearing(pos.current, here)
       if (!pos.current || metres(pos.current, here) > 5) pos.current = here
+      const s = fix.current && (p.timestamp - fix.current.at) / 1000        // some phones give no speed: then from the last two places
+      const v = Number.isFinite(p.coords.speed) ? p.coords.speed : s > 0 ? metres(fix.current.here, here) / s : 0
+      fix.current = { here, at: p.timestamp }
+      if (v >= DRIVING) setMoving(true); else if (v < 1) setMoving(false)
       setGps('ok')
     }, () => { if (!pos.current) setGps('off') }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 })
     return () => navigator.geolocation.clearWatch(id)
@@ -172,7 +186,7 @@ export default function Drive({ meta, onBack }) {
         <label className="btn"><Ic n="demo" /> {t('dr_test_video')}<input type="file" accept="video/*" className="sr" onChange={e => { test(e.target.files?.[0]); e.target.value = '' }} /></label>
       </div>
     </div>)
-  const fresh = last && Date.now() - last.at < 12000
+  const fresh = last && Date.now() - last.at < 12000 && !(ahead[0]?.metres <= NEAR)       // a hazard close by comes before "reported"
   return (
     <div className="drive" role="application" aria-label={t('dr_title')}>
       {!warn && <h1 className="sr">{t('dr_title')}</h1>}
@@ -189,14 +203,15 @@ export default function Drive({ meta, onBack }) {
         <button className="btn danger big giant" onClick={stop}><Ic n="stop" size={26} /> {t('dr_stop')}</button>
       </div>}
       {warn && (
-        <div className={`drive-warn lv-${LEVEL(warn.blockage)}`} role="alertdialog" aria-modal="true" aria-label={warn.what}>
-          <Ic n={ICON(warn.blockage)} size={92} />
+        <div className={`drive-warn lv-${LEVEL(warn.blockage)}${moving ? ' moving' : ''}`} role="alert" onClick={quiet}>
+          <Ic n={ICON(warn.blockage)} />
           <p className="dw-far">{far(warn.metres)}</p>
-          <h1>{warn.what}</h1><p className="dw-do">{warn.do}</p>
-          <p className="dw-by"><Ic n="shieldok" /> {t('dr_confirmed').replace('{t}', when(warn.confirmed_at, lang))}</p>
+          <h1>{warn.what}</h1>
           {warn.test && <p className="drive-test"><Ic n="demo" /> {t('of_test_run')}</p>}
-          <div className="dw-acts"><button className="btn big giant" autoFocus onClick={() => { voice.stop(); setWarn(null) }}><Ic n="check" size={26} /> {t('dr_heard')}</button>
-            <button className="btn big" onClick={() => voice.say(warn)}><Ic n="voice" /> {t('dr_repeat')}</button></div>
+          {!moving && <><p className="dw-do">{warn.do}</p>
+            <p className="dw-by"><Ic n="shieldok" /> {t('dr_confirmed').replace('{t}', when(warn.confirmed_at, lang))}</p>
+            <div className="dw-acts"><button className="btn big" onClick={e => { e.stopPropagation(); voice.say(warn); setShown(Date.now()) }}><Ic n="voice" /> {t('dr_repeat')}</button></div></>}
+          <i className="dw-time" key={shown} style={{ animationDuration: `${GLANCE_MS}ms` }} aria-hidden="true" />
         </div>)}
     </div>)
 }
