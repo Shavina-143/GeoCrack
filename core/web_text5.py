@@ -46,6 +46,15 @@ _T = {
     "sh_ck_old_of": ("Not checked for 12 hours or more. Call the centre, then press the button.", "පැය 12ක් හෝ ඊට වැඩි කාලයක් පරීක්ෂා කර නැත. මධ්‍යස්ථානයට කතා කර බොත්තම ඔබන්න.",
                      "12 மணி நேரம் அல்லது அதற்கு மேல் சரிபார்க்கப்படவில்லை. நிலையத்தை அழைத்து, பின் பொத்தானை அழுத்துங்கள்."),
     "sh_still": ("Still correct", "තවමත් නිවැරදියි", "இன்னும் சரியானது"),
+    # ---------- a crack the AI thinks grew ----------
+    "gr_head": ("AI thinks this crack grew. Please check.", "මෙම ඉරිතැලීම විශාල වී ඇතැයි AI සිතයි. කරුණාකර පරීක්ෂා කරන්න.", "இந்த வெடிப்பு பெரிதாகியுள்ளதாக AI கருதுகிறது. தயவுசெய்து சரிபார்க்கவும்."),
+    "gr_line": ("{mm} mm of rain in 24 hours. Compare the two photos.", "පැය 24ක් තුළ වැසි මි.මී. {mm}. ඡායාරූප දෙක සසඳන්න.", "24 மணி நேரத்தில் {mm} மி.மீ. மழை. இரண்டு புகைப்படங்களையும் ஒப்பிடுங்கள்."),
+    "gr_before": ("Before", "පෙර", "முன்பு"),
+    "gr_now": ("Now", "දැන්", "இப்போது"),
+    "gr_why": ("The AI can be wrong about growth, so it never orders people to leave because of it. You decide the level.",
+               "විශාල වීම ගැන AI වැරදිය හැක. එබැවින් ඒ හේතුවෙන් එය කිසිවිට ඉවත් වීමට නියම නොකරයි. මට්ටම තීරණය කරන්නේ ඔබයි.",
+               "வெடிப்பு வளர்ச்சி பற்றி AI தவறு செய்யலாம். அதனால் அதை வைத்து வெளியேற உத்தரவிடாது. நிலையை நீங்களே தீர்மானிக்கிறீர்கள்."),
+    "gr_set": ("Set the level", "මට්ටම තීරණය කරන්න", "நிலையைத் தீர்மானி"),
 }
 
 WEB_TEXT5 = {lang: {k: v[i] for k, v in _T.items()} for i, lang in enumerate(("en", "si", "ta"))}

@@ -1895,6 +1895,16 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         add("alert", a["id"], "red", labels(lang)["web_sos_alert"] if sos else tr("level_red", lang).split(" - ")[-1], place_of(rep or a, lang),
             [_first_reason(rep, a, lang)], at=words.nice_time(a.get("created_at")), sos=sos, ref=INC.ref_of(rep) if rep else "",
             phone=rep.get("contact_phone") or "", report_id=rep.get("id"), safe_places=centres_near(rep.get("lat"), rep.get("lng")), households=len(people))
+    for r in sorted(reports, key=lambda r: r.get("taken_at", ""), reverse=True):
+        if not r.get("growth_check") or r.get("assessment_source") == A.MANUAL or r["id"] in alerted \
+                or r.get("status", "new") in ("closed", "fixed"):
+            continue
+        before = max((x for x in reports if x.get("spot_id") == r.get("spot_id") and x.get("photo_path")
+                      and x.get("taken_at", "") < r.get("taken_at", "")), key=lambda x: x["taken_at"], default=None)
+        add("growth", r["id"], "amber", tw("gr_head", lang), place_of(r, lang),
+            [tw("gr_line", lang).replace("{mm}", f"{(r.get('rain') or {}).get('rain_24h') or 0:.0f}")],
+            at=words.nice_time(r.get("taken_at")), ref=INC.ref_of(r), before_id=before and before["id"], before_at=before and before["taken_at"],
+            phone=r.get("contact_phone") or "")
     for h in road_todo:
         c = _hazard_card(h, lang)
         note = translate_text(h.get("note"), lang)["text"] if h.get("note") else ""
@@ -1926,12 +1936,15 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                 "counts": {lvl: sum(1 for r in bs.get("levels", []) if int(r.get("level", 0)) == lvl)
                            for lvl in (3, 2, 1)}}
 
+    # Level 3 alerts and emergencies first, then a crack the AI thinks grew in heavy rain, then the rest as listed.
+    todo.sort(key=lambda x: {"alert": 0, "growth": 1}.get(x["kind"], 2))
     rows = sorted(sorted(reports, key=lambda r: r.get("taken_at", ""), reverse=True),
                   key=lambda r: LEVEL_ORDER.get(r.get("level", ""), 4))
     return {
         "officer": o,
         "gn_label": tr("all_divisions", lang) if o["gn"] in (None, "", words.ALL) else o["gn"],
-        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen),
+        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen)
+                    + sum(x["kind"] == "growth" for x in todo),
                     "red": sum(r.get("level") == "red" for r in active),
                     "amber": sum(r.get("level") == "amber" for r in active),
                     "yellow": sum(r.get("level") == "yellow" for r in active),

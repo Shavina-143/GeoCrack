@@ -5,13 +5,12 @@ Run from the project folder with:   pytest -q
 decide_level(signs, crack_change, rain_24h, image_usable) must return
 {"level": "green" | "amber" | "red", "reasons": [ ...plain-English strings... ]}
 
-Rules (prototype, based on NBRO's 100 mm Level 2 and 150 mm Level 3 thresholds):
+Rules (prototype, based on NBRI's 100 mm Level 2 and 150 mm Level 3 thresholds):
 RED   if any: rain_24h >= 150 and a medium/high sign (confidence >= 0.5)
-              crack is "wider" and rain_24h >= 100
-              two or more different sign types at medium/high
+              two or more different sign types at medium/high, each with confidence >= 0.5
               a high sign (confidence >= 0.7) and rain_24h >= 100
 AMBER if any: a medium/high sign
-              crack is "wider" (any rain)
+              crack is "wider" (any rain); with rain_24h >= 100 also "check_growth" for the officer
               rain_24h >= 100 and any sign at all
               photo unusable, or any sign with confidence < 0.5
 GREEN otherwise (never when unsure)
@@ -62,8 +61,12 @@ def test_low_confidence_sign_is_amber():
 
 # ---------- RED ----------
 
-def test_wider_crack_and_100mm_rain_is_red():
-    assert decide_level([], "wider", 120, True)["level"] == "red"
+def test_wider_crack_and_100mm_rain_goes_to_the_officer_not_to_evacuation():
+    r = decide_level([], "wider", 120, True)
+    assert r["level"] == "amber" and r["check_growth"] and "officer must compare" in r["reasons"][0]
+    assert "check_growth" not in decide_level([], "wider", 20, True)
+    both = decide_level([sign(severity="high", confidence=0.8)], "wider", 120, True)      # a serious sign is still Level 3
+    assert both["level"] == "red" and both["check_growth"]
 
 
 def test_150mm_rain_and_medium_sign_is_red():
@@ -73,6 +76,11 @@ def test_150mm_rain_and_medium_sign_is_red():
 def test_two_different_medium_signs_is_red():
     signs = [sign("ground_crack"), sign("leaning_tree_post_or_fence")]
     assert decide_level(signs, None, 0, True)["level"] == "red"
+
+
+def test_two_signs_are_not_red_when_the_ai_is_unsure_of_one():
+    signs = [sign("ground_crack"), sign("leaning_tree_post_or_fence", confidence=0.3)]
+    assert decide_level(signs, None, 0, True)["level"] == "amber"
 
 
 def test_high_sign_and_100mm_rain_is_red():
