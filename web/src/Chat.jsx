@@ -66,6 +66,7 @@ export default function Chat({ role, where, mainQuestions, allQuestions, hidden,
               <button className="btn" onClick={() => { setOpen(false); go('map') }}><Ic n="map" /> {t('web_map_tab')}</button>
             </div>}
             {busy && <div className="bubble bot typing">{t('thinking')}…</div>}
+            {busy && role !== 'officer' && <div className="bubble bot"><b>{t('ch_wait')}</b></div>}
             <div ref={end} />
           </div>
           <div className="chips" role="list" aria-label={t('web_more_questions')}>
