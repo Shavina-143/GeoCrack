@@ -67,7 +67,7 @@ Built by team **Thun Gal** for DevFest Sri Lanka 2026, "AI Kasthiram".
 ### Reliability and safety
 - **Every report is saved before the AI runs.** If Gemini is unavailable or out of quota, the report is kept and sent to the GN for manual review at a temporary Level 2 (amber: "AI Assessment Unavailable – Manual Verification Required").
 - The AI **never sets the level** and **never approves a return home**. Fixed rules and the GN officer decide.
-- Fixed safety messages in Sinhala and Tamil are **hand-written**, not machine translated. They are marked as drafts in the code until native speakers have checked every line.
+- Safety messages in Sinhala and Tamil are **fixed sentences**, never translated live. They were drafted with AI help, so they are marked as drafts in the code until native speakers have checked every line.
 - **Photos, voice notes and locations are private.** They need a login to open, and each GN officer sees only their own area. The public map shows only GN-verified road hazards.
 - **Speed:** the photo check asks Gemini for little "thinking", fetches rain and forecasts at the same time, and writes the officer's summary after the resident has the result. Each report records how long each step took, and the result card shows the total.
 - **Floods of reports:** without an account, one phone can send 6 reports an hour (30 with an account; both can be changed). An **emergency is never limited**: the same phone pressing it again within 10 minutes is joined to its first emergency instead of alerting the GN twice. reCAPTCHA and the other signals only mark a report for the GN; they never hide it.
