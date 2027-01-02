@@ -3,25 +3,25 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "ground_crack",
-      "severity": "high",
-      "confidence": 1.0,
-      "evidence": "A massive section of the road surface has severely cracked and completely collapsed with a large height offset."
-    },
-    {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "A large portion of the slope supporting the road has slipped downward, causing catastrophic failure of the pavement."
+      "confidence": 0.98,
+      "evidence": "A massive vertical displacement and slump has sheared through the asphalt road, dropping a lane by over a meter."
+    },
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "Deep and wide structural cracks run longitudinally through the remaining collapsed road surface."
     },
     {
       "type": "fallen_rocks_or_soil",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "Fresh soil and debris have fallen onto the roadway from the adjacent unstable hillside slope."
+      "confidence": 0.9,
+      "evidence": "Significant piles of fresh reddish-brown soil and debris have fallen from the cut slope onto the uphill edge of the roadway."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 7.9,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 3.7,
+  "_model": "gemini-3.8-flash"
 }

@@ -3,7 +3,7 @@ import { captcha, get, postForm, waitForJob } from './api'
 import { CallBack, PhotoPicker, Progress, VoiceNote } from './common'
 import { Ic } from './icons'
 import { useT } from './i18n'
-import { keep, toForm } from './outbox'
+import { keep, toForm, useOutbox } from './outbox'
 import { Followup, NoSignal, Result, WherePicker, newRef } from './Resident'
 import { SignArt } from './signs'
 import { TrackCard } from './Tracker'
@@ -28,6 +28,7 @@ export default function Report({ step, go, w, demo, onSent }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const ref = useRef(null), title = useRef()
+  const box = useOutbox()
   useEffect(() => { ref.current = null }, [photo, pick])        // a new photo is a new report
   useEffect(() => { if (step > 1 && !pick && !out) go('report') }, [step])       // opened on step 2 after a refresh: start again
   useEffect(() => { if (out?.result?.level === 'red') window.scrollTo(0, 0) }, [out])
@@ -67,7 +68,9 @@ export default function Report({ step, go, w, demo, onSent }) {
   if (out) return (
     <div className="page flow-page">
       {danger && <Result r={out.result} />}
-      {out.offline ? (
+      {out.offline && box.sent > 0 && !box.items.length ? (
+        <section className="sent" role="status"><Ic n="ok" size={36} /><h1>{t('of_sent')}</h1></section>
+      ) : out.offline ? (
         <section className="sent off" role="status">
           <Ic n="signal" size={36} /><h1 ref={title} tabIndex={-1}>{t('of_saved')}</h1><p>{t('of_saved_do')}</p>
           <a className="btn" href="tel:117"><Ic n="phone" /> 117</a>
@@ -87,7 +90,7 @@ export default function Report({ step, go, w, demo, onSent }) {
         <button className="btn primary big" onClick={() => go('reports')}>{t('nav_mine')}</button>
         <button className="btn big" onClick={again}>{t('rp_another')}</button>
       </div>
-      {out.offline && <NoSignal where={w.where} note={note} />}
+      {out.offline && box.items.length > 0 && <NoSignal where={w.where} note={note} />}
     </div>)
 
   const Head = ({ h, sub }) => (

@@ -4,18 +4,24 @@
   "signs": [
     {
       "type": "leaning_tree_post_or_fence",
-      "severity": "high",
+      "severity": "medium",
       "confidence": 0.95,
-      "evidence": "Several wooden fence posts are severely leaning and displaced on the slumping red soil slope."
+      "evidence": "Multiple wooden and concrete fence posts are severely tilting and displaced along an eroded, muddy slope edge."
     },
     {
       "type": "slope_bulge_or_slump",
-      "severity": "high",
-      "confidence": 0.9,
-      "evidence": "The sloping red earth shows clear signs of slumping and soil displacement along the fence line."
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Erosion and localized slumping of the reddish earthen bank are visible directly beneath the failing fence line."
+    },
+    {
+      "type": "muddy_water",
+      "severity": "medium",
+      "confidence": 0.8,
+      "evidence": "Muddy runoff water is actively pooling and flowing along the base of the slumped bank."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 9.8,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 4.8,
+  "_model": "gemini-3.8-flash"
 }

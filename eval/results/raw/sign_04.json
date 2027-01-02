@@ -5,23 +5,23 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "Large, wide fractures and offsets are clearly visible running across the asphalt road surface."
+      "confidence": 0.98,
+      "evidence": "Extremely wide fractures and major vertical drop-offs traverse the entire asphalt road surface, revealing underlying soil."
     },
     {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "A section of the road and slope has dropped significantly, showing major vertical displacement."
+      "confidence": 0.95,
+      "evidence": "A substantial section of the paved road and underlying embankment has slumped downward creating deep scarp faces across the slope."
     },
     {
       "type": "fallen_rocks_or_soil",
       "severity": "medium",
-      "confidence": 0.9,
-      "evidence": "Debris and broken pieces of asphalt are scattered across the cracked road surface."
+      "confidence": 0.88,
+      "evidence": "Displaced chunks of broken asphalt, rocks, and loose aggregate are scattered across the collapsed road surface."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 5.6,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 3.9,
+  "_model": "gemini-3.8-flash"
 }

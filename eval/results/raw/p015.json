@@ -3,19 +3,25 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "slope_bulge_or_slump",
-      "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A section of the stacked stone retaining wall has collapsed, causing soil to slump and slide forward."
-    },
-    {
       "type": "fallen_rocks_or_soil",
       "severity": "medium",
-      "confidence": 0.9,
-      "evidence": "Dislodged stones and exposed earth are visible at the base of the collapsed wall section."
+      "confidence": 0.95,
+      "evidence": "A stone retaining wall has collapsed in the center, dislodging soil and loose stones down toward the ground."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Soil and stones behind the retaining wall have slumped forward where the wall gave way."
+    },
+    {
+      "type": "muddy_water",
+      "severity": "low",
+      "confidence": 0.8,
+      "evidence": "Brown, muddy water is pooling on the ground surface immediately below the wall breach."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 17.6,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 4.1,
+  "_model": "gemini-3.8-flash"
 }

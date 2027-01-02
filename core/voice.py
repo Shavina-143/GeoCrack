@@ -38,6 +38,7 @@ def _as_wav(data: bytes) -> bytes:
 
 def _speak(text: str) -> bytes:
     from core import ai
+    ai.spend("voice")
     last = None
     for model in MODELS:
         for part in ({"text": text, "speech_metadata": {"style": STYLE}}, {"text": text}):

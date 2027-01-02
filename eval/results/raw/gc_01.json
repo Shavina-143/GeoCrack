@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide crack extends through the concrete patio apron and down into the stone retaining foundation wall of the house on the slope."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 2.8,
+  "_model": "gemini-3.8-flash"
+}

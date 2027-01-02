@@ -3,31 +3,25 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "new_spring_or_seepage",
+      "type": "wall_or_floor_crack",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A strong stream of muddy water is actively seeping and flowing down the face of a damaged retaining structure."
+      "confidence": 0.98,
+      "evidence": "A wide vertical fracture splits the concrete retaining wall near the top with visible separation and displacement."
     },
     {
       "type": "muddy_water",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "Clearly visible muddy brown water is cascading down the retaining wall from the slope above."
-    },
-    {
-      "type": "wall_or_floor_crack",
-      "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A wide, major vertical crack splits the retaining wall structure open with active water flow coming through it."
+      "evidence": "A heavy stream of turbid, muddy brown water is pouring directly out from the deep crack in the retaining wall."
     },
     {
       "type": "fallen_rocks_or_soil",
-      "severity": "high",
-      "confidence": 0.9,
-      "evidence": "Loose soil and rocks are visible resting precariously and spilling over the top edge of the failing retaining wall."
+      "severity": "medium",
+      "confidence": 0.88,
+      "evidence": "Loose rocks, gravel, and eroded soil have accumulated at the top lip of the wall and on the pathway below."
     }
   ],
-  "scale_reference_visible": false,
-  "_seconds": 24.0,
-  "_model": "gemini-3.5-flash-lite"
+  "scale_reference_visible": true,
+  "_seconds": 3.1,
+  "_model": "gemini-3.8-flash"
 }

@@ -1,0 +1,15 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "high",
+      "confidence": 0.99,
+      "evidence": "A massive diagonal shear crack several centimeters wide spans the exterior masonry wall, showing severe structural displacement on a hillside."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 2.6,
+  "_model": "gemini-3.8-flash"
+}

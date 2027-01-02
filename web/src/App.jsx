@@ -14,10 +14,9 @@ const ResidentApp = lazy(() => import('./ResidentApp'))
 function TopBar({ lang, setLang, account }) {
   return (
     <header className="topbar">
-      <a className="brand" href="/" aria-label="GeoCrack" onClick={e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><img src="/logo.svg" alt="" /><span className="hide-sm">GeoCrack</span></a>
+      <a className="brand" href="/" aria-label="GeoCrack" onClick={e => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><img src="/logo.svg?v=2" alt="" /><span className="hide-sm">GeoCrack</span></a>
       <span className="spacer" />
       <LangSwitch lang={lang} setLang={setLang} />
-      <span id="ask-slot" />
       {account}
     </header>
   )
@@ -58,13 +57,21 @@ function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) 
   )
 }
 
+// The short link for an SMS: /report opens the report form at once, with no sign-in. Back goes to the home page.
+if (location.pathname === '/report') {
+  const resident = store.get('bimsanna_role', null) === 'resident' && store.get('bimsanna_user', null)?.token
+  try { sessionStorage.setItem('geocrack_tab_role', resident ? 'resident' : 'guest') } catch { /* private window */ }
+  history.replaceState({ screen: 'home', depth: 0 }, '', '/')
+  history.pushState({ screen: 'report', depth: 1 }, '')
+}
+
 function Screens({ lang, setLang }) {
   const { t } = useT()
   const [role, setRole] = useState(() => { try { const r = sessionStorage.getItem('geocrack_tab_role'); if (r !== null) return r || null } catch { /* private window */ } return store.get('bimsanna_role', null) })
   thisTab.role = role                              // before any request of this screen is sent
   const [user, setUser] = useState(() => store.get('bimsanna_user', null))
   const [officer, setOfficer] = useState(() => store.get('bimsanna_officer', null))
-  const [demo, setDemoState] = useState(() => store.get('bimsanna_demo', true))
+  const [demo, setDemoState] = useState(() => store.get('bimsanna_demo', false))
   const [meta, setMeta] = useState(null)
   const [tab, setTab] = useScreenHistory('tab', 'today')
   const setDemo = v => { setDemoState(v); store.set('bimsanna_demo', v) }

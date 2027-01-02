@@ -19,7 +19,7 @@ function useDueReminders(user) {
         const key = `geocrack_due_${r.id}`
         if (store.get(key)) return
         store.set(key, true)
-        try { new Notification('GeoCrack', { body: `${t('next_photo_due')}: ${r.place}`, icon: '/logo.svg', tag: key }) } catch {}
+        try { new Notification('GeoCrack', { body: `${t('next_photo_due')}: ${r.place}`, icon: '/logo.svg?v=2', tag: key }) } catch {}
       })
     }).catch(() => {})
     check()
@@ -54,7 +54,7 @@ export default function ResidentApp({ user, demo, meta, onSignUp }) {
               {on && k !== 'sos' && <Pill id="dock" />}<Ic n={i} size={24} /><span>{t(label)}</span></button>)
         })}
       </nav>
-      <Chat role="resident" where={w.where} mainQuestions={meta?.main_questions?.resident || ['R1', 'R3', 'R5']}
+      <Chat role="resident" where={w.where} go={go} hidden={reporting || ['sos', 'drive'].includes(screen)} mainQuestions={meta?.main_questions?.resident || ['R1', 'R3', 'R5']}
         allQuestions={meta?.resident_questions} />
     </>
   )

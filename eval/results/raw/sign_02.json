@@ -6,10 +6,16 @@
       "type": "slope_bulge_or_slump",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "A clear slumping failure with a distinct vertical scarp and displaced soil is visible on the hillside."
+      "evidence": "A distinct curved head scarp shows pronounced vertical downward displacement of the slope with freshly exposed soil and severed roots."
+    },
+    {
+      "type": "ground_crack",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "A continuous wide crack with significant vertical ground offset forms the active tension boundary of the slumping ground."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 148.5,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 12.2,
+  "_model": "gemini-3.8-flash"
 }

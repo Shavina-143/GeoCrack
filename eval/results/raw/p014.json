@@ -3,25 +3,31 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "slope_bulge_or_slump",
+      "type": "fallen_rocks_or_soil",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A large section of the hillside has slumped and failed, exposing bare red soil."
+      "confidence": 0.98,
+      "evidence": "A large mass of reddish soil has slumped and slipped down the steep slope on the left, exposing raw earth and uprooting vegetation."
     },
     {
       "type": "ground_crack",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "Multiple wide, fresh ground cracks with clear vertical offsets are visible across the grassy slope."
+      "evidence": "Wide tension cracks and stepped scarps with significant vertical offsets are clearly visible tearing through the grassy ground at the toe of the slope."
     },
     {
-      "type": "fallen_rocks_or_soil",
+      "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 0.9,
-      "evidence": "Fresh soil and debris have slid down onto the lower portion of the slope and near the pathway."
+      "confidence": 0.95,
+      "evidence": "The grassy slope shows prominent rotational slumping and downwards displacement forming stepped terraces."
+    },
+    {
+      "type": "muddy_water",
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Brown, muddy surface runoff is flowing down the pathway adjacent to the sliding slope."
     }
   ],
-  "scale_reference_visible": false,
-  "_seconds": 41.5,
-  "_model": "gemini-3.5-flash-lite"
+  "scale_reference_visible": true,
+  "_seconds": 5.4,
+  "_model": "gemini-3.8-flash"
 }

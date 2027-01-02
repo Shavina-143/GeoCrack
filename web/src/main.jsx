@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { startOutbox } from './outbox'
 import '@fontsource-variable/yaldevi'
 import '@fontsource-variable/noto-sans-tamil'
 import './styles.css'
@@ -19,5 +20,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__gcInstall = e; window.dispatchEvent(new Event('gc-installable')) })
+
+startOutbox()
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><App /></React.StrictMode>)

@@ -30,6 +30,8 @@ export function Checks({ c }) {
         {opinion(t('chk_roar'), c.roar, t(!c.roar_on ? 'chk_off' : c.roar_failed ? 'chk_failed' : 'chk_wait'))}
       </div>
       {say && <p className={`notice ${say[0]}`}><Ic n={say[0]} /> {t(say[1])}</p>}
+      {c.web_found > 0 ? <p className="notice warn"><Ic n="web" /> {fill(t('ts_web_long'), { n: c.web_found })}</p>
+        : c.web_checked && <p className="muted small"><Ic n="web" /> {t('ts_web_clear')}</p>}
       <dl className="facts">
         <div><dt><Ic n="rain" /> {t('chk_rain')}</dt><dd>{c.rain?.known ? fill(t('chk_rain_v'), { a: Math.round(c.rain.past_24h_mm), b: Math.round(c.rain.next_24h_mm) }) : t(c.rain ? 'chk_unknown' : 'chk_wait')}</dd></div>
         <div><dt><Ic n="gov" /> {t('chk_nbri')}</dt><dd>{c.nbri?.known ? (c.nbri.level ? t({ 3: 'level_red', 2: 'level_amber', 1: 'level_yellow' }[c.nbri.level]) : t('chk_nbri_0')) : t(c.nbri ? 'chk_unknown' : 'chk_wait')}</dd></div>

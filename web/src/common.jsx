@@ -39,7 +39,8 @@ export function when(s, lang) {
   if (Number.isNaN(d.getTime())) return s || ''
   const loc = { si: 'si-LK', ta: 'ta-LK' }[lang] || 'en-GB'
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5)
-  const day = days === 0 || days === -1 ? new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(days, 'day') : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })
+  const si = lang === 'si' && { 0: 'අද', '-1': 'ඊයේ' }[days]                  // some phones have no Sinhala date words
+  const day = si || days === 0 || days === -1 ? si || new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(days, 'day') : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })
   return `${day[0].toUpperCase()}${day.slice(1)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
 }
 
@@ -220,7 +221,7 @@ export function NbriAlert({ district, ds }) {
     const key = `bimsanna_notified_${n.link}_${district}`
     if (store.get(key)) return
     store.set(key, true)
-    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/logo.svg', tag: key }) } catch {}
+    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/logo.svg?v=2', tag: key }) } catch {}
   }, [warned, perm, n?.link])
 
   if (!n) return null

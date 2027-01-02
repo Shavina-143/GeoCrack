@@ -223,6 +223,8 @@ _T = {
     "of_said": ("They said", "ඔවුන් පැවසුවේ", "அவர்கள் கூறியது"),
     "of_call": ("Call the reporter", "වාර්තා කළ අයට අමතන්න", "தெரிவித்தவரை அழை"),
     "as_st_LEGACY_UNCLASSIFIED": ("Older report", "පැරණි වාර්තාව", "பழைய அறிக்கை"),
+    "ch_offline": ("No signal. If anyone is in danger, call 117.", "සංඥා නැත. කෙනෙකු අනතුරේ නම් 117 අමතන්න.", "சிக்னல் இல்லை. யாராவது ஆபத்தில் இருந்தால் 117 ஐ அழையுங்கள்."),
+    "ch_call": ("Call 117", "117 අමතන්න", "117 ஐ அழைக்கவும்"),
     "bl_menu": ("Ask GeoCrack", "GeoCrack ගෙන් අසන්න", "GeoCrack இடம் கேளுங்கள்"),
 }
 

@@ -15,6 +15,7 @@ Logins:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -36,6 +37,7 @@ load_dotenv()
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
@@ -64,6 +66,7 @@ WEB_DIST = (Path("web") / "dist").resolve()
 app = FastAPI(title="GeoCrack API")
 # The React app on Firebase Hosting calls this API through the tunnel, so allow other origins.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(GZipMiddleware, minimum_size=1000)      # words and code arrive 3 to 5 times smaller on mobile data
 
 
 @app.middleware("http")
@@ -1123,7 +1126,12 @@ def _more_checks(hid: str, image: bytes, mime: str, strong: bool = False) -> Non
         from core import evidence as E
         _patch_hazard(hid, {"evidence": E.gather(hz.get(hid) or {})})
 
-    for part in (roar, evidence):
+    def web():
+        """Is this photo already on the web? Not for Drive Mode: the app took that photo itself a moment ago."""
+        if T.VISION_ON and not strong:
+            _patch_hazard(hid, {"web_check": T.web_check(image)})
+
+    for part in (roar, evidence, web):
         def run(fn=part):
             try:
                 fn()
@@ -1402,9 +1410,12 @@ def my_reports(lang: str = "en", authorization: str | None = Header(None)):
 
 # ---------- the assistant (Google ADK, with plain Gemini as backup) ----------
 
+CHAT_LIMIT = int(os.getenv("GEOCRACK_CHAT_PER_HOUR", "40"))       # questions an hour from one phone
+
+
 @app.post("/api/chat")
-async def chat(req: Request, authorization: str | None = Header(None)):
-    from core.assistant import ask
+async def chat(req: Request, authorization: str | None = Header(None), x_device: str | None = Header(None)):
+    from core.assistant import ask, without_ai
     b = await req.json()
     lang = b.get("lang", "en")
     role = "officer" if b.get("role") == "officer" else "resident"
@@ -1419,8 +1430,14 @@ async def chat(req: Request, authorization: str | None = Header(None)):
         q = tr(f"q_{b['question_key']}", lang)
     if not q:
         raise HTTPException(400, "empty question")
-    history = [h for h in (b.get("history") or [])[-8:] if h.get("role") in ("user", "model")]
-    return {"question": q, "answer": ask(role, q, lang, ctx, history, question_key=b.get("question_key") or None)}
+    key = b.get("question_key") or None
+    who = (ctx.get("user") or {}).get("id") or ctx.get("officer_name") or T.device_key(x_device, _ip(req))
+    if not T.allow(f"chat:{who}", CHAT_LIMIT, 3600):           # each question costs money; the app's own data is free
+        return {"question": q, "answer": await asyncio.to_thread(without_ai, role, lang, ctx, key)}
+    history = [{"role": h["role"], "text": str(h.get("text", ""))[:2000]}
+               for h in (b.get("history") or [])[-8:] if h.get("role") in ("user", "model")]
+    # In a thread: an answer takes seconds, and the server must go on taking emergency reports meanwhile.
+    return {"question": q, "answer": await asyncio.to_thread(ask, role, q, lang, ctx, history, key)}
 
 
 # ---------- map ----------
@@ -1903,12 +1920,12 @@ def _checks(h: dict, lang: str) -> dict:
             return {"sees": tw("chk_unseen", lang), "none": True, "confidence": None, "evidence": tx(x.get("evidence"))}
         return {"sees": tw("chk_none", lang) if x["hazard_type"] == "none" else _type_label(x["hazard_type"], lang),
                 "none": x["hazard_type"] == "none", "confidence": x.get("confidence"), "evidence": tx(x.get("evidence"))}
-    second, ev = h.get("second"), h.get("evidence") or {}
+    second, ev, web = h.get("second"), h.get("evidence") or {}, h.get("web_check") or {}
     return {"source": h.get("source") or "resident", "phones": max(len(h.get("devices") or []), 1), "sightings": h.get("sightings") or 1,
             "gemini": view(h.get("ai")), "gemini_state": h.get("assessment_status"), "roar": view(second), "roar_on": ROAR.is_on(),
             "roar_failed": bool((second or {}).get("failed")), "agrees": (second or {}).get("agrees") or "", "doubt": bool(h.get("doubt")),
             "test_run": bool(h.get("test_run")), "rain": ev.get("rain"), "nbri": ev.get("nbri"), "nearby": ev.get("nearby"),
-            "agent_note": tx(ev.get("note"))}
+            "agent_note": tx(ev.get("note")), "web_checked": bool(web) and not web.get("error"), "web_found": (web.get("full") or 0) + (web.get("partial") or 0)}
 
 
 @app.get("/api/officer/pulse")
@@ -1917,7 +1934,7 @@ def officer_pulse(authorization: str | None = Header(None)):
     list only when it changed, so a new report shows up at once without heavy traffic."""
     o = _officer(authorization)
     mine = lambda x: _in_gn(x, o["gn"])
-    parts = [[h["id"], h["status"], h.get("updated_at"), h.get("sightings"), bool(h.get("second")), bool(h.get("evidence")), h.get("doubt")]
+    parts = [[h["id"], h["status"], h.get("updated_at"), h.get("sightings"), bool(h.get("second")), bool(h.get("evidence")), h.get("doubt"), bool(h.get("web_check"))]
              for h in hz.list_hazards() if mine(h)]
     parts += [[a["id"], a.get("status")] for a in list_alerts() if mine(a)]
     parts += [[r.get("id"), r.get("status"), r.get("level"), r.get("assessment_status"), len(r.get("history") or [])] for r in load_reports() if mine(r)]
@@ -2856,6 +2873,9 @@ try:
 except Exception:
     traceback.print_exc()
 threading.Thread(target=_housekeeping, daemon=True, name="housekeeping").start()
+if os.getenv("K_SERVICE"):                       # on Google Cloud Run: get the assistant ready once the first page is out
+    from core.assistant import warm_up
+    threading.Timer(5, warm_up).start()
 
 
 @app.get("/api/officer/storage_check")
@@ -2972,6 +2992,8 @@ def health(authorization: str | None = Header(None)):
     try:                                     # whether the AI key is resting is for signed-in officers only
         _officer(authorization)
         out["gemini_keys"] = _gemini_key_health()
+        from core import ai
+        out["ai_today"] = {"usd": round(ai.spent["usd"], 2), "limit": ai.DAY_LIMIT_USD}
     except HTTPException:
         pass
     return out
@@ -3004,7 +3026,7 @@ if WEB_DIST.exists():
                 return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
             if path == "manifest.webmanifest":
                 return FileResponse(f, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
-            return FileResponse(f)
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})     # logo and icons: a new one shows within the hour
         # The page must be re-checked on every visit, or browsers keep showing an old version after
         # an update (the build stamps files with a 1980 date, which makes browsers cache them for years).
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})

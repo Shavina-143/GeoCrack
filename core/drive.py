@@ -13,12 +13,14 @@ import json
 import math
 import os
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from core import ai, hazards as hz
 from core.geo import distance_km
 
 # Speed matters more than detail for the first look; the stronger model checks the same photo afterwards.
 QUICK_MODELS = [m.strip() for m in os.getenv("GEMINI_QUICK_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite").split(",") if m.strip()]
+SLOW_S = 3                           # seconds before the second model is asked as well
 QUICK_SIDE = 960                     # pixels: enough to see a rock on the road, small enough for mobile data
 MIN_CONFIDENCE = float(os.getenv("DRIVE_MIN_CONFIDENCE", "0.6"))
 FRAMES_PER_HOUR = int(os.getenv("DRIVE_FRAMES_PER_HOUR", "900"))      # one photo every 4 seconds
@@ -26,7 +28,8 @@ AHEAD_KM = 2.0
 
 QUICK_PROMPT = (
     "This photo was taken by a phone on a car windscreen on a hill road in Sri Lanka. Is there something on or beside the "
-    "road ahead that could hurt a driver: rocks or a rockfall, mud or soil from a landslide, a fallen tree or pole, a road "
+    "road ahead that could hurt a driver: rocks or a rockfall, mud or soil from a landslide, a fallen tree or pole, a pole or "
+    "tree leaning over the road, fresh bare soil where the slope beside the road has slipped, a road "
     "edge or surface that has collapsed, or flood water? " + ai.NOT_HAZARDS + " If the photo is blurry, "
     "dark or not a road, set image_usable to false and answer none. Give hazard_type, blockage, a confidence from 0 to 1 "
     "and one short sentence of visible evidence. Never say a road is safe."
@@ -49,22 +52,35 @@ def _small(image: bytes, mime: str) -> tuple[bytes, str]:
 
 
 def quick_look(image: bytes, mime: str = "image/jpeg") -> dict:
-    """One fast try per quick model. Raises when none answers: Drive Mode then simply tries the next photo."""
+    """One fast try per quick model. When the first model is slow or fails, the next one is asked too and the first answer
+    wins. Raises when none answers: Drive Mode then simply tries the next photo."""
     from google.genai import types
     image, mime = _small(image, mime)
     parts = [types.Part.from_bytes(data=image, mime_type=mime), "Check the road ahead."]
     config = types.GenerateContentConfig(system_instruction=QUICK_PROMPT, response_mime_type="application/json",
                                          response_schema=ai.HAZARD_SCHEMA)
-    last = None
-    for model in QUICK_MODELS:
-        try:
-            t0 = time.time()
-            r = ai.client.models.generate_content(model=model, contents=parts, config=config)
-            out = json.loads(r.text)
-            return {**out, "model": model, "seconds": round(time.time() - t0, 1)}
-        except Exception as e:
-            last = e
-    raise last or RuntimeError("no quick model set")
+    t0 = time.time()
+
+    def ask(model):
+        ai.spend("quick")
+        r = ai.client.models.generate_content(model=model, contents=parts, config=config)
+        return {**json.loads(r.text), "model": model, "seconds": round(time.time() - t0, 1)}
+
+    last, models, running = None, list(QUICK_MODELS), set()
+    pool = ThreadPoolExecutor(max_workers=max(1, len(models)))
+    try:
+        while models or running:
+            if models:
+                running.add(pool.submit(ask, models.pop(0)))
+            done, running = wait(running, timeout=SLOW_S if models else None, return_when=FIRST_COMPLETED)
+            for job in done:
+                try:
+                    return job.result()
+                except Exception as e:
+                    last = e
+        raise last or RuntimeError("no quick model set")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def is_hazard(look: dict) -> bool:
