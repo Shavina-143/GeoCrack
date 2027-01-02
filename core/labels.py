@@ -188,7 +188,7 @@ TAMIL = {
     "step_photo": "2 · விரிசலைப் படம் எடுக்கவும்",
     "step_note": "3 · மேலும் கூறுங்கள்",
     "count_red": "சிவப்பு",
-    "count_amber": "மஞ்சள்",
+    "count_amber": "செம்மஞ்சள்",
     "count_green": "பச்சை",
     "count_alerts": "திறந்த எச்சரிக்கைகள்",
     "officer_title": "கிராம அலுவலர்",
