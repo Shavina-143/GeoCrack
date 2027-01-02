@@ -277,13 +277,23 @@ def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
 
 # ---------- many reports about one event ----------
 
+AREA_GROUP_KM = 1.0            # ... and less than 1 km from the first one: half of the hill divisions are larger than 1.9 km2
 AREA_GROUP_HOURS = 6           # open reports from one GN division less than 6 hours apart are one event
 _LEVEL_RANK = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
 
 
+def _close(a: dict, b: dict) -> bool:
+    """Within AREA_GROUP_KM. A report without a place on the map (phoned in) still joins its GN division's group."""
+    if None in (a.get("lat"), a.get("lng"), b.get("lat"), b.get("lng")):
+        return True
+    from core.geo import distance_km
+    return distance_km(a["lat"], a["lng"], b["lat"], b["lng"]) <= AREA_GROUP_KM
+
+
 def area_groups(rows: list[tuple[dict, dict]], hours: float = AREA_GROUP_HOURS) -> list[dict]:
     """rows: (stored item, board card). Groups open crack reports, emergencies and help requests
-    (not tremors, which have their own grouping) per GN division and time.
+    (not tremors, which have their own grouping) per GN division, time and distance: two slopes at the
+    two ends of a large division are two events.
 
     Each report keeps its own card and its own status: the group only tells the GN how many
     people are seeing the same thing, so one fake cannot look like seven real ones, and seven
@@ -304,10 +314,11 @@ def area_groups(rows: list[tuple[dict, dict]], hours: float = AREA_GROUP_HOURS) 
         gn = item.get("gn") or ""
         if not gn:
             continue
-        g = next((g for g in groups if g["gn"] == gn and (at - g["_last"]).total_seconds() <= hours * 3600), None)
+        g = next((g for g in groups if g["gn"] == gn and (at - g["_last"]).total_seconds() <= hours * 3600
+                  and _close(g["_at"], item)), None)
         if not g:
             g = {"gn": gn, "ds": item.get("ds") or "", "district": item.get("district") or "",
-                 "_first": at, "_last": at, "members": [], "who": set(), "photos": 0, "kinds": {}}
+                 "_at": item, "_first": at, "_last": at, "members": [], "who": set(), "photos": 0, "kinds": {}}
             groups.append(g)
         g["_last"] = at
         g["members"].append(card)

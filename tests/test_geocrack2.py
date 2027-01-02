@@ -175,6 +175,29 @@ def test_a_road_photo_copied_from_the_web_is_shown_to_the_officer(road, monkeypa
     assert len(asked) == 1
 
 
+def test_a_web_photo_that_joins_a_report_is_not_a_second_witness(road, monkeypatch):
+    """It joins the report 20 m away as before, but its photo is looked up too and that phone is not counted."""
+    client, api, _ = road
+    from core import hazards as hz
+    found = [False]
+    monkeypatch.setattr(api.T, "VISION_ON", True)
+    monkeypatch.setattr(api.T, "web_check", lambda image: {"full": int(found[0]), "partial": 0, "pages": [], "found": found[0]})
+    def send(phone, lat):
+        r = client.post("/api/road", files={"photo": ("r.jpg", JPEG, "image/jpeg")}, headers={"X-Device": phone},
+                        data={"lat": str(lat), "lng": "80.7600", "lang": "en"}).json()
+        _until(lambda: (hz.get(r["hazard_id"]) or {}).get("web_check") is not None, timeout=25)
+        return r["hazard_id"]
+    sup = login(client, "4821").json()["token"]
+    checks = lambda: client.get(f"/api/officer/hazard/{lead}", headers=auth(sup)).json()["checks"]
+    lead = send("join-phone-1", 6.9300)
+    send("join-phone-2", 6.9301)
+    assert checks()["phones"] == 2 and checks()["joined_web"] == 0          # an own photo: a real second witness
+    found[0] = True
+    copy = send("join-phone-3", 6.9302)
+    _until(lambda: checks()["joined_web"] == 1)
+    assert hz.get(copy)["merged_into"] == lead and checks()["phones"] == 2 and checks()["web_found"] == 0
+
+
 def test_an_officers_alert_never_looks_like_an_nbri_warning():
     from core.messages import area_alert_message
     for lang in ("en", "si", "ta"):

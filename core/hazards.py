@@ -225,6 +225,16 @@ def merge_into(child_id: str, lead_id: str) -> dict:
     return out
 
 
+def joined_photo_from_web(lead_id: str, child_id: str) -> None:
+    """A photo that joined this report was already on the web: that phone is not a second witness."""
+    def apply(items):
+        for h in items or []:
+            if h["id"] == lead_id and child_id not in (h.get("joined_web") or []):
+                h["joined_web"] = (h.get("joined_web") or []) + [child_id]
+        return items or []
+    update_json(HAZARDS_FILE, [], apply)
+
+
 def get(hazard_id: str) -> dict | None:
     return next((h for h in _load() if h["id"] == hazard_id), None)
 
