@@ -29,7 +29,7 @@ KINDS = ("rain", "leave", "shelters")
 LANGS = ("en", "si", "ta")
 LINK_DAYS = 3
 REPEAT_HOURS = 6                      # the same message for the same area again within this time is stopped
-RS_PER_PART = 0.84                    # Text.lk, 2 Jan 2027: Rs 0.64 to 0.84 a part; the dearest is used here
+RS_PER_PART = 0.79                    # Text.lk price page, read 2 Jan 2027: Rs 0.59 to 0.79 a part; the dearest is used here
 APPROVERS = ("NBRI", "DMC")
 # People must recognise the address. Until there is an official short one, the preview shows an example.
 SHORT_BASE = os.getenv("GEOCRACK_SHORT_LINK", "").strip().rstrip("/")
