@@ -94,7 +94,7 @@ function useWarningNotifications(w) {
       const key = `geocrack_warn_${x.id}`
       if (store.get(key)) return
       store.set(key, true)
-      try { new Notification(`GeoCrack: ${t(`lvl_${x.level}`)}`, { body: x.title, icon: '/logo.svg?v=2', tag: key }) } catch {}
+      try { new Notification(`GeoCrack: ${t(`lvl_${x.level}`)}`, { body: x.title, icon: '/icon-192.png?v=3', tag: key }) } catch {}
     })
   }, [w])
 }

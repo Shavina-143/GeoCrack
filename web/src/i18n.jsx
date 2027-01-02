@@ -19,7 +19,7 @@ export function LabelsProvider({ lang, children }) {
   }, [lang])
   const t = key => labels[key] || key.replace(/^web_/, '').replace(/_/g, ' ')
   if (!Object.keys(labels).length) return (        // the very first visit, before any words have arrived
-    <main className="boot" role="status"><img src="/logo.svg?v=2" alt="GeoCrack" />
+    <main className="boot" role="status"><img src="/logo-full.webp" alt="GeoCrack" />
       {failed && <><p>සංඥා නැත · சிக்னல் இல்லை · No signal</p><a className="btn" href="tel:117">117</a></>}</main>)
   return <LabelsContext.Provider value={{ t, lang, ready: Object.keys(labels).length > 0 }}>{children}</LabelsContext.Provider>
 }

@@ -419,7 +419,7 @@ def test_the_tracker_follows_a_road_report_from_the_phone_that_sent_it(road):
     mine = lambda d=dev: client.get("/api/my_track", headers={"X-Device": d}).json()
     step = lambda: next(x for x in mine() if x["id"] == hid)["track"]
     start = step()
-    assert mine("another-phone") == [] and client.get("/api/my_track").json() == []     # only this phone sees it
+    assert mine("other-" + uuid.uuid4().hex) == [] and client.get("/api/my_track").json() == []     # only this phone sees it
     sup = login(client, "4821").json()["token"]
     seen = [start["step"]]
     for act, body in (("verify", {"blockage": "one_lane_blocked"}), ("clearing", {"team": "RDA team, Hatton"}), ("cleared", {})):

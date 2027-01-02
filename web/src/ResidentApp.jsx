@@ -19,7 +19,7 @@ function useDueReminders(user) {
         const key = `geocrack_due_${r.id}`
         if (store.get(key)) return
         store.set(key, true)
-        try { new Notification('GeoCrack', { body: `${t('next_photo_due')}: ${r.place}`, icon: '/logo.svg?v=2', tag: key }) } catch {}
+        try { new Notification('GeoCrack', { body: `${t('next_photo_due')}: ${r.place}`, icon: '/icon-192.png?v=3', tag: key }) } catch {}
       })
     }).catch(() => {})
     check()

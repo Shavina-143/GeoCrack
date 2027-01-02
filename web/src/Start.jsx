@@ -3,7 +3,7 @@ import { get, post, store } from './api'
 import { Ic } from './icons'
 import { useT } from './i18n'
 import { smsSend, smsToken } from './sms'
-import { Pill, Terrain, Wordmark } from './ui'
+import { Pill, Terrain } from './ui'
 
 const LANGS = [['si', 'සිංහල', 'සිං'], ['ta', 'தமிழ்', 'த'], ['en', 'English', 'EN']]
 
@@ -23,10 +23,10 @@ export function LoginPage({ lang, setLang, meta, saved, onContinue, onEmergency,
   const art = useRef(), word = useRef(), id = useId()
   const [cut, setCut] = useState({ x: .6, y: .3 })
   const [tab, setTab] = useState('citizen')
-  useLayoutEffect(() => {                             // line the crack in the ground up with the crack in the name
+  useLayoutEffect(() => {                             // the crack in the ground runs down to the cracked C of the logo
     const fit = () => {
       const a = art.current?.getBoundingClientRect(), w = word.current?.getBoundingClientRect()
-      if (a?.width && w?.width) setCut({ x: (w.left + w.width * .505 - a.left) / a.width, y: 1 - (w.top + w.height * .5 - a.top) / a.height })
+      if (a?.width && w?.width) setCut({ x: (w.left + w.width * .615 - a.left) / a.width, y: 1 - (w.top + w.height * .5 - a.top) / a.height })
     }
     fit()
     const ro = new ResizeObserver(fit); ro.observe(art.current); ro.observe(word.current)
@@ -38,7 +38,7 @@ export function LoginPage({ lang, setLang, meta, saved, onContinue, onEmergency,
     <main className="login">
       <header className="login-art" ref={art}>
         <Terrain split={cut.x} splitY={cut.y} />
-        <div className="login-name"><h1><Wordmark innerRef={word} /></h1><p>{t('lg_title')}</p></div>
+        <div className="login-name"><h1><img ref={word} src="/logo-full.webp" width="760" height="327" alt="GeoCrack: Report, Monitor, Stay Safe" /></h1><p>{t('lg_title')}</p></div>
       </header>
       <div className="login-side">
         <LangSwitch lang={lang} setLang={setLang} full />
