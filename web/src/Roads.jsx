@@ -30,7 +30,7 @@ export function RoadBoard({ toast }) {
   const [data, setData] = useState(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)     // hazard id
-  const load = () => get('/api/officer/road_board', { lang }).then(setData).catch(() => setData({ cards: [] }))
+  const load = () => get('/api/officer/road_board', { lang }).then(setData).catch(() => setData(d => d || { cards: [] }))
   useEffect(() => { load(); const id = setInterval(() => !document.hidden && load(), 8000); return () => clearInterval(id) }, [lang])
   const cards = useMemo(() => (data?.cards || []).filter(c => !q || `${c.ref} ${c.title} ${c.place}`.toLowerCase().includes(q.toLowerCase())), [data, q])
   if (!data) return <p className="muted">{t('web_loading')}</p>

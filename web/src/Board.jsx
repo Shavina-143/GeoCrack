@@ -31,7 +31,7 @@ export function Board({ toast, onNotice }) {
   const [warn, setWarn] = useState('')
   const [group, setGroup] = useState('')
   const [enter, setEnter] = useState(false)
-  const load = () => get('/api/officer/board', { lang }).then(setData).catch(() => setData({ cards: [] }))
+  const load = () => get('/api/officer/board', { lang }).then(setData).catch(() => setData(d => d || { cards: [] }))
   useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [lang])
   const cards = useMemo(() => (data?.cards || []).filter(c =>
     (!q || `${c.ref} ${c.place} ${c.title} ${c.gn}`.toLowerCase().includes(q.toLowerCase())) &&
@@ -410,7 +410,7 @@ export function NoticesTab({ toast }) {
   const [list, setList] = useState([])
   const [f, setF] = useState({ kind: 'evacuate', level: 'red', areaLevel: 'gn', title: '', message: '' })
   const [place, setPlace] = useState(null)
-  const load = () => get('/api/officer/notices', { lang }).then(setList).catch(() => setList([]))
+  const load = () => get('/api/officer/notices', { lang }).then(setList).catch(() => setList(l => l || []))
   useEffect(() => { load() }, [lang])
   // Start on the officer's own division; a supervisor (all divisions) picks it by hand.
   useEffect(() => {
@@ -465,7 +465,7 @@ export function SheltersTab({ toast }) {
   const [f, setF] = useState({ name: '', capacity: '' })
   const [pt, setPt] = useState(null)
   const [home, setHome] = useState(null)
-  const load = () => get('/api/officer/shelters').then(setList).catch(() => setList([]))
+  const load = () => get('/api/officer/shelters').then(setList).catch(() => setList(l => l || []))
   useEffect(() => { load(); get('/api/officer/home_area').then(setHome).catch(() => {}) }, [])
   const act = async fn => { try { await fn(); toast('✓') } catch (e) { toast(t(e.code) !== e.code ? t(e.code) : t('web_offline')) } load() }
   const save = () => act(async () => { await post('/api/officer/shelters', { name: f.name, capacity: Number(f.capacity) || 0, lat: pt[0], lng: pt[1] }); setF({ name: '', capacity: '' }); setPt(null) })

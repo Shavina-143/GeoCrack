@@ -87,3 +87,17 @@ def test_twenty_calls_for_help_at_once_are_all_saved(app):
         sos = list(pool.map(lambda i: alerts.raise_sos({"id": f"busy-sos-{i}", "spot_id": "x"})["id"], range(20)))
     assert set(helps) <= {a["id"] for a in incidents.list_assist()}
     assert set(sos) <= {a["id"] for a in alerts.list_alerts()}
+
+
+def test_no_internet_is_never_shown_as_no_danger():
+    """Found on 2 January 2027: offline, Hazard Watch said "No warning names your area right now"."""
+    from pathlib import Path
+    from core.web_text5 import WEB_TEXT5
+    src = Path(__file__).resolve().parent.parent / "web" / "src"
+    assert all(WEB_TEXT5[l][k] for l in ("en", "si", "ta") for k in ("net_off", "list_unknown"))
+    for name in ("Home.jsx", "Citizen2.jsx", "MapView.jsx"):
+        text = (src / name).read_text(encoding="utf-8")
+        for path in ("/api/shelters", "/api/notices"):
+            assert all("setList([])" not in line for line in text.splitlines() if path in line), name
+    home = (src / "Home.jsx").read_text(encoding="utf-8")
+    assert "hub_lv_${overall}" in home and "!wr.ok" in home and "'hub_lv_0'" in home

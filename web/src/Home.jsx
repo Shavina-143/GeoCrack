@@ -6,7 +6,7 @@ import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHea
 import Drive from './Drive'
 import Report from './Report'
 import { TrackCard, useMyTrack } from './Tracker'
-import { Pill } from './ui'
+import { Pill, useNet } from './ui'
 import { useT } from './i18n'
 import { AssistForm, Notices, Shelters, SituationCard, TripCheck } from './Citizen2'
 import { MyReports, Waiting, WherePicker } from './Resident'
@@ -18,29 +18,32 @@ export const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''
 /* Live numbers for the tiles: rain, wind, river, cyclone, closed roads, NBRI. */
 function useConditions(where, demo) {
   const { lang } = useT()
+  const { back } = useNet()
   const [c, setC] = useState(null)
   useEffect(() => {
     if (!where) return
     let live = true
     get('/api/conditions', { lat: where.lat, lng: where.lng, lang, demo }).then(x => live && setC(x)).catch(() => live && setC({}))
     return () => { live = false }
-  }, [where?.lat, where?.lng, demo])
+  }, [where?.lat, where?.lng, demo, back])
   return c
 }
 
 function useNbri(where) {
   const { lang } = useT()
+  const { back } = useNet()
   const [n, setN] = useState(null)
   useEffect(() => {
     if (!where?.gn?.district) return
     get('/api/nbri', { lang, district: where.gn.district, ds: where.gn.ds }).then(setN).catch(() => setN({ reachable: false }))
-  }, [where?.gn?.district, lang])
+  }, [where?.gn?.district, lang, back])
   return n
 }
 
 /* Warnings in effect: official ones that name this place first, then GeoCrack's own forecast alerts. */
 export function useWarnings(where, demo) {
   const { lang } = useT()
+  const { back } = useNet()
   const [w, setW] = useState(null)
   useEffect(() => {
     if (!where) return
@@ -52,7 +55,7 @@ export function useWarnings(where, demo) {
     }).catch(() => live && setW({ here: [], forecast: [], all: [], ok: false }))
     load()
     return () => { live = false; clearTimeout(timer) }
-  }, [where?.lat, where?.lng, lang, demo])
+  }, [where?.lat, where?.lng, lang, demo, back])
   return w
 }
 
@@ -172,7 +175,7 @@ function HomeWarning({ w, demo, go, c, n }) {
   const lvl = Math.max(rainLv, nbriLv, offLv)
   const place = (w.where?.gn_line || w.lastWhere?.gn_line || '').split(' · ')[0]
   const loading = !w.where || !wr || c === null || (n === null && !!w.where.gn?.district)
-  const unknown = !loading && !lvl && (wr && !wr.ok) && !r
+  const unknown = !loading && !lvl && ((wr && !wr.ok && !wr.pending) || n?.reachable === false)      // never "no warnings" when one source could not be read
   const first = here.find(x => (LV_RANK[x.level] || 0) === lvl)
   const title = loading ? t('web_loading') : unknown ? t('home_unknown') : lvl ? t(`hub_lv_${lvl}`) : fill(t('home_none'), { p: place })
   const why = lvl ? (nbriLv === lvl ? fill(t('hub_r_nbri'), { d: n.your_district }) : first ? first.title : fill(t('hub_r_rain'), { mm: Math.round(r?.rain_past_24h || 0), n: rainLv, line: [null, 75, 100, 150][rainLv] })) : ''
@@ -376,6 +379,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
   const c = useConditions(w.where, demo)
   const n = useNbri(w.where)
   const wr = useWarnings(w.where, demo)
+  const { off } = useNet()
   const st = useTileStatus(w.where, demo)
   const [tab, setTab] = useState(initial === 'auto' ? 'landslide' : initial)
   const [picked, setPicked] = useState(initial !== 'auto')
@@ -390,6 +394,8 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
     storm: officialLv(HUB_TABS[2][3]),
   }
   const overall = Math.max(lv.landslide, lv.flood, lv.storm)
+  // "No warning" is only said when the warnings really were read for a chosen place.
+  const head = overall ? `hub_lv_${overall}` : !w.where ? (off ? 'home_unknown' : 'hm_no_place') : !wr || wr.pending ? 'web_loading' : !wr.ok || n?.reachable === false ? 'home_unknown' : 'hub_lv_0'
   const top = overall ? HUB_TABS.find(([k]) => lv[k] === overall)[0] : null
   // Opened from the home tile: show the most serious hazard first, until the person picks a tab.
   useEffect(() => { if (!picked && top && top !== tab) setTab(top) }, [top, picked])
@@ -407,7 +413,7 @@ function HazardHub({ w, demo, onBack, go, initial = 'landslide' }) {
     <Shell title={t('hub_title')} sub={sub} onBack={onBack}>
       <section className={`hub-status lv-${overall ? LV_NAME[overall] : 'none'}`} role="status" aria-live="polite">
         <div className="hub-status-head"><span className="hub-num">{overall || <Ic n="gov" />}</span>
-          <h2>{t(`hub_lv_${overall}`)}</h2></div>
+          <h2>{t(head)}</h2></div>
         {reasons.length > 0 && <ul className="hub-reasons">{reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>}
         {wr && !wr.ok && <OfficialStatus w={wr} />}
         {compound && <p className="hub-compound">{t('hub_compound')}{' '}
@@ -527,17 +533,18 @@ function CycloneScreen({ w, demo, onBack }) {
 /* ---------- Closed roads ---------- */
 function ClosedRoadsScreen({ w, onBack }) {
   const { t, lang } = useT()
+  const { back } = useNet()
   const [d, setD] = useState(null)
   const district = w.where?.gn?.district || ''
   useEffect(() => {
-    get('/api/closed_roads', { lang, district, lat: w.where?.lat, lng: w.where?.lng }).then(setD).catch(() => setD({ verified: [], news: [], news_ok: false }))
-  }, [lang, district])
+    get('/api/closed_roads', { lang, district, lat: w.where?.lat, lng: w.where?.lng }).then(setD).catch(() => setD({ failed: true, verified: [], news: [], news_ok: false }))
+  }, [lang, district, back])
   return (
     <Shell title={t('roads_title')} sub={w.where?.gn_line} onBack={onBack}>
       <button className="btn primary" onClick={() => onBack('report')}><Ic n="road" /> {t('roads_report')}</button>
       <p className="small muted" style={{ marginTop: '.8rem' }}><Ic n="pin" /> {t('roads_all')}</p>
       <h3 aria-level="2" className="sub-h"><Ic n="ok" /> {t('roads_verified')}</h3>
-      {!d ? <p className="muted">{t('web_loading')}</p> : !d.verified.length ? <div className="empty">{t('no_road_alerts')}</div>
+      {!d ? <p className="muted">{t('web_loading')}</p> : !d.verified.length ? <div className="empty">{t(d.failed ? 'list_unknown' : 'no_road_alerts')}</div>
         : d.verified.map(h => <HazardItem key={h.id} h={h} />)}
       <h3 aria-level="2" className="sub-h"><Ic n="news" /> {t('roads_news')}</h3>
       {d && !d.news_ok && <div className="notice warn small"><span className="ico"><Ic n="news" /></span><div>{t('roads_news_off')}</div></div>}

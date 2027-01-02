@@ -70,7 +70,7 @@ function AllReports({ onOpen, stamp }) {
   const { t, lang } = useT()
   const [rows, setRows] = useState(null)
   const [f, setF] = useState({ cat: '', level: '', gn: '', ver: '' })
-  useEffect(() => { get('/api/officer/all_reports', { lang }).then(d => setRows(d.rows)).catch(() => setRows([])) }, [lang, stamp])
+  useEffect(() => { get('/api/officer/all_reports', { lang }).then(d => setRows(d.rows)).catch(() => setRows(r => r || [])) }, [lang, stamp])
   if (!rows) return <p className="muted">{t('web_loading')}</p>
   const gns = [...new Set(rows.map(r => r.gn).filter(Boolean))].sort()
   const shown = rows.filter(r => (!f.cat || r.category === f.cat) && (!f.level || r.level === f.level)
