@@ -5,11 +5,17 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 0.99,
-      "evidence": "A wide, deep ground crack runs along the slope above the house, showing significant movement and separation of the soil."
+      "confidence": 0.98,
+      "evidence": "A wide, deep fissure runs extensively along the exposed earthen bank overlooking nearby dwellings."
+    },
+    {
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
+      "confidence": 0.92,
+      "evidence": "The soil slope shows significant slumping and displacement downward toward the house below."
     }
   ],
-  "scale_reference_visible": false,
+  "scale_reference_visible": true,
   "_seconds": 11.0,
-  "_model": "gemini-3.5-flash-lite"
+  "_model": "gemini-3.8-flash"
 }

@@ -1,0 +1,21 @@
+{
+  "image_usable": true,
+  "quality_issue": "none",
+  "signs": [
+    {
+      "type": "wall_or_floor_crack",
+      "severity": "high",
+      "confidence": 0.95,
+      "evidence": "A wide, offset fracture cuts completely across the concrete veranda floor and down through the stone masonry retaining wall foundation."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Dislodged stones and collapsed debris from the retaining wall base are scattered onto the slope below."
+    }
+  ],
+  "scale_reference_visible": true,
+  "_seconds": 2.7,
+  "_model": "gemini-3.8-flash"
+}

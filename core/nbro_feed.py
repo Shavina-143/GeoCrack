@@ -247,6 +247,7 @@ def read_bulletin(pdf_bytes: bytes, source_url: str = "") -> dict:
             response_mime_type="application/json",
             response_schema=BULLETIN_SCHEMA,
         ),
+        kind="check",                 # an official warning: read until the last cent of the day
     )
     b = json.loads(response.text)
     b["source_url"] = source_url

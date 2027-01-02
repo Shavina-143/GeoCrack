@@ -1,104 +1,180 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { get, post } from './api'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { get, post, store } from './api'
 import { Ic } from './icons'
 import { useT } from './i18n'
-import { calm, Terrain, Wordmark } from './ui'
+import { smsSend, smsToken } from './sms'
+import { Pill, Terrain } from './ui'
 
-const LANGS = [['si', 'සිංහල'], ['ta', 'தமிழ்'], ['en', 'English']]
+const LANGS = [['si', 'සිංහල', 'සිං'], ['ta', 'தமிழ்', 'த'], ['en', 'English', 'EN']]
 
-/* Start screens share one frame: the living ground map stays in place while the forms change beside it. */
-export function StartFrame({ step, lang, setLang, children }) {
+/* full: whole names (login page); otherwise the short form for the top bar */
+export function LangSwitch({ lang, setLang, full }) {
+  return (
+    <div className={`lang-switch${full ? ' full' : ''}`} role="group" aria-label="භාෂාව, மொழி, Language">
+      {LANGS.map(([c, name, short]) => <button key={c} lang={c} aria-label={name} aria-pressed={lang === c} onClick={() => setLang(c)}>{full ? name : short}</button>)}
+    </div>
+  )
+}
+
+/* One page for everyone. An emergency never waits for a login: it is the first and largest button.
+   Below it, one form at a time: citizen (once per phone) or government officer. */
+export function LoginPage({ lang, setLang, meta, saved, onContinue, onEmergency, onCitizen, onOfficer }) {
   const { t } = useT()
-  const art = useRef(), word = useRef()
+  const art = useRef(), word = useRef(), id = useId()
   const [cut, setCut] = useState({ x: .6, y: .3 })
-  useLayoutEffect(() => {                             // line the crack in the ground up with the crack in the name
+  const [tab, setTab] = useState('citizen')
+  useLayoutEffect(() => {                             // the crack in the ground runs down to the cracked C of the logo
     const fit = () => {
       const a = art.current?.getBoundingClientRect(), w = word.current?.getBoundingClientRect()
-      if (a?.width && w?.width) setCut({ x: (w.left + w.width * .505 - a.left) / a.width, y: 1 - (w.top + w.height * .5 - a.top) / a.height })
+      if (a?.width && w?.width) setCut({ x: (w.left + w.width * .615 - a.left) / a.width, y: 1 - (w.top + w.height * .5 - a.top) / a.height })
     }
     fit()
     const ro = new ResizeObserver(fit); ro.observe(art.current); ro.observe(word.current)
     document.fonts?.ready.then(fit)
     return () => ro.disconnect()
-  }, [step])
+  }, [])
+  const keys = e => { if (['ArrowLeft', 'ArrowRight'].includes(e.key)) { const n = tab === 'citizen' ? 'officer' : 'citizen'; setTab(n); document.getElementById(`${id}-${n}`)?.focus() } }
   return (
-    <div className={`start start-${step}`}>
-      <section className="start-art" ref={art}>
+    <main className="login">
+      <header className="login-art" ref={art}>
         <Terrain split={cut.x} splitY={cut.y} />
-        <div className="start-name">
-          <h1><Wordmark innerRef={word} /></h1>
-          {step === 'lang'
-            ? <p className="start-tag tri"><span lang="si">නායයෑමේ අනතුරු ලකුණු</span><span lang="ta">மண்சரிவு எச்சரிக்கை அறிகுறிகள்</span><span lang="en">Landslide warning signs</span></p>
-            : <p className="start-tag">{t('app_subtitle')}</p>}
-        </div>
-      </section>
-      <section className="start-side">
-        {lang && <div className="start-top"><LangSwitch lang={lang} setLang={setLang} /></div>}
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={step} className="start-body" initial={calm() ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }}
-            exit={calm() ? undefined : { opacity: 0, x: -16 }} transition={{ duration: .22, ease: [.2, .7, .2, 1] }}>
-            {children}
-          </motion.div>
-        </AnimatePresence>
-      </section>
-    </div>
-  )
-}
-
-const SHORT = [['si', 'සිං'], ['ta', 'த'], ['en', 'EN']]
-export function LangSwitch({ lang, setLang }) {
-  return (
-    <div className="lang-switch" role="group" aria-label="Language">
-      {SHORT.map(([c, n]) => <button key={c} lang={c} aria-pressed={lang === c} onClick={() => setLang(c)}>{n}</button>)}
-    </div>
-  )
-}
-
-export function LanguageScreen({ onPick, onEmergency }) {
-  return (
-    <>
-      <h2 className="start-h tri"><span lang="si">භාෂාව තෝරන්න</span><span lang="ta">மொழியைத் தேர்ந்தெடுக்கவும்</span><span lang="en">Choose your language</span></h2>
-      <div className="choices">
-        {LANGS.map(([code, name]) => (
-          <button key={code} className="choice lang spot" onClick={() => onPick(code)} lang={code}>
-            <span className="big">{name}</span><Ic n="next" size={24} />
-          </button>
-        ))}
+        <div className="login-name"><h1><img ref={word} src="/logo-full.webp" width="760" height="327" alt="GeoCrack: Report, Monitor, Stay Safe" /></h1><p>{t('lg_title')}</p></div>
+      </header>
+      <div className="login-side">
+        <LangSwitch lang={lang} setLang={setLang} full />
+        <section className="login-now">
+          <button className="emergency" onClick={onEmergency}>
+            <Ic n="sos" size={34} /><span><strong>{t('lg_emergency')}</strong><span>{t('lg_emergency_sub')}</span></span></button>
+          <a className="login-call" href="tel:117"><Ic n="phone" /> {t('lg_call')}</a>
+        </section>
+        <section className="login-card">
+          <div className="login-tabs" role="tablist" onKeyDown={keys}>
+            {[['citizen', 'person', 'lg_tab_citizen'], ['officer', 'shield', 'lg_tab_officer']].map(([k, icon, label]) => (
+              <button key={k} id={`${id}-${k}`} role="tab" aria-selected={tab === k} aria-controls={`${id}-panel`} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>
+                {tab === k && <Pill id="login" />}<Ic n={icon} /> {t(label)}</button>))}
+          </div>
+          <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className="login-form">
+            {tab === 'citizen' && saved?.token ? <><h2>{t('lg_citizen_h')}</h2><button className="btn primary big" onClick={onContinue}><Ic n="person" /> {t('lg_continue').replace('{p}', saved.name)}</button></>
+              : tab === 'citizen' ? <CitizenLogin sms={meta?.sms} off={meta?.signup_on === false} onDone={onCitizen} /> : <OfficerLogin onDone={onOfficer} />}
+          </div>
+        </section>
       </div>
-      {/* Emergency before anything else: no language, no sign-in. */}
-      <div className="start-sos">
-        <button className="btn sos-btn tri" onClick={onEmergency}><Ic n="sos" size={22} />
-          <span><span lang="si">හදිසි අවස්ථාව</span> · <span lang="ta">அவசரம்</span> · <span lang="en">Emergency</span></span></button>
-        <a className="btn call" href="tel:117"><Ic n="phone" /> 117</a>
-      </div>
-    </>
+    </main>
   )
 }
 
-export function RoleScreen({ onResident, onOfficer, onGuest }) {
+const NIC_OK = s => /^(\d{9}[vVxX]|\d{12})$/.test(s.trim())
+const PHONE_OK = s => /^(\+94|0)7\d{8}$/.test(s.replace(/[\s-]/g, ''))
+
+/* Three fields, once. The code proves the phone number; after that the phone keeps only a session token. */
+function CitizenLogin({ sms, off, onDone }) {
+  const { t, lang } = useT()
+  const [f, setF] = useState({ name: '', nic: '', phone: '', agree: false })
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(null)              // {demo: '123456'} or {sms: confirmation}
+  const [errs, setErrs] = useState({})
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const box = useRef(), codeBox = useRef()
+  const set = k => e => { setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }); setErrs({ ...errs, [k]: '' }) }
+  useEffect(() => { if (sent) codeBox.current?.focus() }, [sent])
+
+  const sendCode = async e => {
+    e.preventDefault(); setErr('')
+    const bad = { name: !f.name.trim() && 'bad_name', nic: !NIC_OK(f.nic) && 'bad_nic', phone: !PHONE_OK(f.phone) && 'bad_phone', agree: !f.agree && 'need_consent' }
+    setErrs(bad)
+    const first = Object.keys(bad).find(k => bad[k])
+    if (first) return box.current?.querySelector(`[name=${first}]`)?.focus()
+    setBusy(true)
+    try {
+      const r = await post('/api/signup/code', { name: f.name, nic: f.nic, phone: f.phone })
+      setSent(r.sms ? { sms: await smsSend(f.phone, sms?.config, lang) } : { demo: r.code })
+    } catch (x) { setErr(x.status ? (t(x.code) !== x.code ? t(x.code) : x.message) : t('lg_sms_failed')) }
+    setBusy(false)
+  }
+  const verify = async e => {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try {
+      const proof = sent.sms ? { id_token: await smsToken(sent.sms, code) } : { code }
+      const here = store.get('geocrack_loc')
+      onDone(await post('/api/signup', { ...f, ...proof, lang, ...(here ? { lat: here.lat, lng: here.lng } : {}) }))
+    } catch (x) { setErr(x.status ? (t(x.code) !== x.code ? t(x.code) : x.message) : t('bad_code')); setBusy(false) }
+  }
+  const demo = async () => { setBusy(true); setErr(''); try { onDone(await post('/api/demo_signin', { lang })) } catch { setErr(t('web_offline')); setBusy(false) } }
+  const field = (k, label, extra) => (
+    <label className="field"><span>{t(label)}</span>
+      <input className="input" name={k} value={f[k]} onChange={set(k)} aria-invalid={!!errs[k]} aria-describedby={errs[k] ? `err-${k}` : undefined} {...extra} />
+      {errs[k] && <span className="field-err" id={`err-${k}`}><Ic n="warn" /> {t(errs[k])}</span>}</label>)
+
+  if (off) return (                                  // the server has no secret key for NIC numbers: never ask for one
+    <div className="login-off">
+      <h2>{t('lg_citizen_h')}</h2>
+      <p className="notice" role="status"><Ic n="lock" /> {t('signup_off')}</p>
+      {err && <p className="notice bad" role="alert"><Ic n="warn" /> {err}</p>}
+      <button type="button" className="btn ghost" onClick={demo} disabled={busy}><Ic n="demo" /> {t('lg_demo')}</button>
+    </div>)
+  if (sent) return (
+    <form onSubmit={verify}>
+      <h2>{t('lg_code_h')}</h2>
+      {sent.demo
+        ? <p className="demo-code"><Ic n="demo" /> <span>{t('lg_code_demo')}: <b className="code">{sent.demo}</b></span></p>
+        : <p className="muted">{t('lg_code_sent').replace('{p}', f.phone)}</p>}
+      <label className="field"><span>{t('lg_code')}</span>
+        <input ref={codeBox} className="input code-in" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} maxLength={6} inputMode="numeric" autoComplete="one-time-code" /></label>
+      {err && <p className="notice bad" role="alert"><Ic n="warn" /> {err}</p>}
+      <button className="btn primary big" disabled={busy || code.length < 6}>{busy ? t('web_checking') : t('lg_verify')}</button>
+      <button type="button" className="btn ghost" onClick={() => { setSent(null); setCode(''); setErr('') }}><Ic n="back" /> {t('lg_change')}</button>
+    </form>)
+  return (
+    <form onSubmit={sendCode} ref={box} noValidate>
+      <div><h2>{t('lg_citizen_h')}</h2><p className="muted">{t('lg_citizen_sub')}</p></div>
+      {field('name', 'lg_name', { autoComplete: 'name' })}
+      {field('nic', 'lg_nic', { placeholder: '123456789V', autoComplete: 'off', autoCapitalize: 'characters' })}
+      {field('phone', 'lg_phone', { placeholder: '07XXXXXXXX', type: 'tel', inputMode: 'tel', autoComplete: 'tel' })}
+      <label className="switch consent"><input type="checkbox" name="agree" checked={f.agree} onChange={set('agree')} aria-invalid={!!errs.agree} /><span>{t('lg_consent')}
+        {errs.agree && <span className="field-err"><Ic n="warn" /> {t(errs.agree)}</span>}</span></label>
+      {err && <p className="notice bad" role="alert"><Ic n="warn" /> {err}</p>}
+      <button className="btn primary big" disabled={busy}>{busy ? t('web_sending') : t('lg_send_code')}</button>
+      <button type="button" className="btn ghost" onClick={demo} disabled={busy}><Ic n="demo" /> {t('lg_demo')}</button>
+      <div id="sms-check" />
+    </form>
+  )
+}
+
+function OfficerLogin({ onDone }) {
   const { t } = useT()
+  // This phone remembers the last officer ID and one key per ID, so wrong PINs typed elsewhere do not lock it out. Never the PIN.
+  const [phone] = useState(() => store.get('geocrack_officer_phone', null) || { last: '', keys: {} })
+  const [oid, setOid] = useState(phone.last)
+  const [pin, setPin] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [see, setSee] = useState(false)
+  const pinId = useId()
+  const go = async e => {
+    e.preventDefault(); setErr('')
+    if (!pin.trim()) return document.getElementById(pinId)?.focus()
+    setBusy(true)
+    try {
+      const { device, ...officer } = await post('/api/officer/login', { officer_id: oid.trim(), pin: pin.trim(), device: phone.keys[oid.trim()] })
+      store.set('geocrack_officer_phone', { last: officer.officer_id, keys: { ...phone.keys, [officer.officer_id]: device } })
+      onDone(officer)
+    } catch (x) { setErr(x.status ? (t(x.code) !== x.code ? t(x.code).replace('{m}', Math.ceil((x.info.wait_s || 60) / 60)) : x.message) : t('web_offline')); setBusy(false) }
+  }
   return (
-    <>
-      {/* No sign-in needed for an emergency or a crack report: an account only follows your reports and brings alerts. */}
-      <div className="guest-choices">
-        <button className="choice guest-sos spot" onClick={() => onGuest('sos')}>
-          <Ic n="sos" size={30} /><span className="grow"><b>{t('start_sos')}</b><span className="sub">{t('start_sos_sub')}</span></span><Ic n="next" size={24} /></button>
-        <button className="choice guest-crack spot" onClick={() => onGuest('crack')}>
-          <Ic n="camera" size={30} /><span className="grow"><b>{t('start_crack')}</b><span className="sub">{t('start_crack_sub')}</span></span><Ic n="next" size={24} /></button>
-        <a className="call-117" href="tel:117"><Ic n="phone" /> {t('start_call')}</a>
-      </div>
-      <h2 className="start-h">{t('web_choose_role')}</h2>
-      <p className="small muted start-why">{t('start_account_why')}</p>
-      <div className="choices">
-        {[['home', 'role_resident', onResident], ['shield', 'role_officer', onOfficer]].map(([icon, k, go]) => (
-          <button key={k} className="choice role spot" onClick={go}>
-            <Ic n={icon} size={30} />
-            <span className="grow"><b>{t(k)}</b><span className="sub">{t(`${k}_sub`)}</span></span>
-            <Ic n="next" size={24} />
-          </button>))}
-      </div>
-    </>
+    <form onSubmit={go}>
+      <div><h2>{t('lg_officer_h')}</h2><p className="muted">{t('lg_officer_sub')}</p></div>
+      <label className="field"><span>{t('officer_id')}</span>
+        <input className="input" value={oid} onChange={e => setOid(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} />
+        <small className="muted">{t('officer_id_hint')}</small></label>
+      <div className="field"><label htmlFor={pinId}><span>{t('lg_pin')}</span></label>
+        <span className="with-btn">
+          <input id={pinId} className="input code-in" type={see ? 'text' : 'password'} inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)} autoComplete="current-password" />
+          <button type="button" aria-label={t('lg_show_pin')} aria-pressed={see} onClick={() => setSee(s => !s)}><Ic n={see ? 'eyeoff' : 'eye'} /></button>
+        </span></div>
+      {err && <p className="notice bad" role="alert"><Ic n="warn" /> {err}</p>}
+      <button className="btn primary big" disabled={busy}>{busy ? t('web_checking') : t('lg_officer_go')}</button>
+    </form>
   )
 }
 
@@ -157,104 +233,5 @@ export function GnPicker({ value, onChange, home = true }) {
         </select></label>
       {!tree.all_island && <p className="small muted" style={{ gridColumn: '1 / -1' }}>{t('web_hill_only')}</p>}
     </div>
-  )
-}
-
-const NIC_OK = s => /^(\d{9}[vVxX]|\d{12})$/.test(s.trim())
-const PHONE_OK = s => /^(\+94|0)7\d{8}$/.test(s.replace(/[\s-]/g, ''))
-
-export function SignupScreen({ onDone, onBack }) {
-  const { t, lang } = useT()
-  const [f, setF] = useState({ name: '', nic: '', phone: '', agree: false, code: '' })
-  const [place, setPlace] = useState({ province: '', district: '', ds: '', gn: '' })
-  const [shown, setShown] = useState(null)
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const set = k => e => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
-  const ready = f.name.trim() && NIC_OK(f.nic) && PHONE_OK(f.phone)
-  const problems = [!f.name.trim() && (f.nic || f.phone) && t('bad_name'), f.nic && !NIC_OK(f.nic) && t('bad_nic'),
-    f.phone && !PHONE_OK(f.phone) && t('bad_phone')].filter(Boolean)
-
-  const sendCode = async () => { setErr(''); try { setShown((await post('/api/signup/code', f)).code) } catch (e) { setErr(e.message) } }
-  const create = async () => {
-    setErr('')
-    if (!f.agree) return setErr(t('need_consent'))
-    setBusy(true)
-    try { onDone(await post('/api/signup', { ...f, ...place, lang })) } catch (e) { setErr(t(e.code) || e.message) }
-    setBusy(false)
-  }
-  const demo = async () => { setBusy(true); try { onDone(await post('/api/demo_signin', { lang })) } catch (e) { setErr(e.message) } setBusy(false) }
-
-  return (
-    <>
-      <BackBtn onBack={onBack} />
-      <h2 className="start-h">{t('signup_title')}</h2>
-      <p className="start-sub">{t('privacy_note')}</p>
-      <div className="start-form">
-        <label className="field"><span>{t('full_name')}</span><input className="input spot" value={f.name} onChange={set('name')} autoComplete="name" /></label>
-        <div className="picker-grid">
-          <label className="field"><span>{t('nic')}</span><input className="input spot" value={f.nic} onChange={set('nic')} placeholder="123456789V / 200012345678" /></label>
-          <label className="field"><span>{t('phone')}</span><input className="input spot" value={f.phone} onChange={set('phone')} placeholder="07XXXXXXXX" inputMode="tel" autoComplete="tel" /></label>
-        </div>
-        <GnPicker value={place} onChange={setPlace} />
-        <label className="switch"><input type="checkbox" checked={f.agree} onChange={set('agree')} /><span>{t('consent')}</span></label>
-        {problems.map(p => <p key={p} className="field-err"><Ic n="warn" /> {p}</p>)}
-        {!shown ? (
-          <button className="btn primary big" disabled={!ready} onClick={sendCode}>{t('send_code')}</button>
-        ) : (
-          <div className="stack">
-            <div className="notice info"><span className="ico"><Ic n="note" /></span><div>{t('code_sent_sim')}: <b className="code">{shown}</b></div></div>
-            <label className="field"><span>{t('enter_code')}</span>
-              <input className="input spot code-in" value={f.code} onChange={set('code')} maxLength={6} inputMode="numeric" autoComplete="one-time-code" /></label>
-            <button className="btn primary big" disabled={busy} onClick={create}>{t('create_account')}</button>
-          </div>
-        )}
-        {err && <div className="notice bad" role="alert">{err}</div>}
-        <button className="btn big" onClick={demo} disabled={busy}><Ic n="demo" /> {t('demo_signin')}</button>
-      </div>
-    </>
-  )
-}
-
-function BackBtn({ onBack }) {
-  const { t } = useT()
-  return <button className="btn ghost back" onClick={onBack}><Ic n="back" /> {t('back')}</button>
-}
-
-export function OfficerLogin({ onDone, onBack }) {
-  const { t } = useT()
-  const [oid, setOid] = useState('')
-  const [pin, setPin] = useState('')
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [see, setSee] = useState(false)
-  const go = async e => {
-    e?.preventDefault()
-    setErr('')
-    if (!pin.trim()) return setErr(`${t('officer_pin')} ?`)
-    setBusy(true)
-    try { onDone(await post('/api/officer/login', { officer_id: oid.trim(), pin: pin.trim() })) }
-    catch (x) { setErr(t(x.code) || x.message) }
-    finally { setBusy(false) }
-  }
-  return (
-    <>
-      <BackBtn onBack={onBack} />
-      <h2 className="start-h">{t('role_officer')}</h2>
-      <p className="start-sub">{t('role_officer_sub')}</p>
-      <form className="start-form" onSubmit={go}>
-        <label className="field"><span>{t('officer_id')}</span>
-          <input className="input spot" value={oid} onChange={e => setOid(e.target.value)} autoComplete="username" autoCapitalize="none" />
-          <small className="muted">{t('officer_id_hint')}</small></label>
-        <div className="field"><label htmlFor="officer-pin"><span>{t('officer_pin')}</span></label>
-          <span className="with-btn">
-            <input id="officer-pin" className="input spot code-in" type={see ? 'text' : 'password'} inputMode="numeric" value={pin} onChange={e => setPin(e.target.value)} autoComplete="current-password" />
-            <button type="button" aria-label={t('officer_pin')} aria-pressed={see} onClick={() => setSee(s => !s)}><Ic n={see ? 'eyeoff' : 'eye'} /></button>
-          </span></div>
-        <p className="small muted with-ic"><Ic n="pin" /> {t('officer_area_fixed')}</p>
-        {err && <div className="notice bad" role="alert">{err}</div>}
-        <button className="btn primary big" type="submit" disabled={busy}>{busy ? t('web_checking') : <>{t('continue')} <Ic n="next" /></>}</button>
-      </form>
-    </>
   )
 }

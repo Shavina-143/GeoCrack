@@ -4,9 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
 import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
-import { Dot, RainBar, Toast } from './common'
+import { Checked, Dot, RainBar, Toast } from './common'
 import { useT } from './i18n'
-import { Area, Donut } from './Charts'
 import { Pill, SidePanel } from './ui'
 import { GnPicker } from './Start'
 import { CopyLink } from './Roads'
@@ -14,7 +13,7 @@ import { CopyLink } from './Roads'
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const STAGES = ['new', 'verification', 'action', 'monitoring', 'resolved']
 const KIND_ICON = { report: <Ic n="slope" />, sos: <Ic n="sos" />, assist: <Ic n="assist" /> }
-export const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
+const ACT = a => (a.startsWith('moved:') ? 'act_moved' : `act_${a}`)
 const next = s => STAGES[STAGES.indexOf(s) + 1]
 
 /* ---------- Incident Response Board (Kanban) ---------- */
@@ -32,7 +31,7 @@ export function Board({ toast, onNotice }) {
   const [warn, setWarn] = useState('')
   const [group, setGroup] = useState('')
   const [enter, setEnter] = useState(false)
-  const load = () => get('/api/officer/board', { lang }).then(setData).catch(() => setData({ cards: [] }))
+  const load = () => get('/api/officer/board', { lang }).then(setData).catch(() => setData(d => d || { cards: [] }))
   useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [lang])
   const cards = useMemo(() => (data?.cards || []).filter(c =>
     (!q || `${c.ref} ${c.place} ${c.title} ${c.gn}`.toLowerCase().includes(q.toLowerCase())) &&
@@ -69,7 +68,7 @@ export function Board({ toast, onNotice }) {
       {(data.tremors || []).map(g => (
         <div key={g.ids[0]} className="tremor-banner" role="status">
           <span className="ico" aria-hidden="true"><Ic n="tremor" /></span>
-          <div className="grow"><h4>{fill(t('tg_banner'), { n: g.count, gn: g.gn || g.ds })} · {g.at_text}</h4>
+          <div className="grow"><h4 aria-level="2">{fill(t('tg_banner'), { n: g.count, gn: g.gn || g.ds })} · {g.at_text}</h4>
             <div className="small">{fill(t('tg_detail'), { s: g.strong, d: g.damage })}</div>
             <div className="small muted" style={{ marginTop: '.3rem' }}>{t('tg_hint')}</div></div>
           {onNotice && <button className="btn small" onClick={onNotice}><Ic n="notice" /> {t('tg_notice_btn')}</button>}
@@ -77,7 +76,7 @@ export function Board({ toast, onNotice }) {
       {(data.groups || []).map(g => (
         <div key={g.id} className={`group-banner lv-${g.worst}`} role="status">
           <span className="ico" aria-hidden="true"><Ic n="people" /></span>
-          <div className="grow"><h4>{fill(t('grp_banner'), { n: g.count, gn: g.place || g.gn })} · {g.at_text}</h4>
+          <div className="grow"><h4 aria-level="2">{fill(t('grp_banner'), { n: g.count, gn: g.place || g.gn })} · {g.at_text}</h4>
             <div className="small">{fill(t('grp_detail'), { p: g.people, ph: g.photos })} · {t('grp_worst')}: {t(`level_${g.worst}`).split(' - ')[0]}</div>
             <div className="small muted" style={{ marginTop: '.3rem' }}>{t('grp_hint')}</div></div>
           <button className="btn small" aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? '' : g.id)}>
@@ -189,7 +188,7 @@ function EnterReport({ onClose, onDone, cards, toast }) {
         <p className="small" style={{ margin: '0 0 .4rem', fontWeight: 600 }}>{t('enter_where')}</p>
         <div className="mini-map tall"><MapContainer center={[centre.lat, centre.lng]} zoom={13}>
           <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-          <PickPoint onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />}
+          <PickPoint onPick={setPt} />{pt && <CircleMarker center={pt} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#C62828', fillOpacity: 1 }} />}
         </MapContainer></div>
         {err && <div className="notice bad" style={{ marginTop: '.6rem' }}>{err}</div>}
         <button className="btn primary" style={{ marginTop: '.7rem' }} disabled={busy || !pt || !f.note.trim()} onClick={save}><Ic n="send" /> {t('enter_save')}</button>
@@ -225,7 +224,7 @@ function MiniMap({ lat, lng }) {
   return (
     <div className="mini-map"><MapContainer center={[lat, lng]} zoom={13} zoomControl={false} scrollWheelZoom={false}>
       <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-      <CircleMarker center={[lat, lng]} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#CF2F2F', fillOpacity: 1 }} />
+      <CircleMarker center={[lat, lng]} radius={10} pathOptions={{ color: '#fff', weight: 3, fillColor: '#C62828', fillOpacity: 1 }} />
     </MapContainer></div>
   )
 }
@@ -280,7 +279,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
   return (
     <SidePanel onClose={onClose} label={d?.ref}>{shut => <>
         <header className="side-head">
-          <div className="grow"><div className="small" style={{ opacity: .8 }}>{d?.ref || card?.ref} · {t(`st_${d?.stage || card?.stage || 'new'}`)}</div>
+          <div className="grow"><div className="small muted">{d?.ref || card?.ref}, {t(`st_${d?.stage || card?.stage || 'new'}`)}</div>
             <h2>{d && !d.error ? <>{KIND_ICON[d.kind]} {d.title}</> : card ? <>{KIND_ICON[card.kind]} {card.title}</> : '…'}</h2></div>
           <CopyLink refId={d?.ref || card?.ref} />
           <button className="btn glass icon-btn" onClick={shut} aria-label={t('web_close')}><Ic n="close" /></button>
@@ -315,6 +314,7 @@ export function IncidentPanel({ id, moveTo, card, onClose, onChanged, onMoved, t
               </div>)}
 
             <h3 className="side-h">{t('as_resident_sent')}</h3>
+            {d.said_signs && <p><Ic n="slope" /> <b>{t('of_said')}:</b> {d.said_signs}</p>}
             {d.note_text ? <p><Ic n="note" /> {typeof d.note_text === 'object' ? d.note_text.text : d.note_text}</p> : null}
             {d.assessment?.has_audio && <SecureAudio src={audioUrl('report', id)} transcript={d.assessment.voice_text} />}
             {!d.assessment?.has_audio && d.assessment?.voice_text && <p className="small"><Ic n="mic" /> “{d.assessment.voice_text}”</p>}
@@ -410,7 +410,7 @@ export function NoticesTab({ toast }) {
   const [list, setList] = useState([])
   const [f, setF] = useState({ kind: 'evacuate', level: 'red', areaLevel: 'gn', title: '', message: '' })
   const [place, setPlace] = useState(null)
-  const load = () => get('/api/officer/notices', { lang }).then(setList).catch(() => setList([]))
+  const load = () => get('/api/officer/notices', { lang }).then(setList).catch(() => setList(l => l || []))
   useEffect(() => { load() }, [lang])
   // Start on the officer's own division; a supervisor (all divisions) picks it by hand.
   useEffect(() => {
@@ -427,7 +427,7 @@ export function NoticesTab({ toast }) {
   return (
     <div className="two-col-gn">
       <div className="panel">
-        <h3 style={{ marginBottom: '.7rem' }}><Ic n="notice" /> {t('nt_new')}</h3>
+        <h3 aria-level="2" style={{ marginBottom: '.7rem' }}><Ic n="notice" /> {t('nt_new')}</h3>
         <div className="picker-grid">
           <label className="field"><span>{t('nt_kind')}</span><select className="input" value={f.kind} onChange={set('kind')}>
             {['evacuate', 'tremor', 'landslide', 'flood', 'road', 'weather', 'general'].map(k => <option key={k} value={k}>{t(`nk_${k}`)}</option>)}</select></label>
@@ -444,11 +444,11 @@ export function NoticesTab({ toast }) {
         <button className="btn primary" disabled={!f.title.trim() || !f.message.trim()} onClick={publish}>{t('nt_publish')}</button>
       </div>
       <div>
-        <h3 style={{ marginBottom: '.7rem' }}>{t('nt_active')}</h3>
+        <h3 aria-level="2" style={{ marginBottom: '.7rem' }}>{t('nt_active')}</h3>
         {!list.length && <div className="empty">{t('notices_none')}</div>}
         {list.map(n => <div key={n.id} className={`item lv-${{ red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }[n.level]}`} style={{ opacity: n.active ? 1 : .55 }}>
           <Dot level={{ red: 'red', amber: 'amber', yellow: 'yellow', advisory: 'green' }[n.level]} icon="notice" />
-          <div className="grow"><h4>{n.title}</h4><div className="sub">{t(`nk_${n.kind}`)} · {n.area_text} · {n.by} · {n.at_text}</div><div className="lines">{n.message}</div></div>
+          <div className="grow"><h4 aria-level="3">{n.title}</h4><div className="sub">{t(`nk_${n.kind}`)} · {n.area_text} · {n.by} · {n.at_text}</div><div className="lines">{n.message}</div></div>
           {n.active ? <button className="btn" onClick={async () => { await post(`/api/officer/notices/${n.id}/end`); load() }}>{t('nt_end')}</button> : <span className="badge">{t('nt_ended')}</span>}
         </div>)}
       </div>
@@ -464,13 +464,16 @@ export function SheltersTab({ toast }) {
   const [list, setList] = useState([])
   const [f, setF] = useState({ name: '', capacity: '' })
   const [pt, setPt] = useState(null)
-  const load = () => get('/api/officer/shelters').then(setList).catch(() => setList([]))
-  useEffect(() => { load() }, [])
-  const save = async () => { await post('/api/officer/shelters', { name: f.name, capacity: Number(f.capacity) || 0, lat: pt[0], lng: pt[1] }); setF({ name: '', capacity: '' }); setPt(null); toast('✓'); load() }
+  const [home, setHome] = useState(null)
+  const load = () => get('/api/officer/shelters').then(setList).catch(() => setList(l => l || []))
+  useEffect(() => { load(); get('/api/officer/home_area').then(setHome).catch(() => {}) }, [])
+  const act = async fn => { try { await fn(); toast('✓') } catch (e) { toast(t(e.code) !== e.code ? t(e.code) : t('web_offline')) } load() }
+  const save = () => act(async () => { await post('/api/officer/shelters', { name: f.name, capacity: Number(f.capacity) || 0, lat: pt[0], lng: pt[1] }); setF({ name: '', capacity: '' }); setPt(null) })
   return (
     <div className="two-col-gn">
       <div className="panel">
-        <h3 style={{ marginBottom: '.7rem' }}><Ic n="school" /> {t('sh_add')}</h3>
+        <h3 aria-level="2" style={{ marginBottom: '.7rem' }}><Ic n="school" /> {t('sh_add')}</h3>
+        {home?.ds && <p className="small muted">{t('sh_area_rule').replace('{ds}', home.ds)}</p>}
         <label className="field"><span>{t('sh_name')}</span><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <label className="field"><span>{t('sh_capacity')}</span><input className="input" type="number" value={f.capacity} onChange={e => setF({ ...f, capacity: e.target.value })} style={{ maxWidth: 140 }} /></label>
         <p className="small" style={{ margin: '0 0 .4rem', fontWeight: 600 }}>{t('sh_pick')}</p>
@@ -483,9 +486,13 @@ export function SheltersTab({ toast }) {
       <div>
         {list.map(s => <div key={s.id} className={`item lv-${s.open ? 'green' : 'none'}`}>
           <Dot level={s.open ? 'green' : 'none'} icon="school" />
-          <div className="grow"><h4>{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
-            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')} · <Ic n="ok" /> {s.verified_by}</div></div>
-          <button className="btn" onClick={async () => { await post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`); load() }}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button>
+          <div className="grow"><h4 aria-level="3">{s.name} {s.demo && <span className="badge mt">demo</span>}</h4>
+            <div className="sub">{s.gn}, {s.ds}, {s.district} · {t('sh_capacity')} {s.capacity} · {s.open ? t('sh_open') : t('sh_closed')}{!s.demo && <> · <Ic n="ok" /> {s.verified_by}</>}</div>
+            {s.open && <Checked s={s} officer />}
+            {s.demo && <div className="sub"><Ic n="warn" /> {t('sh_example_of')}</div>}
+            {!s.mine && <div className="sub"><Ic n="lock" /> {t('sh_other_area')}</div>}</div>
+          {s.mine && <div className="item-acts">{s.open && !s.demo && <button className={`btn${s.check_old ? ' primary' : ''}`} onClick={() => act(() => post(`/api/officer/shelters/${s.id}/checked`))}><Ic n="check" /> {t('sh_still')}</button>}
+            <button className="btn" onClick={() => act(() => post(`/api/officer/shelters/${s.id}/${s.open ? 'closed' : 'open'}`))}>{s.open ? t('sh_close_btn') : t('sh_open_btn')}</button></div>}
         </div>)}
       </div>
     </div>
@@ -505,6 +512,7 @@ export function Analytics({ onOpen }) {
   useEffect(() => { get('/api/officer/analytics', { lang }).then(setA).catch(() => setA(null)) }, [lang])
   if (!a) return <p className="muted">{t('web_loading')}</p>
   const lvCol = { red: 'var(--red)', amber: 'var(--amber)', yellow: 'var(--yellow)', green: 'var(--green)' }
+  const maxDay = Math.max(1, ...a.per_day.map(d => d.n))
   return (
     <div className="analytics">
       <div className="stat-row four">
@@ -514,12 +522,14 @@ export function Analytics({ onOpen }) {
         <div className="stat"><div className="v">{a.avg_first_action_h ?? '–'} <small>{t('an_hours')}</small></div><div className="k">{t('an_first_action')}</div></div>
       </div>
       <div className="an-grid">
-        <Area days={a.per_day} title={t('an_per_day')} />
-        <div className="panel"><h3>{t('an_by_stage')}</h3><Donut rows={Object.entries(a.by_stage).map(([k, v]) => [k, t(`st_${k}`), v])} total={a.total} label={t('an_total')} /></div>
-        <div className="panel"><h3>{t('an_by_level')}</h3><Bars rows={Object.entries(a.by_level).map(([k, v]) => [t(`level_${k}`).split(' - ')[0], v, lvCol[k]])} /></div>
-        <div className="panel"><h3>{t('an_by_district')}</h3><Bars rows={a.by_district.map(([k, v]) => [k, v, 'var(--reef)'])} /></div>
+        <div className="panel"><h3 aria-level="2">{t('an_per_day')}</h3>
+          <div className="bars" style={{ height: 140 }}>{a.per_day.map(d => <span key={d.day} title={`${d.day}: ${d.n}`} style={{ height: `${(d.n / maxDay) * 100}%`, background: 'var(--reef)' }} />)}</div>
+          <div className="bars-axis small muted"><span>{a.per_day[0].day}</span><span>{a.per_day[a.per_day.length - 1].day}</span></div></div>
+        <div className="panel"><h3 aria-level="2">{t('an_by_stage')}</h3><Bars rows={Object.entries(a.by_stage).map(([k, v]) => [t(`st_${k}`), v, 'var(--reef)'])} /></div>
+        <div className="panel"><h3 aria-level="2">{t('an_by_level')}</h3><Bars rows={Object.entries(a.by_level).map(([k, v]) => [t(`level_${k}`).split(' - ')[0], v, lvCol[k]])} /></div>
+        <div className="panel"><h3 aria-level="2">{t('an_by_district')}</h3><Bars rows={a.by_district.map(([k, v]) => [k, v, 'var(--reef)'])} /></div>
       </div>
-      <div className="panel" style={{ marginTop: '1rem' }}><h3>{t('an_activity')}</h3>
+      <div className="panel" style={{ marginTop: '1rem' }}><h3 aria-level="2">{t('an_activity')}</h3>
         {!a.activity.length ? <p className="muted">—</p> : <ol className="hist">{a.activity.map((h, i) => <li key={i}><span className="tl-at">{h.at_text}</span> <button className="linkish" onClick={() => onOpen?.({ kind: h.kind, id: h.id })}>{h.ref}</button> · {t(ACT(h.action))} · {h.by}{h.note ? ` — ${h.note}` : ''}</li>)}</ol>}
       </div>
     </div>

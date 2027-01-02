@@ -1,0 +1,8 @@
+{
+  "same_spot": "yes",
+  "change": "wider",
+  "confidence": 0.98,
+  "evidence": "The large fracture traversing the concrete platform and descending through the stone retaining wall has opened significantly wider in the later image, showing noticeable displacement and new rubble accumulation at the base of the retaining wall.",
+  "_seconds": 7.5,
+  "_model": "gemini-3.8-flash"
+}

@@ -25,6 +25,11 @@ def login(client, pin, officer_id=None, **extra):
     return client.post("/api/officer/login", json=body)
 
 
+def clear_pins():
+    from core import pin_guard
+    pin_guard.FILE.unlink(missing_ok=True)
+
+
 def auth(token):
     return {"Authorization": f"Bearer {token}"}
 
@@ -69,6 +74,46 @@ def test_a_real_resident_is_still_signed_in_on_one_phone_only(app):
     assert a != b and U.user_by_token(a) is None and U.user_by_token(b)
 
 
+# ---------- the secret key for NIC numbers ----------
+
+def test_a_nic_fingerprint_needs_the_secret_key(app):
+    import hashlib
+    import core.users as U
+    U.register("Key Person", "198812345678", "0770000011", "Hatton South")
+    u = next(x for x in U._load() if x["name"] == "Key Person")
+    assert u["nic_hash"].startswith("k1:") and "198812345678" not in json.dumps(u)
+    guess = hashlib.sha256((U.OLD_SALT + "198812345678").encode()).hexdigest()      # what anyone with the code can work out
+    assert guess not in u["nic_hash"]
+
+
+def test_old_fingerprints_are_locked_with_the_key_and_the_person_is_still_recognised(app):
+    import core.users as U
+    a = U.register("Old Person", "197712345678", "0770000012", "Hatton South")
+    users = U._load()
+    next(x for x in users if x["id"] == a["id"])["nic_hash"] = U._old_hash("197712345678")     # as saved before
+    U._save(users)
+    assert U.protect_old_hashes() == 1 and U.protect_old_hashes() == 0
+    assert next(x for x in U._load() if x["id"] == a["id"])["nic_hash"].startswith("k1:")
+    assert U.register("Old Person", "197712345678", "0770000012")["id"] == a["id"]
+
+
+def test_a_server_without_the_key_stops_sign_ups_but_nothing_else(app, monkeypatch):
+    client, _ = app
+    monkeypatch.setenv("K_SERVICE", "geocrack")
+    monkeypatch.setenv("NIC_HASH_KEY", "too-short")
+    body = {"name": "New Person", "nic": "196612345678", "phone": "0770000013"}
+    r = client.post("/api/signup/code", json=body)
+    assert r.status_code == 503 and r.json()["error"] == "signup_off"
+    assert client.post("/api/signup", json={**body, "code": "000000"}).status_code in (400, 403, 503)
+    assert client.get("/api/meta").json()["signup_on"] is False
+    token = resident(client)                                                       # the judges' demo account
+    assert client.get("/api/me", headers=auth(token)).status_code == 200
+    assert send_report(client, token, HATTON)                                      # and reports still arrive
+    monkeypatch.setenv("NIC_HASH_KEY", "k" * 64)
+    assert client.get("/api/meta").json()["signup_on"] is True
+    assert client.post("/api/signup/code", json=body).status_code == 200
+
+
 # ---------- officer sign-in ----------
 
 def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):
@@ -81,10 +126,10 @@ def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):
 
 def test_wrong_pin_and_unknown_officer_are_refused_the_same_way(app):
     client, api = app
-    api.LOGIN_FAILS.clear()
+    clear_pins()
     for r in (login(client, "0000"), login(client, "0000", "gn-nobody"), login(client, "4821", "gn-hatton")):
         assert r.status_code == 403 and r.json()["error"] == "wrong_login"
-    api.LOGIN_FAILS.clear()
+    clear_pins()
 
 
 def test_the_area_comes_from_the_account_not_the_request(app):
@@ -97,7 +142,7 @@ def test_the_area_comes_from_the_account_not_the_request(app):
 def test_a_name_typed_in_the_officer_id_box_still_signs_in_with_the_pin(app):
     """Judges were given only the PIN; typing their own name in the ID box must not lock them out."""
     client, api = app
-    api.LOGIN_FAILS.clear()
+    clear_pins()
     j = login(client, "4821", "Judge Perera").json()
     assert j["gn"] == "__all__" and j["officer_id"] == "gn-demo-1"
     j = login(client, "7391", "my name").json()
@@ -105,13 +150,67 @@ def test_a_name_typed_in_the_officer_id_box_still_signs_in_with_the_pin(app):
     assert login(client, "4821", "gn-hatton").status_code == 403     # a real ID needs its own PIN
 
 
-def test_five_wrong_tries_lock_sign_in_for_a_minute(app):
-    client, api = app
-    api.LOGIN_FAILS.clear()
+def test_five_wrong_pins_lock_that_account_only(app):
+    client, _ = app
+    clear_pins()
     for _ in range(5):
-        assert login(client, "1111").status_code == 403
-    assert login(client, "4821").status_code == 429
-    api.LOGIN_FAILS.clear()
+        assert login(client, "1111", "gn-hatton").status_code == 403
+    r = login(client, "7391", "gn-hatton")                            # not even the right PIN while waiting
+    assert r.status_code == 429 and r.json()["error"] == "too_many_tries" and 0 < r.json()["wait_s"] <= 60
+    assert login(client, "4821", "gn-demo-1").status_code == 200      # the other officers are not locked out
+    assert login(client, "4821").status_code == 200                   # nor is the PIN-alone sign-in
+    clear_pins()
+
+
+def test_the_wait_grows_to_15_minutes_and_never_longer(app):
+    from core import pin_guard as PG
+    clear_pins()
+    now, waits, tries = time.time(), [], 0
+    while len(waits) < 5:
+        tries += 1
+        w = PG.wrong("gn-hatton", now=now)
+        if w:
+            waits.append(w // 60)
+            assert PG.wait_s("gn-hatton", now=now) == w
+            now += w + 1
+    assert waits == [1, 5, 15, 15, 15] and tries == 5 + 5 + 3 * 3
+    assert PG.wait_s("gn-hatton", now=now + 2) == 0
+    assert PG.wrong("gn-hatton", now=now + 25 * 3600) == 0            # a day later it starts from the first step again
+    clear_pins()
+
+
+def test_a_remembered_phone_still_gets_in_when_a_stranger_locks_the_account(app):
+    client, _ = app
+    clear_pins()
+    key = login(client, "7391", "gn-hatton").json()["device"]
+    for _ in range(5):
+        login(client, "0000", "gn-hatton")
+    assert login(client, "7391", "gn-hatton").status_code == 429                  # a new phone waits
+    assert login(client, "7391", "gn-hatton", device=key).status_code == 200      # the officer's own phone does not
+    assert login(client, "7391", "gn-hatton", device="0" * 16 + "." + "0" * 32).status_code == 429   # a made-up key
+    for _ in range(5):
+        assert login(client, "0000", "gn-hatton", device=key).status_code == 403  # the key never replaces the PIN
+    assert login(client, "7391", "gn-hatton", device=key).status_code == 429      # and it has a limit of its own
+    clear_pins()
+
+
+def test_only_a_supervisor_can_see_and_unlock_sign_ins(setup):
+    client = setup["client"]
+    clear_pins()
+    for _ in range(5):
+        login(client, "0000", "gn-hatton")
+    assert client.get("/api/officer/sign_ins", headers=auth(setup["hat"])).status_code == 403
+    assert client.post("/api/officer/sign_ins/gn-hatton/unlock", headers=auth(setup["hat"])).status_code == 403
+    d = client.get("/api/officer/sign_ins", headers=auth(setup["sup"])).json()
+    row = next(a for a in d["accounts"] if a["officer_id"] == "gn-hatton")
+    assert row["wait_s"] > 0 and row["short_pin"] and d["log"][0]["event"] == "locked"
+    assert "7391" not in json.dumps(d) and "4821" not in json.dumps(d)            # never a PIN
+    assert client.post("/api/officer/sign_ins/gn-hatton/unlock", headers=auth(setup["sup"])).status_code == 200
+    assert login(client, "7391", "gn-hatton").status_code == 200
+    d = client.get("/api/officer/sign_ins", headers=auth(setup["sup"])).json()
+    assert d["log"][0]["event"] == "unlocked" and d["log"][0]["by"] == ACCOUNTS["gn-demo-1"]["name"]
+    assert client.post("/api/officer/sign_ins/nobody/unlock", headers=auth(setup["sup"])).status_code == 404
+    clear_pins()
 
 
 def _forged(api, payload):

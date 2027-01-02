@@ -3,25 +3,25 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "slope_bulge_or_slump",
-      "severity": "high",
-      "confidence": 0.98,
-      "evidence": "A major portion of the hillside has collapsed, exposing a vertical face of red soil right above the road curve."
-    },
-    {
       "type": "leaning_tree_post_or_fence",
       "severity": "high",
-      "confidence": 0.98,
-      "evidence": "A large concrete utility pole is visibly leaning at a severe angle over the roadway."
+      "confidence": 0.95,
+      "evidence": "A concrete utility pole on the slope shoulder is severely tilted towards the road."
     },
     {
-      "type": "fallen_rocks_or_soil",
-      "severity": "medium",
+      "type": "slope_bulge_or_slump",
+      "severity": "high",
       "confidence": 0.9,
-      "evidence": "Soil and debris have fallen down onto the road and roadside areas adjacent to the slope failure."
+      "evidence": "A large section of the cut slope face displays an exposed red soil scarp from failure or slumping beside the roadway."
+    },
+    {
+      "type": "new_spring_or_seepage",
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Water is seen cascading down the base of the slope and flowing directly onto the road surface."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 6.2,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 4.6,
+  "_model": "gemini-3.8-flash"
 }

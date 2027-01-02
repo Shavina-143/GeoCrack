@@ -20,6 +20,7 @@ For Imara:
     if v["note"]: st.write(v["note"]["text"]); (show v["note"]["original"] under "Show original")
 """
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -107,7 +108,9 @@ def reasons_for(report: dict, lang: str) -> list[str]:
         return reasons
     try:
         joined = "\n".join(reasons)
-        text = _cached(f"reasons|{report['id']}|{lang}",
+        # the reasons can change after the first result (crack comparison, officer's review): then translate again
+        again = f"|{hashlib.sha256(joined.encode()).hexdigest()[:8]}" if report.get("growth_check") or report.get("level_history") else ""
+        text = _cached(f"reasons|{report['id']}|{lang}{again}",
                        lambda: ai.translate(joined, lang, "en"))
         lines = [line.strip("-• ").strip() for line in text.splitlines() if line.strip()]
         return lines or reasons

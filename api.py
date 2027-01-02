@@ -15,6 +15,7 @@ Logins:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -34,9 +35,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from urllib.parse import quote  # noqa: E402
+
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
+from fastapi.middleware.gzip import GZipMiddleware  # noqa: E402
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from core import hazards as hz  # noqa: E402
@@ -55,6 +59,11 @@ from core.views import LANG_NAMES, officer_view, resident_view  # noqa: E402
 from core import users as U  # noqa: E402
 from core import trust as T  # noqa: E402
 from core import push as PUSH  # noqa: E402
+from core import drive as DRIVE  # noqa: E402
+from core import roar as ROAR  # noqa: E402
+from core import pin_guard as PG  # noqa: E402
+from core import reach as REACH  # noqa: E402
+from core import sms_broadcast as SMS  # noqa: E402
 
 DATA = Path(os.environ.get("BIMSANNA_DATA_DIR", "data"))
 WEB_DIST = (Path("web") / "dist").resolve()
@@ -62,6 +71,7 @@ WEB_DIST = (Path("web") / "dist").resolve()
 app = FastAPI(title="GeoCrack API")
 # The React app on Firebase Hosting calls this API through the tunnel, so allow other origins.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(GZipMiddleware, minimum_size=1000)      # words and code arrive 3 to 5 times smaller on mobile data
 
 
 @app.middleware("http")
@@ -202,7 +212,9 @@ def labels(lang: str = "en"):
         from core.web_text import WEB_TEXT
         from core.web_text2 import WEB_TEXT2
         from core.web_text3 import WEB_TEXT3
-        for table in (REACT_TEXT, WEB_TEXT, WEB_TEXT2, WEB_TEXT3):
+        from core.web_text4 import WEB_TEXT4
+        from core.web_text5 import WEB_TEXT5
+        for table in (REACT_TEXT, WEB_TEXT, WEB_TEXT2, WEB_TEXT3, WEB_TEXT4, WEB_TEXT5):
             out.update(table["en"])
             out.update(table.get(lang, {}))
         for code in ("red", "amber", "yellow", "green"):
@@ -222,13 +234,19 @@ def meta():
         "main_questions": {"resident": ["R1", "R3", "R5"], "officer": ["G1", "G2", "G4"]},
         "officer_pin_required": True,
         "officer_login_on": bool(_officer_accounts()),
+        "signup_on": U.signup_on(),
         "road_blockages": list(hz_BLOCKAGES), "road_types": list(hz_TYPES),
         "emergency": [{"number": n["number"]} for n in EMERGENCY_NUMBERS],
         # Google services that are switched on (public values only)
         "recaptcha_site_key": T.RECAPTCHA_SITE_KEY if T.recaptcha_on() else "",
         "push": PUSH.public_config(),
         "photo_web_check": T.VISION_ON,
+        "sms": {"on": True, "config": U.sms_config()} if U.sms_on() else {"on": False},
+        "drive": {"every_s": DRIVE_EVERY_S, "models": DRIVE.QUICK_MODELS[:1], "second_opinion": ROAR.is_on()},
     }
+
+
+DRIVE_EVERY_S = max(2, int(os.getenv("DRIVE_EVERY_S", "4")))      # Drive Mode sends one photo this often
 
 
 # ---------- who is calling ----------
@@ -265,7 +283,9 @@ def _officer_accounts() -> dict:
         for oid, a in (data.items() if isinstance(data, dict) else []):
             if isinstance(a, dict) and str(a.get("pin", "")).strip() and str(a.get("gn", "")).strip():
                 accounts[str(oid).strip()] = {"pin": str(a["pin"]).strip(), "gn": str(a["gn"]).strip(),
-                                              "name": str(a.get("name") or oid).strip()}
+                                              "name": str(a.get("name") or oid).strip(),
+                                              # GN names repeat across the island: these two (optional) say which one is meant
+                                              "district": str(a.get("district") or "").strip(), "ds": str(a.get("ds") or "").strip()}
     legacy = os.getenv("OFFICER_PIN", "").strip()
     if legacy and not any(a["pin"] == legacy for a in accounts.values()):
         accounts.setdefault("gn-demo-1", {"pin": legacy, "gn": words.ALL, "name": "Demo supervisor"})
@@ -307,9 +327,15 @@ def _resident(auth: str | None) -> dict | None:
     return U.user_by_token(token)
 
 
+def _session(u: dict) -> dict:
+    """All a phone keeps after sign-in: a session token and the name to greet. Never the NIC or the phone number."""
+    return {"token": u["token"], "name": u["name"]}
+
+
 def _public_user(u: dict) -> dict:
+    """The person's own details, shown on their account page and read again each time; the app does not store them."""
     return {k: u.get(k) for k in ("id", "name", "nic_masked", "phone", "home_gn", "home_ds",
-                                  "home_district", "language", "token")}
+                                  "home_district", "language")}
 
 
 # ---------- sign up / sign in ----------
@@ -327,12 +353,22 @@ def _label(item: dict, lang: str) -> str:
 def officer_home_area(authorization: str | None = Header(None)):
     """The officer's own division, so GN forms (notices) start there instead of a fixed default.
     A supervisor who covers every division gets {} and picks the area by hand."""
-    o = _officer(authorization)
+    return _home_of(_officer(authorization))
+
+
+def _home_of(o: dict) -> dict:
+    """{province, district, ds, gn} of an officer's own division; {} for a supervisor."""
     if o["gn"] == words.ALL:
         return {}
     from core.geo import gn_home
     acct = _officer_accounts().get(o.get("account") or "", {})
     return gn_home(o["gn"], acct.get("district", ""), acct.get("ds", ""))
+
+
+def _in_own_ds(o: dict, place: dict) -> bool:
+    """A safety centre serves a whole DS division, so an officer may look after the ones in their own."""
+    home = _home_of(o)
+    return o["gn"] == words.ALL or bool(home) and (place.get("district"), place.get("ds")) == (home["district"], home["ds"])
 
 
 @app.get("/api/places_tree")
@@ -371,14 +407,18 @@ def api_gn_list(district: str, ds: str, lang: str = "en"):
             if not i.get("ta") and not extra.get(i["en"]):
                 extra[i["en"]] = gn_name_ta(i["en"], i.get("si", ""))
     return [{"value": i["en"], "label": (i.get(lang) if lang != "en" else "") or extra.get(i["en"]) or i["en"],
-             "transliterated": bool(lang != "en" and not i.get(lang) and extra.get(i["en"]))} for i in items]
+             "code": i["code"], "transliterated": bool(lang != "en" and not i.get(lang) and extra.get(i["en"]))} for i in items]
 
 
 @app.post("/api/signup/code")
 async def signup_code(req: Request):
+    if not U.signup_on():                 # the server has no secret key for NIC numbers: reports still work
+        raise HTTPException(503, "signup_off")
     b = await req.json()
     if not (b.get("name", "").strip() and U.valid_nic(b.get("nic", "")) and U.valid_phone(b.get("phone", ""))):
         raise HTTPException(400, "check name, NIC and phone")
+    if U.sms_on():                    # Firebase sends the SMS from the browser; the server never sees the code
+        return {"sms": True}
     return {"code": U.send_code(b["phone"]), "simulated": True}
 
 
@@ -387,22 +427,47 @@ async def signup(req: Request):
     b = await req.json()
     if not b.get("agree"):
         raise HTTPException(400, "need_consent")
-    if not U.check_code(b.get("phone", ""), b.get("code", "")):
+    if U.sms_on():                    # the number comes from Google's signed token, not from the form
+        try:
+            ok = U.same_phone(U.phone_from_firebase(str(b.get("id_token", ""))), b.get("phone", ""))
+        except ValueError:
+            ok = False
+    else:
+        ok = U.check_code(b.get("phone", ""), b.get("code", ""))
+    if not ok:
         raise HTTPException(400, "bad_code")
+    # The person's area is taken from their location when they allow it; it is never asked in the form.
+    area = {"gn": b.get("gn", ""), "ds": b.get("ds", ""), "district": b.get("district", "")}
+    if not area["gn"] and isinstance(b.get("lat"), (int, float)) and isinstance(b.get("lng"), (int, float)):
+        area = find_gn(b["lat"], b["lng"]) or {}
     try:
-        u = U.register(b.get("name", ""), b.get("nic", ""), b.get("phone", ""), b.get("gn", ""),
-                       b.get("ds", ""), b.get("district", ""), b.get("lang", "si"))
+        u = U.register(b.get("name", ""), b.get("nic", ""), b.get("phone", ""), area.get("gn") or "",
+                       area.get("ds") or "", area.get("district") or "", b.get("lang", "si"))
     except ValueError as e:
-        raise HTTPException(400, f"bad_{e}")
-    return _public_user(u)
+        raise HTTPException(503, "signup_off") if str(e) == "signup_off" else HTTPException(400, f"bad_{e}")
+    return _session(u)
+
+
+@app.post("/api/me/area")
+async def my_area(req: Request, authorization: str | None = Header(None)):
+    """The app sends the location once it is known, so a warning confirmed for that division reaches this person."""
+    u = _resident(authorization)
+    if not u:
+        raise HTTPException(401, "not signed in")
+    b = await req.json()
+    if not (isinstance(b.get("lat"), (int, float)) and isinstance(b.get("lng"), (int, float))):
+        raise HTTPException(400, "location needed")
+    place = find_gn(b["lat"], b["lng"]) or {}
+    U.set_area(u["id"], place)
+    return {"gn": place.get("gn")}
 
 
 @app.post("/api/demo_signin")
 async def demo_signin(req: Request):
     b = await req.json()
-    u = U.register("Demo resident", "200012345678", "0771234567", "Mahawattagama", "Hali-Ela",
+    u = U.register("Demo resident", U.DEMO_NIC, "0771234567", "Mahawattagama", "Hali-Ela",
                    "Badulla", b.get("lang", "si"), keep_token=True)   # a second judge must not sign out the first
-    return _public_user(u)
+    return _session(u)
 
 
 @app.get("/api/me")
@@ -413,37 +478,58 @@ def me(authorization: str | None = Header(None)):
     return _public_user(u)
 
 
-LOGIN_FAILS: dict[str, list] = {}         # ip -> recent failed tries (5 wrong tries = wait 1 minute)
-
-
 @app.post("/api/officer/login")
 async def officer_login(req: Request):
-    """Officer ID + PIN, or the PIN alone. The area comes from the account, never from the request."""
+    """Officer ID + PIN, or the PIN alone. The area comes from the account, never from the request.
+    Wrong PINs are counted per account (core/pin_guard.py); "device" is the key a phone got when it signed in before."""
     b = await req.json()
     accounts = _officer_accounts()
     if not accounts:                                       # fail closed: no accounts, no officer sign-in
         raise HTTPException(503, "officer_login_off")
-    ip = req.client.host if req.client else "?"
-    now = time.time()
-    recent = [t for t in LOGIN_FAILS.get(ip, []) if now - t < 60]
-    if len(recent) >= 5:
-        raise HTTPException(429, "too_many_tries")
     oid = str(b.get("officer_id", "")).strip()
     pin = str(b.get("pin", "")).strip()
-    if oid in accounts:                                    # a real officer ID: its own PIN only
-        acct = accounts[oid]
-        ok = hmac.compare_digest(pin, acct["pin"])
-    else:                                                  # no ID, or a name typed in the box: PIN alone,
-        # and it must match exactly one account (the area still comes from that account)
-        hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin, a["pin"])]
+    acct = accounts.get(oid)
+    # A real officer ID is counted on its own. No ID, or a name typed in the box, shares one count.
+    who = oid if acct else PG.PIN_ALONE
+    phone = PG.known_phone(_secret(), oid, acct["pin"], b.get("device")) if acct else ""
+    wait = PG.wait_s(who, phone)
+    if wait:                                               # not even the right PIN is looked at while waiting
+        raise HTTPException(429, "too_many_tries", headers={"Retry-After": str(wait)})
+    if acct:                                               # a real officer ID: its own PIN only
+        ok = hmac.compare_digest(pin.encode(), acct["pin"].encode())
+    else:                                                  # PIN alone: it must match exactly one account
+        hits = [(k, a) for k, a in accounts.items() if hmac.compare_digest(pin.encode(), a["pin"].encode())]
         ok = len(hits) == 1
         oid, acct = hits[0] if ok else ("", None)
     if not ok or not pin:
-        LOGIN_FAILS[ip] = recent + [now]
+        PG.wrong(who, phone)
         raise HTTPException(403, "wrong_login")        # same error for a wrong ID or PIN
-    LOGIN_FAILS.pop(ip, None)
+    PG.right(who, phone)
     return {"token": _officer_token(acct["name"], acct["gn"], oid), "name": acct["name"], "gn": acct["gn"],
-            "officer_id": oid}
+            "officer_id": oid, "device": PG.remember(_secret(), oid, acct["pin"])}
+
+
+def _supervisor(authorization: str | None) -> dict:
+    o = _officer(authorization)
+    if o["gn"] != words.ALL:
+        raise HTTPException(403, "supervisor_only")
+    return o
+
+
+@app.get("/api/officer/sign_ins")
+def officer_sign_ins(authorization: str | None = Header(None)):
+    """Supervisor only: which officer accounts are locked after wrong PINs, and the last lock events."""
+    _supervisor(authorization)
+    return PG.state(_officer_accounts())
+
+
+@app.post("/api/officer/sign_ins/{oid}/unlock")
+def officer_unlock(oid: str, authorization: str | None = Header(None)):
+    o = _supervisor(authorization)
+    if oid not in _officer_accounts() and oid != PG.PIN_ALONE:
+        raise HTTPException(404, "not found")
+    PG.unlock(oid, o["name"])
+    return PG.state(_officer_accounts())
 
 
 # ---------- places ----------
@@ -561,7 +647,7 @@ def report_audio(rid: str, authorization: str | None = Header(None)):
 
 @app.get("/api/audio/hazard/{hid}")
 def hazard_audio(hid: str, authorization: str | None = Header(None)):
-    h = next((x for x in hz.list_hazards() if x.get("id") == hid), None)
+    h = hz.get(hid)
     _may_see_photo(h, authorization)
     return _audio_response(h)
 
@@ -575,7 +661,7 @@ def report_photo(rid: str, authorization: str | None = Header(None)):
 
 @app.get("/api/photo/hazard/{hid}")
 def hazard_photo(hid: str, authorization: str | None = Header(None)):
-    h = next((x for x in hz.list_hazards() if x.get("id") == hid), None)
+    h = hz.get(hid)
     _may_see_photo(h, authorization)
     return _photo_response((h or {}).get("photo_path"))
 
@@ -583,7 +669,7 @@ def hazard_photo(hid: str, authorization: str | None = Header(None)):
 # ---------- background jobs (a report takes ~30-70 s; the app shows each step) ----------
 
 JOBS: dict[str, dict] = {}
-_pipeline_lock = threading.Lock()   # pipeline.py keeps the progress function in a global
+_photo_slots = threading.BoundedSemaphore(6)   # photos checked at the same time: one slow answer must not hold up the others
 STEP_KEYS = {"1/5": "pstep_1", "2/5": "pstep_2", "3/5": "pstep_3", "4/5": "pstep_4", "5/5": "pstep_5"}
 
 
@@ -754,7 +840,7 @@ def _check_report(job, rid, image, mime, full, where_, lang, demo, user):
         if key:
             _step(job, key)
 
-    with _pipeline_lock:
+    with _photo_slots:
         report = analyze_report(image, where_["spot_id"], where_["lat"], where_["lng"], lang, demo,
                                 place=where_["place"], mime_type=mime, note=full or None,
                                 user=user, gn=where_["gn"], progress=progress, report_id=rid,
@@ -925,12 +1011,15 @@ def address(lat: float, lng: float, lang: str = "en"):
     return out
 
 
+RESIDENT_SIGNS = ("crack", "tree", "edge", "seep")
+
+
 @app.post("/api/report")
 async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(None),
                  note: str = Form(""), lang: str = Form("si"), demo: bool = Form(False),
                  spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
                  client_ref: str = Form(""), address: str = Form(""), contact_phone: str = Form(""),
-                 recaptcha: str = Form(""), request: Request = None, x_device: str | None = Header(None),
+                 recaptcha: str = Form(""), signs: str = Form(""), request: Request = None, x_device: str | None = Header(None),
                  authorization: str | None = Header(None)):
     """1. Save the original photo and the report. 2. Reply. 3. Check it (AI or fallback) in the background.
     The report never depends on Gemini answering. No account is needed; a resident without one
@@ -966,6 +1055,7 @@ async def report(photo: UploadFile = File(...), audio: UploadFile | None = File(
             "reported_by": (user or {}).get("id"), "reporter_home_gn": (user or {}).get("home_gn"),
             "client_ref": client_ref or None, "demo_mode": demo, "status": "new",
             "address_note": _clean_address(address),
+            "resident_signs": [x for x in signs.split(",") if x in RESIDENT_SIGNS] or None,   # what they tapped; the AI is not told
             "level": A.FALLBACK_LEVEL, **A.pending(),    # placeholder until the check finishes
             **trust,
         })
@@ -1016,7 +1106,7 @@ def _hazard_card(h: dict, lang: str) -> dict:
             "updated": words.nice_time(h.get("updated_at")), "created": words.nice_time(h.get("created_at")),
             "gn_note": translate_text(h.get("gn_note"), lang)["text"] if h.get("gn_note") else "",
             "maps": hz.maps_link(h), "km": round(h["km"], 1) if h.get("km") is not None else None,
-            "has_photo": bool(h.get("photo_path"))}
+            "has_photo": bool(h.get("photo_path")), "test": bool(h.get("test_run"))}
 
 
 def _run_road(job, hid, image, mime, audio, audio_mime, lang):
@@ -1025,7 +1115,7 @@ def _run_road(job, hid, image, mime, audio, audio_mime, lang):
     try:
         spoken = _voice(job, audio, audio_mime)
         if spoken:
-            cur = next((x for x in hz.list_hazards() if x["id"] == hid), {})
+            cur = hz.get(hid) or {}
             _patch_hazard(hid, {"note": " ".join(x for x in [cur.get("note"), spoken] if x),
                                 "voice_text": spoken})
     except Exception:
@@ -1038,11 +1128,69 @@ def _run_road(job, hid, image, mime, audio, audio_mime, lang):
         fb = A.fallback(f"{type(e).__name__}: {e}")
         fb.pop("level")
         h = _patch_hazard(hid, fb)
-    h = h or next((x for x in hz.list_hazards() if x["id"] == hid), {"id": hid})
+    h = h or hz.get(hid) or {"id": hid}
+    lead = hz.find_open(h["lat"], h["lng"], h.get("hazard_type"), exclude=hid) if h.get("lat") is not None else None
+    if lead and lead["created_at"] <= h["created_at"]:      # one rockfall = one card for the officer
+        hz.merge_into(hid, lead["id"])
+        threading.Thread(target=_check_joined_photo, args=(hid, lead["id"], image), daemon=True).start()
+        h = {**h, "status": lead["status"]}
+    else:
+        threading.Thread(target=_more_checks, args=(hid, image, mime), daemon=True).start()
     _step(job, "pstep_saved")
     for s in job["steps"]:
         s["done"] = True
     return {**_hazard_card(h, lang), "gn": h.get("gn", "")}
+
+
+def _check_joined_photo(hid: str, lead_id: str, image: bytes) -> None:
+    """A report that joined another one within 50 m: is its photo already on the web? It must not count as a witness then."""
+    if not T.VISION_ON:
+        return
+    res = T.web_check(image)
+    _patch_hazard(hid, {"web_check": res})
+    if (res or {}).get("found"):
+        hz.joined_photo_from_web(lead_id, hid)
+
+
+def _more_checks(hid: str, image: bytes, mime: str, strong: bool = False) -> None:
+    """After the report is saved and answered: the extra evidence for the officer. Each part is optional and can fail
+    alone. strong=True first runs the stronger Gemini check (Drive Mode saved the report from the quick look)."""
+    if strong:
+        try:
+            quick = (hz.get(hid) or {}).get("quick") or {}
+            h = hz.assess_hazard(hid, image, mime)
+            # The quick look saw a hazard; if the stronger check sees none, the officer is told so.
+            _patch_hazard(hid, {"doubt": (h.get("ai") or {}).get("hazard_type") == "none" and bool(quick)})
+        except Exception:
+            traceback.print_exc()
+
+    def roar():
+        if not ROAR.is_on():
+            return
+        try:
+            second = ROAR.second_opinion(image, mime)
+        except Exception as e:
+            print("roar:", type(e).__name__, str(e)[:160], flush=True)
+            second = {"failed": True}
+        first = (hz.get(hid) or {}).get("ai") or {}
+        _patch_hazard(hid, {"second": {**second, "agrees": ROAR.agrees(first, second)}})
+
+    def evidence():
+        from core import evidence as E
+        _patch_hazard(hid, {"evidence": E.gather(hz.get(hid) or {})})
+
+    def web():
+        """Is this photo already on the web? Not for Drive Mode: the app took that photo itself a moment ago."""
+        if T.VISION_ON and not strong:
+            _patch_hazard(hid, {"web_check": T.web_check(image)})
+
+    for part in (roar, evidence, web):
+        def run(fn=part):
+            try:
+                fn()
+            except Exception:
+                traceback.print_exc()
+        threading.Thread(target=run, daemon=True).start()
 
 
 hz_BLOCKAGES = ("completely_blocked", "one_lane_blocked", "passable_with_caution")
@@ -1067,7 +1215,8 @@ async def road(photo: UploadFile = File(...), audio: UploadFile | None = File(No
                note: str = Form(""), road: str = Form(""), lang: str = Form("si"),
                blockage: str = Form(""), hazard_type: str = Form(""),
                spot_id: str | None = Form(None), lat: float | None = Form(None), lng: float | None = Form(None),
-               client_ref: str = Form(""), address: str = Form(""), authorization: str | None = Header(None)):
+               client_ref: str = Form(""), address: str = Form(""), contact_phone: str = Form(""), request: Request = None,
+               x_device: str | None = Header(None), authorization: str | None = Header(None)):
     image = await photo.read()
     if not image:
         raise HTTPException(400, "need_photo")
@@ -1075,17 +1224,22 @@ async def road(photo: UploadFile = File(...), audio: UploadFile | None = File(No
     w = _where(lat, lng, spot_id, lang)
     user = _resident(authorization)
     client_ref = (client_ref or "").strip()[:64]
-    dup = _duplicate(hz.list_hazards(), client_ref, user)
+    dup = _duplicate(hz.list_hazards(merged=True), client_ref, user)
     if dup:
         jid = REF_JOBS.get(client_ref)
         if not (jid and jid in JOBS):
             jid = _done_job({**_hazard_card(dup, lang), "gn": dup.get("gn", "")})
-        return {"job": jid, "hazard_id": dup["id"], "duplicate": True}
+        return {"job": jid, "hazard_id": dup["id"], "ref": INC.ref_of(dup), "duplicate": True}
+    device = T.device_key(x_device, _ip(request))
+    _limit("road", user, device, _ip(request))
     try:
         path = save_photo(image, "road")
         h = hz.create_hazard(w["lat"], w["lng"], user=user, note=note.strip() or None, photo_path=path,
                              road=road.strip(), resident_type=hazard_type if hazard_type in hz_TYPES else "",
-                             resident_blockage=blockage if blockage in hz_BLOCKAGES else "", client_ref=client_ref)
+                             resident_blockage=blockage if blockage in hz_BLOCKAGES else "", client_ref=client_ref,
+                             device=device)
+        if _contact(contact_phone):
+            _patch_hazard(h["id"], {"contact_phone": _contact(contact_phone)})
         if _clean_address(address):
             _patch_hazard(h["id"], {"address_note": _clean_address(address)})
         if voice:
@@ -1115,7 +1269,146 @@ def hazards_public(lang: str = "en"):
     return [_hazard_card(h, lang) for h in hz.public_hazards()]
 
 
+# ---------- Drive Mode ----------
+
+def _ahead(lat, lng, heading, lang) -> list[dict]:
+    out = []
+    for h in DRIVE.ahead(lat, lng, heading)[:3]:
+        out.append({"id": h["id"], "metres": int(round(h["distance_km"] * 1000, -1)), "blockage": h.get("blockage"),
+                    "type": _type_label(h.get("hazard_type"), lang), "lat": h["lat"], "lng": h["lng"], "maps": hz.maps_link(h),
+                    "confirmed_at": words.nice_time(h.get("updated_at")), "test": bool(h.get("test_run")),
+                    **DRIVE.warning_line(h.get("hazard_type"), h.get("blockage"), lang)})
+    return out
+
+
+@app.get("/api/drive/ahead")
+def drive_ahead(lat: float, lng: float, heading: float | None = None, lang: str = "en"):
+    """Hazards an officer has confirmed on the road ahead. Asked every few seconds; no AI and no photo."""
+    return {"ahead": _ahead(lat, lng, heading, lang)}
+
+
+@app.post("/api/drive/look")
+async def drive_look(request: Request, photo: UploadFile = File(...), lat: float = Form(...), lng: float = Form(...),
+                     heading: float | None = Form(None), lang: str = Form("en"), test: bool = Form(False),
+                     x_device: str | None = Header(None), authorization: str | None = Header(None)):
+    """One photo from the windscreen. No hazard: the photo is dropped, nothing is saved. A hazard: it is reported,
+    or joined to the report that is already open there. The driver touches nothing."""
+    from starlette.concurrency import run_in_threadpool
+    image = await photo.read()
+    if not image or len(image) > 6_000_000:
+        raise HTTPException(400, "need_photo")
+    ip, user = _ip(request), _resident(authorization)
+    device = T.device_key(x_device, ip)
+    # Each photo costs a little, so one phone and one connection can only send so many.
+    if not T.allow(f"drive:{device or ip}", DRIVE.FRAMES_PER_HOUR, 3600) or not T.allow(f"drive-ip:{ip}", DRIVE.FRAMES_PER_HOUR * 4, 3600):
+        raise HTTPException(429, "too_many")
+    mime = photo.content_type or "image/jpeg"
+    try:
+        look = await run_in_threadpool(DRIVE.quick_look, image, mime)
+    except Exception as e:
+        print("drive look:", type(e).__name__, str(e)[:160], flush=True)
+        from core.ai import BudgetStop       # "rest": today's part for Drive Mode is used; the phone stops sending photos for a while
+        return {"state": "ai_rest" if isinstance(e, BudgetStop) else "ai_busy", "ahead": _ahead(lat, lng, heading, lang)}
+    out = {"state": "clear" if look.get("image_usable", True) else "unclear", "seconds": look.get("seconds")}
+    if DRIVE.is_hazard(look):
+        out.update(await run_in_threadpool(_drive_report, look, image, mime, lat, lng, device, user, lang, test))
+    return {**out, "ahead": _ahead(lat, lng, heading, lang)}
+
+
+_drive_lock = threading.Lock()       # two photos of the same rock, one second apart, must not make two reports
+
+
+def _drive_report(look, image, mime, lat, lng, device, user, lang, test) -> dict:
+    kind = look["hazard_type"]
+    with _drive_lock:
+        same = hz.find_open(lat, lng, kind)
+        if same:
+            if device not in (same.get("devices") or []):
+                hz.add_sighting(same["id"], device)       # another phone saw it too: the officer sees the count
+            h, joined = same, True
+        else:
+            h = hz.create_hazard(lat, lng, user=user, photo_path=save_photo(image, "drive"), source="drive", device=device)
+            h = _patch_hazard(h["id"], {"hazard_type": kind, "blockage": look.get("blockage") if look.get("blockage") in hz_BLOCKAGES else None,
+                                        "quick": look, "ai": look, "test_run": bool(test)})
+            joined = False
+    if not joined:
+        threading.Thread(target=_more_checks, args=(h["id"], image, mime, True), daemon=True).start()
+    return {"state": "joined" if joined else "reported", "id": h["id"], "ref": INC.ref_of(h), "type": _type_label(kind, lang),
+            "hazard_type": kind, "status": h.get("status"), "confidence": look.get("confidence")}
+
+
+_VOICE_FAILED: dict[str, float] = {}
+
+
+@app.get("/api/voice/{lang}/{kind}/{blockage}")
+def voice(lang: str, kind: str, blockage: str):
+    """The spoken warning. 404 means: use the phone's own voice."""
+    from core import voice as V
+    key = V.path_for(lang, kind, blockage).name
+    try:
+        # after a failed try, wait 10 minutes before asking the AI for that sentence again
+        p = V.get(lang, kind, blockage, make=time.time() - _VOICE_FAILED.get(key, 0) > 600)
+    except Exception as e:
+        _VOICE_FAILED[key] = time.time()
+        print("voice:", type(e).__name__, str(e)[:160], flush=True)
+        p = None
+    if not p:
+        raise HTTPException(404, "no_voice")
+    return FileResponse(p, media_type="audio/wav", headers={"Cache-Control": "public, max-age=604800"})
+
+
+def _road_confirmed(h: dict) -> None:
+    """After the officer confirms: make the spoken warnings ready and tell saved phones in the same DS division."""
+    from core import voice as V
+    for lang in ("si", "ta", "en"):
+        try:
+            V.get(lang, h.get("hazard_type"), h.get("blockage"))
+        except Exception as e:
+            print("voice:", type(e).__name__, str(e)[:120], flush=True)
+            break                                       # the AI is busy: phones use their own voice
+    if PUSH.is_on() and h.get("ds") and not h.get("test_run"):      # a test video never sends a real notification
+        def text(lang):
+            line = DRIVE.warning_line(h.get("hazard_type"), h.get("blockage"), lang)
+            return "GeoCrack", f"{place_of(h, lang)}: {line['what']} {line['do']}"
+        try:
+            PUSH.send(PUSH.subscribers(lambda x: (x.get("ds") or "").lower() == h["ds"].lower()), text, "/?screen=map")
+        except Exception as e:
+            print("push failed:", str(e)[:160], flush=True)
+
+
 # ---------- resident: what happened to my reports ----------
+
+def _track(item: dict, lang: str) -> dict:
+    t = INC.track(item)
+    return {**t, "at": {k: words.nice_time(v) for k, v in t["at"].items() if v}, "note": tw(t["note"], lang) if t["note"] else ""}
+
+
+@app.get("/api/my_track")
+def my_track(lang: str = "en", x_device: str | None = Header(None), authorization: str | None = Header(None)):
+    """Every report sent by this person, or from this phone without an account: number, kind, place and the four steps.
+    The phone is recognised by its own random id, never by its internet address."""
+    u = _resident(authorization)
+    device = T.device_key(x_device, None) if (x_device or "").strip() else None
+    mine = lambda x: bool((u and x.get("reported_by") == u["id"]) or (device and x.get("device") == device))
+    out = []
+    for r in load_reports():
+        if mine(r):
+            out.append({"id": r["id"], "ref": INC.ref_of(r), "what": tw("web_sos_alert" if r.get("kind") == "sos" else "trk_slope", lang),
+                        "place": place_of(r, lang), "sent": r.get("taken_at") or "", "level": r.get("level"), "kind": r.get("kind", "report"),
+                        "track": _track(r, lang)})
+    for h in hz.list_hazards(merged=True):
+        if mine(h):
+            lead = hz.lead_of(h)
+            out.append({"id": h["id"], "ref": INC.ref_of(h), "what": _type_label(lead.get("hazard_type"), lang), "place": place_of(h, lang),
+                        "sent": h.get("created_at") or "", "level": None, "kind": "road", "joined": lead["id"] != h["id"],
+                        "gn_note": translate_text(lead.get("gn_note"), lang)["text"] if lead.get("gn_note") else "",
+                        "reason": translate_text(lead.get("dismiss_reason"), lang)["text"] if lead.get("status") == "dismissed" else "",
+                        "track": _track({**lead, "created_at": h.get("created_at")}, lang)})
+    out.sort(key=lambda x: x["sent"], reverse=True)
+    for x in out:
+        x["sent"] = words.nice_time(x["sent"])
+    return out[:20]
+
 
 @app.get("/api/my_reports")
 def my_reports(lang: str = "en", authorization: str | None = Header(None)):
@@ -1171,9 +1464,12 @@ def my_reports(lang: str = "en", authorization: str | None = Header(None)):
 
 # ---------- the assistant (Google ADK, with plain Gemini as backup) ----------
 
+CHAT_LIMIT = int(os.getenv("GEOCRACK_CHAT_PER_HOUR", "40"))       # questions an hour from one phone
+
+
 @app.post("/api/chat")
-async def chat(req: Request, authorization: str | None = Header(None)):
-    from core.assistant import ask
+async def chat(req: Request, authorization: str | None = Header(None), x_device: str | None = Header(None)):
+    from core.assistant import ask, without_ai
     b = await req.json()
     lang = b.get("lang", "en")
     role = "officer" if b.get("role") == "officer" else "resident"
@@ -1188,8 +1484,14 @@ async def chat(req: Request, authorization: str | None = Header(None)):
         q = tr(f"q_{b['question_key']}", lang)
     if not q:
         raise HTTPException(400, "empty question")
-    history = [h for h in (b.get("history") or [])[-8:] if h.get("role") in ("user", "model")]
-    return {"question": q, "answer": ask(role, q, lang, ctx, history, question_key=b.get("question_key") or None)}
+    key = b.get("question_key") or None
+    who = (ctx.get("user") or {}).get("id") or ctx.get("officer_name") or T.device_key(x_device, _ip(req))
+    if not T.allow(f"chat:{who}", CHAT_LIMIT, 3600):           # each question costs money; the app's own data is free
+        return {"question": q, "answer": await asyncio.to_thread(without_ai, role, lang, ctx, key)}
+    history = [{"role": h["role"], "text": str(h.get("text", ""))[:2000]}
+               for h in (b.get("history") or [])[-8:] if h.get("role") in ("user", "model")]
+    # In a thread: an answer takes seconds, and the server must go on taking emergency reports meanwhile.
+    return {"question": q, "answer": await asyncio.to_thread(ask, role, q, lang, ctx, history, key)}
 
 
 # ---------- map ----------
@@ -1561,8 +1863,15 @@ def officer_gn_options():
     return gn_tree()
 
 
+def _span(hours, lang: str) -> str:
+    """"510 hours" is hard to read; from two days on, say days."""
+    h = int(hours or 0)
+    return f"{h // 24} {tw('w_days', lang)}" if h >= 48 else f"{h} {tr('hours_short', lang)}"
+
+
 @app.get("/api/officer/dashboard")
 def dashboard(lang: str = "en", authorization: str | None = Header(None)):
+    from core.ai import budget as ai_budget
     o = _officer(authorization)
     all_reports = load_reports()
     reports = [r for r in all_reports if _in_gn(r, o["gn"])]
@@ -1579,6 +1888,13 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
     active = [r for r in reports if r.get("status", "new") not in ("closed", "fixed")]
 
     todo = []
+
+    def add(kind, id_, level, head, place, lines, **more):
+        """One case in the officer's queue: what it is, where, and one short fact per line."""
+        lines, head = [str(x) for x in lines if x], head[:1].upper() + head[1:]
+        todo.append({"kind": kind, "id": id_, "level": level, "head": head, "place": place, "lines": lines,
+                     "title": " · ".join(x for x in (head, place) if x), "sub": " · ".join(lines), **more})
+
     A.retry_queue()      # deliver anything that was queued while delivery was down
     seen = set()
     for n in A.inbox(lambda n: _in_gn(n, o["gn"])):
@@ -1586,50 +1902,46 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         if n.get("done_at") or not r or not A.needs_manual(r) or r["id"] in seen:
             continue
         seen.add(r["id"])
-        todo.append({"kind": "manual", "id": r["id"], "level": r.get("level") or "amber",
-                     "ref": INC.ref_of(r), "title": f"{tw('as_new_manual', lang)} · {place_of(r, lang)}",
-                     "sub": " · ".join(x for x in [tw('as_status_text', lang), INC.ref_of(r), words.nice_time(r.get("taken_at"))] if x)})
+        add("manual", r["id"], r.get("level") or "amber", tw("as_new_manual", lang), place_of(r, lang),
+            [tw("as_status_text", lang)], at=words.nice_time(r.get("taken_at")), ref=INC.ref_of(r))
     for a in open_alerts:
         ids = a.get("report_ids") or [a.get("report_id")]
         rep = by_id.get(ids[-1], {}) if ids else {}
         people = residents_in(a.get("gn_division", ""))
-        todo.append({"kind": "alert", "id": a["id"], "level": "red", "sos": a.get("kind") == "sos",
-                     "title": (f"🆘 {labels(lang)['web_sos_alert']} · " if a.get("kind") == "sos" else f"{tr('level_red', lang)} · ")
-                              + place_of(rep or a, lang),
-                     "sub": " · ".join(x for x in [_first_reason(rep, a, lang),
-                                                     f"{(rep.get('rain') or {}).get('rain_24h', 0):.0f} mm",
-                                                     f"{len(people)} {tr('households', lang)}",
-                                                     words.nice_time(a.get("created_at"))] if x),
-                     "report_id": rep.get("id"), "safe_places": centres_near(rep.get("lat"), rep.get("lng")),
-                     "households": len(people)})
+        sos = a.get("kind") == "sos"
+        add("alert", a["id"], "red", labels(lang)["web_sos_alert"] if sos else tr("level_red", lang).split(" - ")[-1], place_of(rep or a, lang),
+            [_first_reason(rep, a, lang)], at=words.nice_time(a.get("created_at")), sos=sos, ref=INC.ref_of(rep) if rep else "",
+            phone=rep.get("contact_phone") or "", report_id=rep.get("id"), safe_places=centres_near(rep.get("lat"), rep.get("lng")), households=len(people))
+    for r in sorted(reports, key=lambda r: r.get("taken_at", ""), reverse=True):
+        if not r.get("growth_check") or r.get("assessment_source") == A.MANUAL or r["id"] in alerted \
+                or r.get("status", "new") in ("closed", "fixed"):
+            continue
+        before = max((x for x in reports if x.get("spot_id") == r.get("spot_id") and x.get("photo_path")
+                      and x.get("taken_at", "") < r.get("taken_at", "")), key=lambda x: x["taken_at"], default=None)
+        add("growth", r["id"], "amber", tw("gr_head", lang), place_of(r, lang),
+            [tw("gr_line", lang).replace("{mm}", f"{(r.get('rain') or {}).get('rain_24h') or 0:.0f}")],
+            at=words.nice_time(r.get("taken_at")), ref=INC.ref_of(r), before_id=before and before["id"], before_at=before and before["taken_at"],
+            phone=r.get("contact_phone") or "")
     for h in road_todo:
         c = _hazard_card(h, lang)
         note = translate_text(h.get("note"), lang)["text"] if h.get("note") else ""
+        c = {**c, "checks": _checks(h, lang), "ref": INC.ref_of(h), "at": h.get("created_at"), "phone": h.get("contact_phone")}
         ev = translate_text((h.get("ai") or {}).get("evidence"), lang)["text"] if (h.get("ai") or {}).get("evidence") else ""
-        todo.append({"kind": "road", "id": h["id"], "level": "road", "manual_needed": A.needs_manual(h),
-                     "title": f"{c['type']} · {c['road'] or c['place']}",
-                     "sub": f"{c['blockage_text']} · {tr('hz_reported', lang)} · {c['created']}",
-                     "hazard": c, "note": note, "evidence": ev})
+        add("road", h["id"], "road", c["type"], c["road"] or c["place"], [c["blockage_text"]], at=c["created"],
+            manual_needed=A.needs_manual(h), hazard=c, note=note, evidence=ev)
     for v in visits:
-        todo.append({"kind": "visit", "id": v["report_id"], "level": "red",
-                     "title": f"{tr('visit_needed', lang)} · {place_of(by_id.get(v['report_id'], v), lang)}",
-                     "sub": f"{v.get('gn') or ''} · {words.nice_time(v.get('taken_at'))}".strip(" ·")})
+        add("visit", v["report_id"], "red", tr("visit_needed", lang), place_of(by_id.get(v["report_id"], v), lang), [], at=words.nice_time(v.get("taken_at")))
     for r in returns:
-        todo.append({"kind": "return", "id": r["id"], "level": "green",
-                     "title": f"{tr('waiting_return', lang)} · {place_of(r, lang)}",
-                     "sub": f"{tr('rs_' + r.get('status', 'new'), lang)} · {words.nice_time(r.get('taken_at'))}"})
+        add("return", r["id"], "green", tr("waiting_return", lang), place_of(r, lang), [tr("rs_" + r.get("status", "new"), lang)], at=words.nice_time(r.get("taken_at")))
     for ov in overdue:
         rs = [r for r in reports if r.get("spot_id") == ov.get("spot_id")]
         last = max(rs, key=lambda r: r.get("taken_at", "")) if rs else ov
         key = f"remind_{ov.get('spot_id')}"
-        todo.append({"kind": "overdue", "id": ov.get("spot_id"), "level": ov.get("last_level", "amber"),
-                     "title": place_of(last, lang),
-                     "sub": f"{tr('level_' + str(ov.get('last_level', '')), lang)} · {tr('overdue_by', lang)} "
-                            f"{ov.get('hours_overdue', 0):.0f} {tr('hours_short', lang)}",
-                     "reminded": key in REMINDED})
+        add("overdue", ov.get("spot_id"), ov.get("last_level", "amber"),
+            f"{tr('overdue_by', lang)} {_span(ov.get('hours_overdue', 0), lang)}", place_of(last, lang),
+            [tr("level_" + str(ov.get("last_level", "")), lang)], reminded=key in REMINDED)
     for p in RAIN_WATCH.get(o["gn"], []):
-        todo.append({"kind": "rain", "id": p.get("spot_id"), "level": "rain", "title": p["place"],
-                     "sub": f"{tr('forecast_24h', lang)}: {p['forecast_24h']:.0f} mm"})
+        add("rain", p.get("spot_id"), "rain", f"{tr('forecast_24h', lang)}: {p['forecast_24h']:.0f} mm", p["place"], [])
 
     try:
         from core.nbro_feed import bulletin_status
@@ -1641,17 +1953,21 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                 "counts": {lvl: sum(1 for r in bs.get("levels", []) if int(r.get("level", 0)) == lvl)
                            for lvl in (3, 2, 1)}}
 
+    # Level 3 alerts and emergencies first, then a crack the AI thinks grew in heavy rain, then the rest as listed.
+    todo.sort(key=lambda x: {"alert": 0, "growth": 1}.get(x["kind"], 2))
     rows = sorted(sorted(reports, key=lambda r: r.get("taken_at", ""), reverse=True),
                   key=lambda r: LEVEL_ORDER.get(r.get("level", ""), 4))
     return {
         "officer": o,
         "gn_label": tr("all_divisions", lang) if o["gn"] in (None, "", words.ALL) else o["gn"],
-        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen),
+        "metrics": {"needs_action": len(open_alerts) + len(road_todo) + len(overdue) + len(visits) + len(returns) + len(seen)
+                    + sum(x["kind"] == "growth" for x in todo),
                     "red": sum(r.get("level") == "red" for r in active),
                     "amber": sum(r.get("level") == "amber" for r in active),
                     "yellow": sum(r.get("level") == "yellow" for r in active),
-                    "roads": len(road_todo) + len(road_open)},
+                    "roads": len(road_todo) + len(road_open), "roads_new": len(road_todo)},
         "todo": todo,
+        "ai_budget": ai_budget(),
         "bulletin": bulletin,
         "reports": [{"id": r["id"], "level": r.get("level"), "place": place_of(r, lang),
                      "district": district_name(r.get("district", ""), lang, r),
@@ -1660,6 +1976,38 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
         "hazards": [_hazard_card(h, lang) for h in sorted(hazards, key=lambda h: h.get("updated_at", ""), reverse=True)],
         "sent": list(SENT.values()),
     }
+
+
+def _checks(h: dict, lang: str) -> dict:
+    """What the officer can weigh before deciding: both AI opinions, how many phones saw it, rain, NBRI and reports nearby."""
+    tx = lambda v: translate_text(v, lang)["text"] if v else ""
+
+    def view(x: dict | None) -> dict | None:
+        if not x or x.get("ai_unavailable") or x.get("failed") or not x.get("hazard_type"):
+            return None
+        if not x.get("image_usable", True):
+            return {"sees": tw("chk_unseen", lang), "none": True, "confidence": None, "evidence": tx(x.get("evidence"))}
+        return {"sees": tw("chk_none", lang) if x["hazard_type"] == "none" else _type_label(x["hazard_type"], lang),
+                "none": x["hazard_type"] == "none", "confidence": x.get("confidence"), "evidence": tx(x.get("evidence"))}
+    second, ev, web = h.get("second"), h.get("evidence") or {}, h.get("web_check") or {}
+    return {"source": h.get("source") or "resident", "phones": max(len(h.get("devices") or []) - len(h.get("joined_web") or []), 1), "joined_web": len(h.get("joined_web") or []), "sightings": h.get("sightings") or 1,
+            "gemini": view(h.get("ai")), "gemini_state": h.get("assessment_status"), "roar": view(second), "roar_on": ROAR.is_on(),
+            "roar_failed": bool((second or {}).get("failed")), "agrees": (second or {}).get("agrees") or "", "doubt": bool(h.get("doubt")),
+            "test_run": bool(h.get("test_run")), "rain": ev.get("rain"), "nbri": ev.get("nbri"), "nearby": ev.get("nearby"),
+            "agent_note": tx(ev.get("note")), "web_checked": bool(web) and not web.get("error"), "web_found": (web.get("full") or 0) + (web.get("partial") or 0)}
+
+
+@app.get("/api/officer/pulse")
+def officer_pulse(authorization: str | None = Header(None)):
+    """A short fingerprint of everything in the officer's queue. The screen asks every 3 seconds and loads the full
+    list only when it changed, so a new report shows up at once without heavy traffic."""
+    o = _officer(authorization)
+    mine = lambda x: _in_gn(x, o["gn"])
+    parts = [[h["id"], h["status"], h.get("updated_at"), h.get("sightings"), bool(h.get("second")), bool(h.get("evidence")), h.get("doubt"), bool(h.get("web_check")), len(h.get("joined_web") or [])]
+             for h in hz.list_hazards() if mine(h)]
+    parts += [[a["id"], a.get("status")] for a in list_alerts() if mine(a)]
+    parts += [[r.get("id"), r.get("status"), r.get("level"), r.get("assessment_status"), len(r.get("history") or [])] for r in load_reports() if mine(r)]
+    return {"v": hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:16]}
 
 
 def _first_reason(rep: dict, alert: dict, lang: str) -> str:
@@ -1680,7 +2028,10 @@ async def api_confirm(aid: str, req: Request, authorization: str | None = Header
     o = _officer_for(authorization, next((a for a in list_alerts() if a["id"] == aid), None))
     b = await req.json()
     a = next((x for x in list_alerts() if x["id"] == aid), {})
-    sent = confirm_alert(aid, o["name"], safe_place=str(b.get("safe_place", "")).strip()) or []
+    safe_place = str(b.get("safe_place", "")).strip()
+    if INC.is_demo_shelter(safe_place):                      # an example must never be where people are sent
+        raise HTTPException(400, "demo_shelter")
+    sent = confirm_alert(aid, o["name"], safe_place=safe_place) or []
     SENT[aid] = {"place": a.get("place", ""), "messages": _sent_lines(sent)}
     pushed = _push_confirmed(a)
     return {"sent": len(sent), "pushed": pushed.get("sent", 0)}
@@ -1715,16 +2066,19 @@ async def api_dismiss(aid: str, req: Request, authorization: str | None = Header
 
 @app.post("/api/officer/hazards/{hid}/{action}")
 async def api_hazard(hid: str, action: str, req: Request, authorization: str | None = Header(None)):
-    o = _officer_for(authorization, next((h for h in hz.list_hazards() if h["id"] == hid), None))
+    o = _officer_for(authorization, hz.get(hid))
+    if not hz.get(hid):
+        raise HTTPException(404, "no hazard")
     b = await req.json()
     if action == "verify":
-        hz.verify_hazard(hid, o["name"], b.get("blockage"))
+        h = hz.verify_hazard(hid, o["name"], b.get("blockage") if b.get("blockage") in hz_BLOCKAGES else None)
+        threading.Thread(target=_road_confirmed, args=(h,), daemon=True).start()
     elif action == "dismiss":
         if not str(b.get("reason", "")).strip():
             raise HTTPException(400, "dismiss_reason")
         hz.dismiss_hazard(hid, o["name"], b["reason"].strip())
     elif action == "clearing":
-        hz.start_clearing(hid, o["name"])
+        hz.start_clearing(hid, o["name"], str(b.get("team", "")).strip()[:80])
     elif action == "cleared":
         hz.mark_cleared(hid, o["name"], str(b.get("note", "")).strip())
     else:
@@ -1810,7 +2164,7 @@ def api_rain_watch(authorization: str | None = Header(None)):
     return RAIN_WATCH[o["gn"]]
 
 
-RAIN_LINES = ((150, 3), (100, 2), (75, 1))          # NBRO's rain lines: urgent, act, watch
+RAIN_LINES = ((150, 3), (100, 2), (75, 1))          # NBRI's rain lines: urgent, act, watch
 
 
 def _gn_ds(gn_name: str) -> tuple[str, str] | None:
@@ -1825,7 +2179,7 @@ def _gn_ds(gn_name: str) -> tuple[str, str] | None:
 
 @app.get("/api/officer/rain_divisions")
 def api_rain_divisions(demo: bool = False, lang: str = "en", authorization: str | None = Header(None)):
-    """Rain watch list for every DS division, updated by itself (no button). A forecast, not an NBRO warning:
+    """Rain watch list for every DS division, updated by itself (no button). A forecast, not an NBRI warning:
     it only helps the officer get ready. Divisions with open crack reports come first within each level."""
     o = _officer(authorization)
     mode = "ditwah" if demo else "live"
@@ -1995,17 +2349,17 @@ def road_board(lang: str = "en", authorization: str | None = Header(None)):
 
 @app.get("/api/officer/hazard/{hid}")
 def hazard_details(hid: str, lang: str = "en", authorization: str | None = Header(None)):
-    o = _officer_for(authorization, next((h for h in hz.list_hazards() if h["id"] == hid), None))
-    h = next((x for x in hz.list_hazards() if x["id"] == hid), None)
+    h = hz.get(hid)
+    o = _officer_for(authorization, h)
     if not h:
         raise HTTPException(404, "no hazard")
     ai_ = h.get("ai") or {}
     tx = lambda v: translate_text(v, lang)["text"] if v else ""
-    return {**_road_card(h, lang), "note": tx(h.get("note")), "evidence": tx(ai_.get("evidence")),
+    return {**_road_card(h, lang), "checks": _checks(h, lang), "note": tx(h.get("note")), "evidence": tx(ai_.get("evidence")),
             "confidence": ai_.get("confidence"), "dismiss_reason": h.get("dismiss_reason", ""),
             "ai_off": bool(ai_.get("ai_unavailable")), "ai_pending": h.get("assessment_status") == A.PENDING,
             "reviewed_by": h.get("reviewed_by"), "voice_text": h.get("voice_text") or "",
-            "has_audio": bool(h.get("audio_path")),
+            "has_audio": bool(h.get("audio_path")), "team": h.get("team") or "",
             "source_url": h.get("source_url", ""), "district": h.get("district") or "", "ds": h.get("ds") or "",
             "gn": h.get("gn") or "", "history": h.get("history", [])}
 
@@ -2097,7 +2451,8 @@ def incident(iid: str, lang: str = "en", authorization: str | None = Header(None
            "review_note": item.get("review_note"), "submitted_at": words.nice_time(item.get("taken_at")),
            "has_audio": bool(item.get("audio_path")), "voice_text": item.get("voice_text") or "",
            "level_history": [{**h, "at": words.nice_time(h.get("at"))} for h in item.get("level_history") or []]}
-    return {**card, **details, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"), "tremor": item.get("tremor"),
+    said = ", ".join(tw(f"sg_{x}", lang) for x in item.get("resident_signs") or [])
+    return {**card, **details, "said_signs": said, "assessment": asm, "note_text": item.get("note"), "alert": alert_part, "answer_photo_index": answer_photo, "assist_type": item.get("assist_type"), "tremor": item.get("tremor"),
             "people": item.get("people"), "history": item.get("history", []), "info_request": item.get("info_request"),
             "ai": ai_part, "next": [s for s in INC.STAGES if INC.can_move(item, s)]}
 
@@ -2277,12 +2632,13 @@ async def assist(req: Request, authorization: str | None = Header(None), x_devic
 NEAR_KM = 15      # a safety centre farther than this is not offered to residents or in a warning
 
 
-def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_KM) -> list:
-    """Open, GN-verified safety centres, nearest first; only those within `km` when a place is given."""
+def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_KM, real: bool = False) -> list:
+    """Open, GN-verified safety centres, nearest first; only those within `km` when a place is given.
+    real=True leaves out the made-up examples the app starts with: use it for anything people act on."""
     from core.geo import distance_km
     out = []
     for s in INC.list_shelters():
-        if not (s.get("verified") and s.get("open")):
+        if not (s.get("verified") and s.get("open")) or (real and s.get("demo")):
             continue
         d = round(distance_km(lat, lng, s["lat"], s["lng"]), 1) if lat is not None and lng is not None else None
         if km is not None and d is not None and d > km:
@@ -2294,15 +2650,22 @@ def _open_centres(lat: float | None, lng: float | None, km: float | None = NEAR_
 
 def centres_near(lat: float | None, lng: float | None) -> list[str]:
     """Names of open safety centres near a place, for the officer's 'safe place' list and SOS replies.
-    (Replaces the old fixed demo names, so a centre an officer adds is the one people are sent to.)"""
-    return [s["name"] for s in _open_centres(lat, lng)][:6]
+    Never an example centre: if no officer has added a real one, the list is empty and the officer types the place."""
+    return [s["name"] for s in _open_centres(lat, lng, real=True)][:6]
 
 
 @app.get("/api/shelters")
-def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en"):
-    return [{**s, "place": place_of(s, lang),
-             "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"}
-            for s in _open_centres(lat, lng)]
+def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en", at: str = "", at_ds: str = ""):
+    """For residents. The examples (marked "demo") are shown only where no officer has added a real centre.
+    at / at_ds: a GN code or "district|DS" from an SMS link, used instead of the phone's place."""
+    from core.geo import find_area, gn_by_code
+    a = gn_by_code(at) if at else find_area(*at_ds.split("|", 1)) if "|" in at_ds else {}
+    if a:
+        lat, lng = a["lat"], a["lng"]
+    rows = _open_centres(lat, lng, real=True) or _open_centres(lat, lng)
+    return [{**{k: s.get(k) for k in ("id", "name", "lat", "lng", "capacity", "km", "demo")}, "place": place_of(s, lang),
+             "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s),
+             "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"} for s in rows]
 
 
 @app.post("/api/officer/shelters")
@@ -2311,21 +2674,195 @@ async def add_shelter(req: Request, authorization: str | None = Header(None)):
     b = await req.json()
     if not str(b.get("name", "")).strip() or b.get("lat") is None:
         raise HTTPException(400, "need_note")
-    s = INC.add_shelter(b["name"].strip(), b["lat"], b["lng"], b.get("capacity", 0), find_gn(b["lat"], b["lng"]), o["name"])
-    return s
+    place = find_gn(b["lat"], b["lng"])
+    if not _in_own_ds(o, place):
+        raise HTTPException(403, "not_your_area")
+    return INC.add_shelter(b["name"].strip()[:120], b["lat"], b["lng"], b.get("capacity", 0), place, o["name"])
 
 
 @app.post("/api/officer/shelters/{sid}/{state}")
 def shelter_state(sid: str, state: str, authorization: str | None = Header(None)):
+    """state: open, closed, or checked (the officer looked and nothing has changed). Each one renews "last checked"."""
     o = _officer(authorization)
-    INC.set_shelter_open(sid, state == "open", o["name"])
+    s = next((x for x in INC.list_shelters() if x["id"] == sid), None)
+    if not s or state not in ("open", "closed", "checked"):
+        raise HTTPException(404, "not found")
+    if not _in_own_ds(o, s):
+        raise HTTPException(403, "not_your_area")
+    INC.check_shelter(sid, o["name"], None if state == "checked" else state == "open")
     return {"ok": True}
 
 
 @app.get("/api/officer/shelters")
 def officer_shelters(authorization: str | None = Header(None)):
-    _officer(authorization)
-    return INC.list_shelters()
+    """All centres, the ones this officer looks after first."""
+    o = _officer(authorization)
+    rows = [{**s, "mine": _in_own_ds(o, s), "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s)}
+            for s in INC.list_shelters()]
+    return sorted(rows, key=lambda s: (not s["mine"], bool(s.get("demo")), not s["open"], not s["check_old"]))
+
+
+# ---------- posters with a QR code, sharing, and how many phones came from them ----------
+
+PUBLIC_URL = os.getenv("GEOCRACK_PUBLIC_URL", "").strip().rstrip("/")
+
+
+def _base_url(req: Request) -> str:
+    """The address people open, for links on paper. GEOCRACK_PUBLIC_URL wins (an official short name)."""
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    host = req.headers.get("host", "")
+    if not re.fullmatch(r"[A-Za-z0-9.-]+(:\d+)?", host):
+        raise HTTPException(400, "bad host")
+    local = host.split(":")[0] in ("localhost", "127.0.0.1")
+    return f"{'http' if local else req.headers.get('x-forwarded-proto', req.url.scheme).split(',')[0]}://{host}"
+
+
+@app.get("/poster/{code}", include_in_schema=False)
+def poster(code: str, req: Request, lang: str = "en"):
+    """The A4 poster of one GN division, or of a whole DS division ("Nuwara Eliya|Norwood"), ready to print."""
+    from core.geo import areas_in, gn_by_code
+    from core.localize import gn_names_ta
+    places = areas_in(*code.split("|", 1)) if "|" in code else [gn_by_code(code)]
+    if not places or not places[0]:
+        raise HTTPException(404, "not found")
+    places = [{**p, "gn_ta": p.get("gn_ta") or gn_names_ta().get(p["gn"], "")} for p in places]
+    return HTMLResponse(REACH.poster_page(places, _base_url(req), labels(lang)["po_print"]))
+
+
+@app.post("/api/visit", status_code=204)
+async def visit(req: Request):
+    """A phone opened GeoCrack from a poster, a shared message or an SMS. Only a number goes up by one."""
+    b = await req.json()
+    if T.allow("visit:all", 5000, 3600):
+        REACH.hit(str(b.get("src", ""))[:20])
+    return Response(status_code=204)
+
+
+@app.get("/api/officer/reach")
+def reach_counts(req: Request, authorization: str | None = Header(None)):
+    from core.geo import find_area, gn_by_code
+    o = _officer(authorization)
+    rows = []
+    for code, n in REACH.week().items():
+        p = gn_by_code(code)
+        if p and _in_own_ds(o, p):
+            rows.append({"gn_code": code, "gn": p["gn"], "ds": p["ds"], **n, "all": sum(n.values())})
+    rows.sort(key=lambda r: -r["all"])
+    base, h = _base_url(req), _home_of(o)
+    home = find_area(h["district"], h["ds"], h["gn"]) if h.get("ds") else {}
+    return {"rows": rows[:50], "total": {k: sum(r[k] for r in rows) for k in REACH.SOURCES}, "base": base,
+            "local": "://localhost" in base or "://127.0.0.1" in base, "home": home if home.get("gn_code") else None}
+
+
+# ---------- SMS to a whole area: preview only, nothing is ever sent ----------
+
+def _sms_area(o: dict, b: dict) -> dict:
+    """The area of a message, checked against what this officer may write for."""
+    from core.geo import find_area
+    kind = str(b.get("kind", ""))
+    if kind not in SMS.KINDS:
+        raise HTTPException(400, "bad_type")
+    home = _home_of(o)
+    whole_ds = b.get("level") == "ds" and kind != "leave"        # "leave now" is for one GN division, never a whole DS
+    if o["gn"] == words.ALL:
+        district, ds, gn = (str(b.get(k) or "") for k in ("district", "ds", "gn"))
+    else:
+        district, ds, gn = home.get("district", ""), home.get("ds", ""), home.get("gn", "")
+    a = find_area(district, ds, "" if whole_ds else gn or "?")
+    if not a:
+        raise HTTPException(400, "need_area")
+    return {**a, "key": a.get("gn_code") or f"{district}|{ds}", "level": "ds" if whole_ds else "gn"}
+
+
+def _sms_build(o: dict, b: dict, code: str) -> dict:
+    """Words, cost and what still stops this message. The same code makes the preview and the prepared message."""
+    a = _sms_area(o, b)
+    kind, name = b["kind"], "ds" if a["level"] == "ds" else "gn"
+    areas = {lang: place_name(a[name], lang, a.get(f"{name}_{lang}")) for lang in SMS.LANGS}
+    near = [s for s in _open_centres(a["lat"], a["lng"], None, real=True)
+            if s["km"] <= NEAR_KM or (s.get("district"), s.get("ds")) == (a["district"], a["ds"])]
+    centres = [{"id": s["id"], "name": s["name"], "km": s["km"], "check_old": INC.check_is_old(s), "checked_h": INC.checked_hours(s)} for s in near]
+    chosen = next((c for c in centres if c["id"] == b.get("centre_id")), None) or next((c for c in centres if not c["check_old"]), None) \
+        or (centres[0] if centres else None)
+    problem = None
+    if kind != "rain" and not centres:
+        problem = "no_open_centre"
+    elif kind == "leave" and chosen["check_old"]:
+        problem = "centre_old"
+    from core.nbro_feed import nbro_level
+    return {"kind": kind, "area": a, "area_text": areas, "centres": centres, "centre_id": chosen and chosen["id"],
+            "centre": chosen["name"] if chosen and kind == "leave" else "", "problem": problem,
+            "nbri_level": nbro_level(a["district"], a["ds"]),
+            "texts": SMS.write(kind, areas, code, chosen["name"] if chosen else "-"), "example_link": not SMS.SHORT_BASE}
+
+
+@app.post("/api/officer/sms/preview")
+async def sms_preview(req: Request, authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    r = _sms_build(o, await req.json(), "ab2cd")
+    again = SMS.repeat_of(r["kind"], r["area"]["key"])
+    return {**r, "repeat": again and {"id": again["id"], "at": again["at"], "by": again["by"]}}
+
+
+@app.post("/api/officer/sms/prepare")
+async def sms_prepare(req: Request, authorization: str | None = Header(None)):
+    """Saves the message and makes its link work, so it can be shown and tested. Does not send anything."""
+    o = _officer(authorization)
+    b = await req.json()
+    code = SMS.new_code()
+    r = _sms_build(o, b, code)
+    if r["problem"]:
+        raise HTTPException(400, r["problem"])
+    extra = {}
+    if r["kind"] == "leave":
+        who, ref = str(b.get("approved_by", "")), str(b.get("approval_note", "")).strip()[:200]
+        if who not in SMS.APPROVERS or len(ref) < 5:
+            raise HTTPException(400, "need_approval")
+        extra = {"approved_by": who, "approval_note": ref, "centre": r["centre"]}
+    if SMS.repeat_of(r["kind"], r["area"]["key"]):
+        raise HTTPException(409, "sms_repeat")
+    return _sms_card(SMS.prepare(r["kind"], r["area"], r["texts"], code, o["name"], **extra), o)
+
+
+def _sms_card(d: dict, o: dict) -> dict:
+    return {**{k: d.get(k) for k in ("id", "kind", "area", "texts", "by", "at", "expires_at", "ended_at", "ended_by", "approved_by", "approval_note", "centre")},
+            "active": SMS.is_active(d), "try_link": f"/s/{d['code']}" if d["kind"] != "leave" else "", "mine": _in_own_ds(o, d["area"])}
+
+
+@app.get("/api/officer/sms")
+def sms_list(authorization: str | None = Header(None)):
+    o = _officer(authorization)
+    return [c for c in (_sms_card(d, o) for d in reversed(SMS.list_all())) if c["mine"]][:30]
+
+
+@app.post("/api/officer/sms/{mid}/end")
+def sms_end(mid: str, authorization: str | None = Header(None)):
+    """Takes the message out of use: its link then says that it has ended."""
+    o = _officer(authorization)
+    d = next((x for x in SMS.list_all() if x["id"] == mid), None)
+    if not d:
+        raise HTTPException(404, "not found")
+    if not _in_own_ds(o, d["area"]):
+        raise HTTPException(403, "not_your_area")
+    SMS.end(mid, o["name"])
+    return {"ok": True}
+
+
+@app.get("/s/{code}", include_in_schema=False)
+def sms_link(code: str):
+    """The short link inside an SMS. After 3 days, or when an officer ended it, people see that instead of an old list."""
+    d = SMS.by_code(code)
+    if d and SMS.is_active(d) and d["kind"] != "leave":
+        gn = d["area"].get("gn_code") or ""
+        q = f"?src=sms-{gn}&at={gn}" if gn else f"?at_ds={quote(d['area']['key'])}"
+        return RedirectResponse(("/report" if d["kind"] == "rain" else "/centres") + q, 302, {"Cache-Control": "no-store"})
+    lines = [labels(x)["sms_link_over"] for x in ("si", "ta", "en")]
+    return HTMLResponse("<!doctype html><html lang=si><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>GeoCrack</title>"
+                        "<body style='margin:0;padding:1.5rem;font:600 1.15rem/1.5 system-ui,sans-serif;background:#eef3f4;color:#123'>"
+                        + "".join(f"<p style='background:#fff;border-radius:16px;padding:1rem 1.2rem'>{x}</p>" for x in lines)
+                        + "<p><a href='tel:117' style='display:block;background:#b3261e;color:#fff;border-radius:16px;padding:1rem;text-align:center;font-size:1.3rem;text-decoration:none'>117</a>"
+                          "<p><a href='/' style='display:block;padding:1rem;text-align:center;color:#0b5a5e'>GeoCrack</a>", 410 if d else 404)
 
 
 # ---------- GN notices (local warnings) ----------
@@ -2587,9 +3124,13 @@ def _mark_legacy() -> dict:
 
 try:
     _mark_legacy()
+    U.protect_old_hashes()
 except Exception:
     traceback.print_exc()
 threading.Thread(target=_housekeeping, daemon=True, name="housekeeping").start()
+if os.getenv("K_SERVICE"):                       # on Google Cloud Run: get the assistant ready once the first page is out
+    from core.assistant import warm_up
+    threading.Timer(5, warm_up).start()
 
 
 @app.get("/api/officer/storage_check")
@@ -2701,10 +3242,13 @@ def health(authorization: str | None = Header(None)):
            "persistent_storage": os.path.ismount(Path("data").resolve()) or os.environ.get("GEOCRACK_PERSISTENT") == "1",
            "official_warnings": _warnings_health(),
            "google": {"gemini": _gemini_backend(), "photo_web_check": T.VISION_ON, "recaptcha": T.recaptcha_on(),
-                      "push": PUSH.is_on()}}
+                      "push": PUSH.is_on(), "sms_login": U.sms_on(), "quick_model": DRIVE.QUICK_MODELS[0]},
+           "roar_ai": {"on": ROAR.is_on(), "model": ROAR.MODEL if ROAR.is_on() else ""}}
     try:                                     # whether the AI key is resting is for signed-in officers only
         _officer(authorization)
         out["gemini_keys"] = _gemini_key_health()
+        from core import ai
+        out["ai_today"] = {"usd": round(ai.spent["usd"], 2), "limit": ai.DAY_LIMIT_USD}
     except HTTPException:
         pass
     return out
@@ -2737,7 +3281,7 @@ if WEB_DIST.exists():
                 return FileResponse(f, media_type="text/javascript", headers={"Cache-Control": "no-cache"})
             if path == "manifest.webmanifest":
                 return FileResponse(f, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
-            return FileResponse(f)
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=3600"})     # logo and icons: a new one shows within the hour
         # The page must be re-checked on every visit, or browsers keep showing an old version after
         # an update (the build stamps files with a 1980 date, which makes browsers cache them for years).
         return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})
@@ -2745,4 +3289,6 @@ if WEB_DIST.exists():
 
 @app.exception_handler(HTTPException)
 async def http_error(_, exc: HTTPException):
-    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
+    wait = (exc.headers or {}).get("Retry-After")
+    return JSONResponse({"error": exc.detail, **({"wait_s": int(wait)} if wait else {})},
+                        status_code=exc.status_code, headers=exc.headers)

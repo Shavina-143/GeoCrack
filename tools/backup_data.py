@@ -52,7 +52,9 @@ def main() -> int:
         print("No data/ folder here. Run this from the project folder.")
         return 1
     stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    files = sorted(p for p in DATA.rglob("*") if p.is_file() and not p.name.endswith(".tmp"))
+    files = sorted(p for p in DATA.rglob("*") if p.is_file() and not p.name.endswith(".tmp") and p != DATA / "nic_key")
+    if (DATA / "nic_key").exists():
+        print("Not in this backup: data/nic_key (the secret key of the NIC fingerprints). Keep a copy of it somewhere else, never beside the data.")
     man = {"made_at": stamp, "files": [], "records": {}, "links": {"missing": [], "ok": 0}, "unlinked_media": []}
     for p in files:
         man["files"].append({"path": p.relative_to(DATA).as_posix(), "size": p.stat().st_size, "md5": md5_b64(p)})
@@ -111,7 +113,7 @@ def main() -> int:
     mpath = OUT / f"manifest-{stamp}.json"
     mpath.write_text(json.dumps(man, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\nBackup: {zpath} ({n_zip} files, checked)\nManifest: {mpath}")
-    print("Next: upload with  gcloud storage rsync --recursive data gs://YOUR_BUCKET")
+    print("Next: upload with  gcloud storage rsync --recursive --exclude=^nic_key$ data gs://YOUR_BUCKET")
     print(f"then: python tools/verify_bucket.py YOUR_BUCKET {mpath}")
     return 0
 

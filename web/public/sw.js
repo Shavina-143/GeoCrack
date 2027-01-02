@@ -4,10 +4,10 @@
       (sending a report still needs a connection; the app then offers SMS and 117).
    3. Shows warnings the GN officer has CONFIRMED, sent with Firebase Cloud Messaging (core/push.py).
    Nothing from /api is ever stored here. */
-const SHELL = 'geocrack-shell-v1'
+const SHELL = 'geocrack-shell-v4'
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/logo.svg', '/manifest.webmanifest', '/icon-192.png'])).catch(() => {}))
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/logo-mark.webp', '/logo-name.webp', '/logo-full.webp', '/manifest.webmanifest', '/icon-192.png?v=3'])).catch(() => {}))
   self.skipWaiting()
 })
 
@@ -39,7 +39,7 @@ self.addEventListener('fetch', e => {
 try { importScripts('/api/push/sw-config.js') } catch (err) { self.GEOCRACK_FIREBASE = null }
 
 const show = d => self.registration.showNotification(d.title || 'GeoCrack', {
-  body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'geocrack-alert', renotify: true,
+  body: d.body || '', icon: '/icon-192.png?v=3', badge: '/icon-192.png?v=3', tag: 'geocrack-alert', renotify: true,
   requireInteraction: true, data: { url: d.url || '/' },
 })
 
@@ -55,7 +55,7 @@ if (self.GEOCRACK_FIREBASE) {
 self.addEventListener('notificationclick', e => {
   e.notification.close()
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(wins => {
-    const w = wins.find(x => 'focus' in x)
-    return w ? w.focus() : self.clients.openWindow(e.notification.data?.url || '/')
+    const w = wins.find(x => 'focus' in x), url = e.notification.data?.url || '/'
+    return w ? w.focus().then(x => (url === '/' ? x : x.navigate(url))).catch(() => self.clients.openWindow(url)) : self.clients.openWindow(url)
   }))
 })

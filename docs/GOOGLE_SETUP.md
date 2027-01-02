@@ -19,19 +19,35 @@ Below it is written as `SA`. Replace it with the real name.
 
 ## 1. Gemini through Vertex AI (no daily free-tier cap)
 
+The AI runs on a project of its own, `geocrack-519318`, so its cost and credits are separate from the live site.
+
+**On your computer (the live site does not change):**
+
 ```powershell
-gcloud services enable aiplatform.googleapis.com
-gcloud projects add-iam-policy-binding involuted-forge-503307-s2 --member="serviceAccount:SA" --role="roles/aiplatform.user"
-gcloud run services update geocrack --region asia-south1 --update-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=involuted-forge-503307-s2,GOOGLE_CLOUD_LOCATION=global
+gcloud.cmd services enable aiplatform.googleapis.com --project=geocrack-519318 --account=OWNER_EMAIL
 ```
 
-- Uses the free-trial credits of the Cloud project instead of the AI Studio key's 20-a-day limit.
-- **Test:** send one photo, then
-  `gcloud run services logs read geocrack --region asia-south1 --limit 100 | Select-String "checked in|Gemini"`.
-  `https://…/api/health` now shows `"gemini": "Vertex AI"`.
-- If the log says a model is **not found**, that model name isn't offered on Vertex AI in `global` yet:
-  set `GEMINI_MODEL` to one that is (Vertex AI console → Model Garden), or undo.
-- **Undo:** `gcloud run services update geocrack --region asia-south1 --update-env-vars GOOGLE_GENAI_USE_VERTEXAI=false`
+```powershell
+gcloud.cmd auth application-default login --project=geocrack-519318
+```
+
+A browser opens: choose the Google account that owns `geocrack-519318`. Wait about 5 minutes after the first command, then:
+
+```powershell
+python tools/check_vertex.py
+```
+
+It must end with `READY`. To use it in the app on your computer, add these three lines to `.env`:
+`GOOGLE_GENAI_USE_VERTEXAI=true`, `GOOGLE_CLOUD_PROJECT=geocrack-519318`, `GOOGLE_CLOUD_LOCATION=global`.
+
+**Money (measured on 1 Jan 2027 with 7 road photos):** one quick look costs about $0.0006, so one phone in Drive Mode for an
+hour (900 photos) is about $0.54. Each hazard that gets the stronger check adds about $0.006. A $10 a month budget alert named
+"GeoCrack AI, 10 USD a month" is on for `geocrack-519318`, with emails at 50%, 90% and 100%. It does **not** stop the spending.
+
+Two limits do stop it: the app stops asking Gemini after about $5 a day (`AI_DAY_LIMIT_USD`, 0 = no limit), and a Google
+**spend cap** on the project, which you set by hand (first page of [GO_LIVE.md](GO_LIVE.md)).
+
+**On the live site:** follow [GO_LIVE.md](GO_LIVE.md).
 
 ## 2. Cloud Vision: is this photo already on the web?
 
@@ -92,3 +108,47 @@ path `/api/health`, every 5 minutes, alert by email to the team. You get an emai
 - `https://…/api/health` shows which Google services are on: `"google": {"gemini": …, "photo_web_check": …, "recaptcha": …, "push": …}`.
 
 After the competition: rotate the Gemini key, the reCAPTCHA secret and the officer PINs.
+
+---
+
+# New in GeoCrack 2.0
+
+## SMS code at the first sign-in (Firebase Phone Auth)
+
+Costs about $0.24 for each SMS to a Sri Lankan number. Do step 4 above first.
+
+1. Firebase console → Authentication → Sign-in method → turn on **Phone**. The project must be on the Blaze plan.
+2. Authentication → Settings → **SMS region policy** → allow only Sri Lanka. This stops people abroad from spending your money.
+3. Authentication → Settings → **Authorised domains** → add the address of the live app.
+4. For the demo, add a test number and code under Sign-in method → Phone → **Phone numbers for testing**. No SMS is sent for it.
+5. `gcloud run services update geocrack --region asia-south1 --update-env-vars SMS_LOGIN=1`
+
+- **Undo:** the same command with `SMS_LOGIN=0`. The code is then shown on the screen and marked as a simulation.
+
+## Roar AI second opinion
+
+Save the key in Secret Manager as `roar-key`, then:
+
+```powershell
+gcloud run services update geocrack --region asia-south1 --update-secrets ROAR_API_KEY=roar-key:latest --update-env-vars ROAR_BASE_URL=https://api.roar-ai.com/v1
+```
+
+- **Undo:** `gcloud run services update geocrack --region asia-south1 --remove-env-vars ROAR_BASE_URL`
+- Tested on 1 January 2027 with the real service: 6 to 12 seconds and about $0.0016 for each photo. The key stops at $10 a month.
+
+## Drive Mode settings (all optional)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DRIVE_EVERY_S` | 4 | seconds between photos |
+| `DRIVE_MIN_CONFIDENCE` | 0.6 | how sure the quick look must be before it reports |
+| `GEMINI_QUICK_MODELS` | `gemini-3.5-flash-lite,...` | models for the quick look |
+| `GEMINI_TTS_MODELS` | `gemini-3.8-flash-tts,...` | models for the spoken warnings |
+
+The free Gemini key allows about 20 checks a day, which is about one minute of Drive Mode. Switch on Vertex AI (step 1) before the demo.
+
+## MCP hazard service
+
+Its own small service, so it can never touch the app: `gcloud run deploy geocrack-mcp --source mcp_server --region asia-south1`.
+The address for AI assistants ends in `/mcp`.
+

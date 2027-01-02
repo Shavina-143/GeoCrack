@@ -2,8 +2,9 @@ import { Ic } from './icons'
 import { useEffect, useMemo, useState } from 'react'
 import { audioUrl, get, photoUrl, post } from './api'
 import { SecureAudio, SecureImg } from './Secure'
-import { Toast } from './common'
+import { Toast, when } from './common'
 import { useT } from './i18n'
+import { Checks } from './Queue'
 import { SidePanel } from './ui'
 
 const COLS = ['reported', 'verified', 'clearing', 'closed']
@@ -20,7 +21,7 @@ export function CopyLink({ refId }) {
     try { await navigator.clipboard.writeText(linkFor(refId)) } catch { /* old browser: the hash still works */ }
     setDone(true); setTimeout(() => setDone(false), 1500)
   }
-  return <button className="btn glass small-btn" onClick={copy}><Ic n="link" /> {done ? t('web_copied') : t('web_copy_link')}</button>
+  return <button className="btn glass small-btn" onClick={copy} aria-label={t('web_copy_link')}><Ic n={done ? 'check' : 'link'} /> <span className="hide-sm">{done ? t('web_copied') : t('web_copy_link')}</span></button>
 }
 
 /* ---------- Road hazards board ---------- */
@@ -29,8 +30,8 @@ export function RoadBoard({ toast }) {
   const [data, setData] = useState(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)     // hazard id
-  const load = () => get('/api/officer/road_board', { lang }).then(setData).catch(() => setData({ cards: [] }))
-  useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id) }, [lang])
+  const load = () => get('/api/officer/road_board', { lang }).then(setData).catch(() => setData(d => d || { cards: [] }))
+  useEffect(() => { load(); const id = setInterval(() => !document.hidden && load(), 8000); return () => clearInterval(id) }, [lang])
   const cards = useMemo(() => (data?.cards || []).filter(c => !q || `${c.ref} ${c.title} ${c.place}`.toLowerCase().includes(q.toLowerCase())), [data, q])
   if (!data) return <p className="muted">{t('web_loading')}</p>
   // Show the change at once; the server confirms in the background.
@@ -60,7 +61,7 @@ export function RoadBoard({ toast }) {
 }
 
 function RoadCard({ c, onOpen }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const lv = c.col === 'closed' ? 'green' : blkLevel(c.blockage)
   return (
     <button className={`kcard lv-${lv}`} onClick={onOpen}>
@@ -69,7 +70,7 @@ function RoadCard({ c, onOpen }) {
       {c.manual_needed && c.col === 'reported' && <div className="kc-manual"><Ic n="warn" /> {t('as_ver_PENDING_MANUAL_REVIEW')}</div>}
       <div className="kc-meta"><Ic n="pin" /> {c.place}</div>
       <div className="kc-foot">
-        <span><Ic n="clock" /> {c.at.slice(5)}</span>
+        <span><Ic n="clock" /> {when(c.at, lang)}</span>
         {c.has_photo && <span><Ic n="camera" /></span>}
         {c.from_news && <span><Ic n="news" /> {t('rb_from_news')}</span>}
         {c.said && <span><Ic n="person" /> {t('web_resident_said')}</span>}
@@ -82,6 +83,7 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
   const [h, setH] = useState(null)
   const [blk, setBlk] = useState('')
   const [text, setText] = useState('')
+  const [team, setTeam] = useState('')
   const [err, setErr] = useState('')
   const load = () => get(`/api/officer/hazard/${id}`, { lang }).then(x => { setH(x); setBlk(b => b || x.blockage || 'completely_blocked') }).catch(() => setH(h0 => h0 || { error: true }))
   useEffect(() => { load() }, [id, lang])
@@ -99,7 +101,7 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
   return (
     <SidePanel onClose={onClose} label={c?.ref}>{shut => <>
         <header className="side-head">
-          <div className="grow"><div className="small" style={{ opacity: .8 }}>{c?.ref} · {c?.status_text}</div>
+          <div className="grow"><div className="small muted">{c?.ref}, {c?.status_text}</div>
             <h2><Ic n="road" /> {c?.title || '…'}</h2></div>
           <CopyLink refId={c?.ref} />
           <button className="btn glass icon-btn" onClick={shut} aria-label={t('web_close')}><Ic n="close" /></button>
@@ -111,17 +113,15 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
               <span className="badge">{h.status_text}</span>
               {h.from_news && <span className="badge"><Ic n="news" /> {t('rb_from_news')}</span>}
             </div>
-            <p className="small muted" style={{ margin: '.4rem 0' }}><Ic n="pin" /> {h.place} · <Ic n="clock" /> {h.created}
-              {h.maps && <> · <a href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} <Ic n="out" /></a></>}</p>
+            <p className="muted" style={{ margin: '.5rem 0' }}><Ic n="pin" /> {h.place}<br /><Ic n="clock" /> {when(h.created, lang)}</p>
+            {h.maps && <a className="btn" href={h.maps} target="_blank" rel="noreferrer"><Ic n="map" /> {t('open_maps')}</a>}
             {h.has_photo && <figure className="hz-photo"><SecureImg src={photoUrl('hazard', h.id)} alt={t('rb_photo')} /><figcaption>{t('rb_photo')}</figcaption></figure>}
-            {(h.said_type || h.said_blockage) && <p><Ic n="person" /> <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(' · ')}</p>}
+            {(h.said_type || h.said_blockage) && <p><Ic n="person" /> <b>{t('web_resident_said')}:</b> {[h.said_type, h.said_blockage].filter(Boolean).join(', ')}</p>}
             {h.ai_off && <div className="manual-box"><b><Ic n="warn" /> {t('as_status_text')}</b><p>{t('ai_off')}</p></div>}
             {h.ai_pending && <p className="small muted"><Ic n="wait" /> {t('as_src_PENDING')}</p>}
             {h.has_audio && <SecureAudio src={audioUrl('hazard', h.id)} transcript={h.voice_text} />}
             {!h.has_audio && h.voice_text && <p className="small"><Ic n="mic" /> {t('as_voice')}: “{h.voice_text}”</p>}
-            {!h.from_news && !h.ai_off && !h.ai_pending && <div className="ai-box"><p style={{ margin: 0 }}><Ic n="bot" /> <b>{t('web_ai_saw')}:</b> {h.type} · {h.blockage_text}
-              {h.confidence != null && <> · {t('rb_conf')}: <b>{Math.round(h.confidence * 100)}%</b></>}</p>
-              {h.evidence && <p className="small" style={{ margin: '.3rem 0 0' }}>{h.evidence}</p>}</div>}
+            {!h.from_news && <Checks c={h.checks} />}
             {h.note && <p><Ic n="note" /> {h.note}</p>}
             {h.source_url && <p><a href={h.source_url} target="_blank" rel="noreferrer">{t('roads_source')} <Ic n="out" /></a></p>}
             {h.gn_note && <p><Ic n="ok" /> {h.gn_note}</p>}
@@ -141,7 +141,9 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
             {['verified', 'clearing'].includes(h.status) && <>
               <h3 className="side-h">{t('rb_decide')}</h3>
               <div className="move-box">
-                {h.status === 'verified' && <button className="btn" onClick={() => act('clearing', {}, 'clearing', 'clearing')}>{t('rb_start_clearing')}</button>}
+                {h.status === 'verified' && <>
+                  <label className="field"><span>{t('of_team')}</span><input className="input" value={team} onChange={e => setTeam(e.target.value)} placeholder={t('of_team_ph')} /></label>
+                  <button className="btn" disabled={!team.trim()} onClick={() => act('clearing', { team }, 'clearing', 'clearing')}><Ic n="car" /> {t('rb_start_clearing')}</button></>}
                 <textarea className="input" value={text} onChange={e => setText(e.target.value)} placeholder={t('rb_cleared_ph')} aria-label={t('clear_note')} />
                 <button className="btn primary" onClick={() => act('cleared', { note: text }, 'closed', 'cleared')}>{t('mark_cleared')}</button>
               </div></>}
@@ -149,7 +151,7 @@ export function HazardPanel({ id, card, onClose, onChanged, onMoved, toast }) {
 
             <h3 className="side-h"><Ic n="clock" /> {t('board_history')}</h3>
             <ol className="hist">
-              {(h.history || []).map((x, i) => <li key={i}><span className="tl-at">{x.at.replace('T', ' ').slice(0, 16)}</span> <b>{t(`hz_${x.status}`)}</b> · {x.by === 'resident' ? t('web_resident') : x.by}
+              {(h.history || []).map((x, i) => <li key={i}><span className="tl-at">{when(x.at, lang)}</span> <b>{t(`hz_${x.status}`)}</b>{x.status === 'clearing' && h.team ? ` (${h.team})` : ''}, {x.by === 'resident' ? t('web_resident') : x.by}
                 {x.gn_note ? ` — ${x.gn_note}` : x.dismiss_reason ? ` — ${x.dismiss_reason}` : ''}</li>)}
             </ol>
           </div>)}

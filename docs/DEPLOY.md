@@ -1,5 +1,7 @@
 # Deploying GeoCrack to Cloud Run (persistent storage)
 
+Updating the live app to version 2.0? Use [GO_LIVE.md](GO_LIVE.md) instead. This page is for a first installation.
+
 GeoCrack keeps reports, road reports, residents, alerts, photos and voice notes in the `data/`
 folder. On Cloud Run that folder is a **private Cloud Storage bucket mounted at `/workspace/data`**,
 so nothing is lost when the server restarts or a new version is deployed.
@@ -93,7 +95,7 @@ peak memory is about 160-220 MB, so 512 MB is enough.
 For real officers, store their accounts as a secret; each account's GN division is fixed on the server:
 
 ```powershell
-$acc = '{"gn-demo-1": {"pin": "4821", "name": "Demo supervisor", "gn": "__all__"}, "gn-hatton": {"pin": "CHOOSE", "name": "Hatton South GN", "gn": "Hatton South"}}'
+$acc = '{"gn-demo-1": {"pin": "CHOOSE-A-NEW-ONE", "name": "Demo supervisor", "gn": "__all__"}, "gn-hatton": {"pin": "CHOOSE", "name": "Hatton South GN", "gn": "Hatton South"}}'
 Set-Content -NoNewline -Path $env:TEMP\s.txt -Value $acc
 gcloud secrets create officer-accounts --data-file="$env:TEMP\s.txt"; Remove-Item $env:TEMP\s.txt
 gcloud secrets add-iam-policy-binding officer-accounts --member="serviceAccount:$SA" --role="roles/secretmanager.secretAccessor"

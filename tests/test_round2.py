@@ -11,7 +11,69 @@ def test_only_safety_centres_within_15_km_are_offered(app):
     near = client.get("/api/shelters", params={"lat": HATTON[0], "lng": HATTON[1]}).json()
     assert near and all(s["km"] <= 15 for s in near)
     assert api.centres_near(*COLOMBO) == []
-    assert "Hatton Highlands College hall" in api.centres_near(*HATTON)
+    assert api.centres_near(*HATTON) == []                        # only examples there: never offered for a real warning
+
+
+def test_an_example_centre_is_shown_but_never_used_in_a_warning(app):
+    from core.alerts import raise_sos
+    client, api = app
+    sup = login(client, "4821").json()["token"]
+    near = {"lat": HATTON[0], "lng": HATTON[1]}
+    assert all(s["demo"] for s in client.get("/api/shelters", params=near).json())
+    a = raise_sos({"id": "r-demo1", "spot_id": "HAT-01", "gn": "Hatton South", "place": "Hatton"})
+    url = f"/api/officer/alerts/{a['id']}/confirm"
+    r = client.post(url, headers=auth(sup), json={"safe_place": " hatton highlands COLLEGE hall "})
+    assert r.status_code == 400 and r.json()["error"] == "demo_shelter"
+    mine = client.post("/api/officer/shelters", headers=auth(sup), json={"name": "Test hall A", "capacity": 50, **near}).json()
+    assert api.centres_near(*HATTON) == ["Test hall A"]
+    shown = client.get("/api/shelters", params=near).json()       # a real centre: the examples near it disappear
+    assert [s["name"] for s in shown] == ["Test hall A"] and "verified_by" not in shown[0]
+    assert client.post(url, headers=auth(sup), json={"safe_place": "Test hall A"}).status_code == 200
+    client.post(f"/api/officer/shelters/{mine['id']}/closed", headers=auth(sup))
+
+
+def test_an_officer_changes_centres_only_in_their_own_ds_division(app):
+    client, _ = app
+    sup, hat = login(client, "4821").json()["token"], login(client, "7391", "gn-hatton").json()["token"]
+    add = lambda tok, at, name: client.post("/api/officer/shelters", headers=auth(tok), json={"name": name, "lat": at[0], "lng": at[1]})
+    r = add(hat, COLOMBO, "Far hall")
+    assert r.status_code == 403 and r.json()["error"] == "not_your_area"
+    own, far = add(hat, HATTON, "Own hall").json(), add(sup, COLOMBO, "Far hall").json()
+    url = "/api/officer/shelters/{}/{}".format
+    assert client.post(url(far["id"], "closed"), headers=auth(hat)).status_code == 403
+    assert client.post(url(own["id"], "closed"), headers=auth(hat)).status_code == 200
+    assert client.post(url(own["id"], "nonsense"), headers=auth(hat)).status_code == 404      # used to close the centre
+    assert client.post(url("s-nobody", "open"), headers=auth(sup)).status_code == 404
+    rows = {s["id"]: s for s in client.get("/api/officer/shelters", headers=auth(hat)).json()}
+    assert rows[own["id"]]["mine"] and not rows[far["id"]]["mine"] and rows[own["id"]]["open"] is False
+    assert all(s["mine"] for s in client.get("/api/officer/shelters", headers=auth(sup)).json())
+    client.post(url(far["id"], "closed"), headers=auth(sup))
+
+
+def test_residents_see_when_a_centre_was_last_checked(app):
+    from datetime import datetime, timedelta
+    from core import incidents as INC
+    client, _ = app
+    sup = login(client, "4821").json()["token"]
+    near = {"lat": HATTON[0], "lng": HATTON[1]}
+    s = client.post("/api/officer/shelters", headers=auth(sup), json={"name": "Clock hall", **near}).json()
+    seen = lambda: next(x for x in client.get("/api/shelters", params=near).json() if x["id"] == s["id"])
+    assert seen()["checked_h"] == 0 and not seen()["check_old"]
+
+    def last_checked(hours):
+        items = INC.list_shelters()
+        row = next(x for x in items if x["id"] == s["id"])
+        row["checked_at"] = (datetime.now() - timedelta(hours=hours, minutes=5)).isoformat(timespec="seconds")
+        INC._save(INC.SHELTER_FILE, items)
+    last_checked(3)
+    assert seen()["checked_h"] == 3 and not seen()["check_old"]
+    last_checked(13)
+    assert seen()["check_old"]                                                   # still shown, with a warning
+    assert client.post(f"/api/officer/shelters/{s['id']}/checked", headers=auth(sup)).status_code == 200
+    row = next(x for x in INC.list_shelters() if x["id"] == s["id"])
+    assert row["open"] and row["checked_by"] == ACCOUNTS["gn-demo-1"]["name"] and not seen()["check_old"]
+    assert INC.check_is_old({"verified": True}) and INC.checked_hours({}) is None   # an old record without any time
+    client.post(f"/api/officer/shelters/{s['id']}/closed", headers=auth(sup))
 
 
 def test_the_typed_address_is_kept_but_the_gn_still_comes_from_the_pin(app):
@@ -197,7 +259,7 @@ def test_low_thinking_falls_back_when_a_model_has_no_thinking_setting(monkeypatc
     calls = []
     class R:
         text = '{"ok": true}'
-    def fake(parts, config=None, tries=2):
+    def fake(parts, config=None, tries=2, kind="other"):
         calls.append(getattr(config, "thinking_config", None))
         if len(calls) == 1 and calls[0] is not None:
             raise RuntimeError("400 thinking_level is not supported for this model")
@@ -238,6 +300,26 @@ def test_a_repeat_photo_gets_its_result_before_the_crack_comparison(app, monkeyp
     assert "crack_compare_after" in rep["timings"]
 
 
+def test_a_crack_the_ai_thinks_grew_is_near_the_top_of_the_officers_queue(app, tmp_path):
+    from core.storage import save_report, update_report
+    client, _ = app
+    sup = login(client, "4821").json()["token"]
+    photo = tmp_path / "p.jpg"
+    photo.write_bytes(b"x")
+    for rid, at, more in (("r-grow1", "2026-12-28T08:00:00", {}), ("r-grow2", "2026-12-29T08:00:00", {"growth_check": True})):
+        save_report({"id": rid, "spot_id": "s-grow", "level": "amber", "reasons": ["x"], "status": "new", "taken_at": at, "photo_path": str(photo),
+                     "gn": "Hatton South", "ds": "Norwood", "district": "Nuwara Eliya", "place": "Hatton", "lat": HATTON[0], "lng": HATTON[1], **more})
+    todo = client.get("/api/officer/dashboard", headers=auth(sup)).json()["todo"]
+    i = next(n for n, x in enumerate(todo) if x["id"] == "r-grow2")
+    assert todo[i]["kind"] == "growth" and todo[i]["before_id"] == "r-grow1"
+    assert all(x["kind"] == "alert" for x in todo[:i])                                 # only Level 3 and emergencies come first
+    r = client.post("/api/officer/reports/r-grow2/review", headers=auth(sup), json={"level": "yellow", "note": "Same width, other angle"})
+    assert r.status_code == 200
+    todo = client.get("/api/officer/dashboard", headers=auth(sup)).json()["todo"]
+    assert not any(x["id"] == "r-grow2" and x["kind"] == "growth" for x in todo)
+    update_report("r-grow1", status="closed"), update_report("r-grow2", status="closed")
+
+
 def test_the_later_comparison_can_raise_the_level_but_never_lower_it(monkeypatch):
     import core.pipeline as P
     import core.ai as ai
@@ -247,7 +329,10 @@ def test_the_later_comparison_can_raise_the_level_but_never_lower_it(monkeypatch
             "rain": {"rain_24h": 120.0}, "nbro": {"level": 0}, "level_history": [], "timings": {}}
     monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "wider", "confidence": 0.8})
     up = P.finish_crack_compare({**base, "level": "yellow"}, b"new", create_alerts=False)
-    assert up["level"] == "red" and up["level_history"][-1]["from_level"] == "yellow" and not up["compare_pending"]
+    assert up["level"] == "amber" and up["level_history"][-1]["from_level"] == "yellow" and not up["compare_pending"]
+    assert up["growth_check"]                                                          # the officer compares the photos
+    same = P.finish_crack_compare({**base, "level": "amber"}, b"new", create_alerts=False)
+    assert "level" not in same and same["growth_check"] and "officer must compare" in " ".join(same["reasons"])
     monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "no_visible_change",
                                                                "confidence": 0.9})
     up = P.finish_crack_compare({**base, "level": "red"}, b"new", create_alerts=False)

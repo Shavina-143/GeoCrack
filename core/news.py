@@ -5,14 +5,14 @@ get_landslide_news(district, lang="en") -> list of
 
 How it works:
     Gemini + Grounding with Google Search looks for landslide warnings and news for
-    the district from the last 2 weeks (NBRO, DMC, Met Department, news sites) and
+    the district from the last 2 weeks (NBRI, DMC, Met Department, news sites) and
     writes 2-4 short items in the reader's language. Every item links to a real
     web source that Google Search returned (never a link Gemini made up).
 
     Results are saved in data/news_cache.json for 3 hours, so the slider is
     instant and we don't use up the free quota.
     If search fails or finds nothing, one fixed item points people to official
-    sources (NBRO, DMC hotline 117) - the slider never shows an error.
+    sources (NBRI, DMC hotline 117) - the slider never shows an error.
 
 For Imara (pages/1_Report.py):
     items = get_landslide_news("Badulla", lang)       # pass the reader's language
@@ -46,17 +46,17 @@ LANGUAGE_NAMES = {"si": "Sinhala", "ta": "Tamil", "en": "English"}
 FALLBACK = {
     "en": {
         "title": "Check official landslide warnings",
-        "summary": "NBRO issues landslide early warnings by district. In an emergency call "
+        "summary": "NBRI issues landslide early warnings by district. In an emergency call "
                    "the Disaster Management Centre on 117.",
     },
     "si": {
         "title": "නිල නායයෑම් අනතුරු ඇඟවීම් බලන්න",
-        "summary": "NBRO දිස්ත්‍රික්ක අනුව නායයෑම් පූර්ව අනතුරු ඇඟවීම් නිකුත් කරයි. හදිසි "
+        "summary": "NBRI දිස්ත්‍රික්ක අනුව නායයෑම් පූර්ව අනතුරු ඇඟවීම් නිකුත් කරයි. හදිසි "
                    "අවස්ථාවකදී ආපදා කළමනාකරණ මධ්‍යස්ථානයට 117 අමතන්න.",
     },
     "ta": {
         "title": "அதிகாரப்பூர்வ மண்சரிவு எச்சரிக்கைகளைப் பாருங்கள்",
-        "summary": "NBRO மாவட்ட வாரியாக மண்சரிவு முன்னெச்சரிக்கைகளை வெளியிடுகிறது. அவசர "
+        "summary": "NBRI மாவட்ட வாரியாக மண்சரிவு முன்னெச்சரிக்கைகளை வெளியிடுகிறது. அவசர "
                    "நிலையில் அனர்த்த முகாமைத்துவ நிலையத்தை 117 இல் அழைக்கவும்.",
     },
 }
@@ -73,7 +73,7 @@ def _fallback(lang: str) -> list[dict]:
     f = FALLBACK.get(lang, FALLBACK["en"])
     return [{
         "title": f["title"], "date": "", "summary": f["summary"],
-        "source": "NBRO", "source_url": "https://www.nbro.gov.lk/",
+        "source": "NBRI", "source_url": "https://nbri.gov.lk/",
         "ai_written": False,
     }]
 
@@ -131,13 +131,13 @@ def _search(district: str, lang: str, max_items: int) -> list[dict]:
     language = LANGUAGE_NAMES.get(lang, "English")
     prompt = (
         f"Today is {date.today().isoformat()}. Search for landslide news and warnings for "
-        f"{district} District, Sri Lanka, from the last 14 days: NBRO landslide early "
+        f"{district} District, Sri Lanka, from the last 14 days: NBRI (formerly NBRO) landslide early "
         f"warnings, Disaster Management Centre updates, Met Department heavy-rain warnings, "
         f"and reliable news reports. If there is nothing for {district}, use Sri Lanka-wide "
         f"landslide warnings instead.\n"
         f"Return ONLY a JSON array of up to {max_items} items, newest first:\n"
         f'[{{"title": "...", "date": "YYYY-MM-DD", "summary": "one plain sentence", '
-        f'"source": "site name, e.g. nbro.gov.lk"}}]\n'
+        f'"source": "site name, e.g. nbri.gov.lk"}}]\n'
         f"Write title and summary in plain {language} as used in Sri Lanka. "
         f"Only include facts found in the search results. Never say an area is safe. "
         f"If nothing relevant was found, return []."

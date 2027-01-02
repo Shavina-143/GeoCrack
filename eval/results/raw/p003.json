@@ -5,17 +5,17 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 0.99,
-      "evidence": "Large, deep ground cracks with significant vertical displacement are clearly visible across the red soil area."
+      "confidence": 0.98,
+      "evidence": "A wide, deep ground fissure with significant vertical offset and exposed soil runs through the yard towards the building."
     },
     {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A major section of the slope has slumped downward, creating a large drop-off near the house."
+      "confidence": 0.92,
+      "evidence": "The ground surface on the right side of the fissure has collapsed and slumped downward relative to the adjacent ground."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 10.8,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 3.2,
+  "_model": "gemini-3.8-flash"
 }

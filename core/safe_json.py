@@ -9,14 +9,17 @@ background searches). Plain write_text() can interleave two writes and leave a b
     read_json(path, default) never raises: if a file is broken, the first good JSON value in it
                             is kept, the broken copy is saved as <name>.broken, and the file is repaired
     update_json(path, default, fn)  read-change-write under the same lock (no lost updates)
+    one_at_a_time(path)     the same for a whole function that reads, changes and saves a file (no slow calls inside it)
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 _locks: dict[str, threading.RLock] = {}
@@ -27,6 +30,17 @@ def _lock(path: Path) -> threading.RLock:
     key = str(Path(path).resolve())
     with _guard:
         return _locks.setdefault(key, threading.RLock())
+
+
+def one_at_a_time(path):
+    """Two people sending at the same moment must not overwrite each other: the second waits until the first is saved."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(*a, **k):
+            with _lock(path):
+                return fn(*a, **k)
+        return run
+    return wrap
 
 
 _TEXT: dict[str, tuple] = {}   # path -> ((mtime_ns, size), text): skip re-reading unchanged files
@@ -76,7 +90,15 @@ def _write(path: Path, obj) -> None:
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     text = json.dumps(obj, ensure_ascii=False, indent=1)
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    for wait in (.02, .05, .1, .2, .4, None):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:      # Windows: a virus scanner or backup tool is reading the file for a moment
+            if wait is None:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(wait)
     try:
         st = path.stat()
         _TEXT[str(path)] = ((st.st_mtime_ns, st.st_size), text)

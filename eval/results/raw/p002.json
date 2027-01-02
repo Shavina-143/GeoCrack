@@ -5,17 +5,23 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "A massive, wide crack runs through the freshly exposed red soil of the hillside slope with visible vertical displacement."
+      "confidence": 0.98,
+      "evidence": "A wide, deep continuous ground fissure runs through the exposed red earth with substantial separation and vertical displacement."
     },
     {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 1.0,
-      "evidence": "A significant portion of the hillside tea plantation has dropped and slumped downwards, exposing a large vertical scarp of red earth."
+      "confidence": 0.95,
+      "evidence": "A large section of the tea plantation slope has slumped downward, forming a fresh scarp and exposed soil face."
+    },
+    {
+      "type": "fallen_rocks_or_soil",
+      "severity": "high",
+      "confidence": 0.9,
+      "evidence": "Extensive freshly collapsed red soil and disturbed earth are displaced down the slope along the landslide failure zone."
     }
   ],
-  "scale_reference_visible": false,
-  "_seconds": 10.3,
-  "_model": "gemini-3.5-flash-lite"
+  "scale_reference_visible": true,
+  "_seconds": 3.7,
+  "_model": "gemini-3.8-flash"
 }

@@ -17,6 +17,13 @@ export function CallBack({ value, onChange }) {
         onChange={e => onChange(e.target.value)} placeholder="07X XXX XXXX" /></label>)
 }
 
+/* A ready WhatsApp message with a link. The link says only which GN division it came from, never who shared it. */
+export function ShareWhatsApp({ code, label, className = 'btn' }) {
+  const { t } = useT()
+  const link = `${location.origin}/report${code ? `?src=wa-${code}` : ''}`
+  return <a className={className} href={`https://wa.me/?text=${encodeURIComponent(t('po_wa_text').replace('{link}', link))}`} target="_blank" rel="noreferrer"><Ic n="share" /> {label || t('po_wa')}</a>
+}
+
 /* Google Maps walking directions from here to a place (no API key: a normal Google Maps link). */
 export const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`
 
@@ -33,12 +40,31 @@ export function PageHead({ title, sub, onBack, back }) {
 
 /* The danger level as a number tile (3, 2, 1, 0). Things that are not a landslide level (roads, shelters,
    help requests) pass an icon instead, so their tile is never read as "Level 3". */
+/* "2026-12-31 01:36" from the server becomes "Today, 01:36" or "31 Dec, 01:36" in the reader's language. */
+export function when(s, lang) {
+  const d = new Date(String(s || '').replace(' ', 'T'))
+  if (Number.isNaN(d.getTime())) return s || ''
+  const loc = { si: 'si-LK', ta: 'ta-LK' }[lang] || 'en-GB'
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5)
+  const si = lang === 'si' && { 0: 'අද', '-1': 'ඊයේ' }[days]                  // some phones have no Sinhala date words
+  const day = si || days === 0 || days === -1 ? si || new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }).format(days, 'day') : d.toLocaleDateString(loc, { day: 'numeric', month: 'short' })
+  return `${day[0].toUpperCase()}${day.slice(1)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+}
+
+/* How long ago an officer last checked a safety centre. Old checks are shown as a warning, never hidden. */
+export function Checked({ s, officer }) {
+  const { t } = useT()
+  if (s.demo) return null
+  const old = s.check_old
+  return <div className={`sub checked${old ? ' old' : ''}`}><Ic n={old ? 'warn' : 'clock'} /> <span>{old ? t(officer ? 'sh_ck_old_of' : 'sh_ck_old') : s.checked_h < 1 ? t('sh_ck_now') : t('sh_ck_h').replace('{h}', s.checked_h)}</span></div>
+}
+
 export const Dot = ({ level, icon }) => <span className={`dot lv-${level || 'none'}${icon ? ' dot-ic' : ''}`} aria-hidden="true">{icon && <Ic n={icon} />}</span>
 
 export function StepHead({ n, children }) {
   // Labels already start with their number ("1 · Where is it?"); show that number in the circle.
   const m = typeof children === 'string' && children.match(/^\s*(\d+)\s*[·.)-]\s*(.*)$/)
-  return <div className="step-head"><span className="n">{m ? m[1] : n}</span><h3>{m ? m[2] : children}</h3></div>
+  return <div className="step-head"><span className="n">{m ? m[1] : n}</span><h3 aria-level="2">{m ? m[2] : children}</h3></div>
 }
 
 export function RainBar({ mm = 0 }) {
@@ -64,7 +90,7 @@ export function EmergencyCard({ hospitals }) {
   const { t } = useT()
   return (
     <div className="panel">
-      <h3 style={{ marginBottom: '.6rem' }}>{t('emergency')}</h3>
+      <h3 aria-level="2" style={{ marginBottom: '.6rem' }}>{t('emergency')}</h3>
       <div className="calls">
         {['117', '1990', '119'].map(n => <a key={n} className="btn call" href={`tel:${n}`}><Ic n="phone" /> {n} · {t(`em_${n}`)}</a>)}
       </div>
@@ -210,7 +236,7 @@ export function NbriAlert({ district, ds }) {
     const key = `bimsanna_notified_${n.link}_${district}`
     if (store.get(key)) return
     store.set(key, true)
-    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/logo.svg', tag: key }) } catch {}
+    try { new Notification(t('web_warn_title'), { body: fill('web_warn_district', { d: n.your_district }), icon: '/icon-192.png?v=3', tag: key }) } catch {}
   }, [warned, perm, n?.link])
 
   if (!n) return null
@@ -304,7 +330,7 @@ export function Progress({ title, steps, state }) {
   const { t } = useT()
   return (
     <div className="panel" aria-live="polite">
-      <h3 style={{ marginBottom: '.5rem' }}>{state === 'failed' ? t('pstep_failed') : title}</h3>
+      <h3 aria-level="2" style={{ marginBottom: '.5rem' }}>{state === 'failed' ? t('pstep_failed') : title}</h3>
       <ul className="progress">
         {steps.map((s, i) => (
           <li key={i} className={s.done ? 'done' : state === 'running' ? 'now' : ''}>
@@ -365,10 +391,11 @@ export function HazardItem({ h }) {
     <div className={`item lv-${h.status === 'cleared' ? 'green' : lv}`}>
       <Dot level={h.status === 'cleared' ? 'green' : lv} icon="road" />
       <div className="grow">
-        <h4>{h.type}{h.road ? ` · ${h.road}` : ''}</h4>
-        <div className="sub">{h.blockage_text} · {h.status_text} · {h.place}{h.km != null ? ` · ${h.km} km` : ''}</div>
+        <h4 aria-level="3">{h.type}{h.road ? `, ${h.road}` : ''}</h4>
+        <div className="sub">{h.blockage_text}, {h.status_text}<br />{h.place}{h.km != null ? `, ${h.km} km` : ''}</div>
+        {h.test && <span className="demo-tag"><Ic n="demo" /> {t('of_test_run')}</span>}
         {h.gn_note && <div className="lines"><Ic n="note" /> {h.gn_note}</div>}
-        <a className="small" href={h.maps} target="_blank" rel="noreferrer">{t('open_maps')} <Ic n="out" /></a>
+        <a className="btn" href={h.maps} target="_blank" rel="noreferrer"><Ic n="map" /> {t('open_maps')}</a>
       </div>
     </div>
   )

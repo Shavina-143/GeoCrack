@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 
-from core.safe_json import read_json, write_json
+from core.safe_json import one_at_a_time, read_json, write_json
 import math
 import re
 import sys
@@ -80,6 +80,37 @@ def citizen_status(item: dict) -> str:
     return "cs_closed"
 
 
+# The four steps every reporter sees: Submitted -> Assigned -> Dispatched -> Resolved.
+TRACK = ("submitted", "assigned", "dispatched", "resolved")
+
+
+def track(item: dict) -> dict:
+    """Where a report stands, in four steps. "Dispatched" is shown only when an officer has written down who was sent;
+    a report that was closed as not confirmed says so instead of "Resolved"."""
+    if "hazard_type" in item:                                    # road hazard
+        st = item.get("status")
+        closed = st == "dismissed"
+        step = {"reported": 0, "verified": 1, "clearing": 2 if item.get("team") else 1, "cleared": 3, "dismissed": 3}.get(st, 0)
+        note = "trk_team" if step == 2 else "trk_clearing" if st == "clearing" else ""
+        who = item.get("team") or ""
+    else:
+        st = stage_of(item)
+        closed = bool(item.get("dismissed"))
+        sent = bool(item.get("assigned_to")) and st in ("action", "monitoring")
+        step = 3 if st == "resolved" else 2 if sent else 1 if st in ("verification", "action", "monitoring") else 0
+        note = "trk_watching" if st == "monitoring" else "trk_team" if sent else ""
+        who = item.get("assigned_to") or ""
+        if item.get("info_request") and not item["info_request"].get("answered") and step < 3:
+            note = "cs_info"
+    at = {"submitted": item.get("taken_at") or item.get("created_at")}
+    for h in item.get("history") or []:
+        k = {"verified": "assigned", "clearing": "dispatched", "cleared": "resolved", "dismissed": "resolved",
+             "moved:verification": "assigned", "moved:action": "dispatched", "moved:resolved": "resolved"}.get(h.get("status") or h.get("action"))
+        if k:
+            at[k] = h.get("at")
+    return {"step": step, "closed": closed, "note": note, "who": who if step == 2 else "", "at": at}
+
+
 def can_move(item: dict, to: str) -> bool:
     cur = stage_of(item)
     if to not in STAGES or to == cur:
@@ -104,6 +135,7 @@ TREMOR_GROUP_MINUTES = 60      # tremor reports within an hour of each other in 
 TREMOR_SHOW_HOURS = 24
 
 
+@one_at_a_time(DATA / ASSIST_FILE)
 def add_assist(kind: str, people: int, note: str, place: dict, lat: float, lng: float, user: dict | None,
                tremor: dict | None = None, extra: dict | None = None) -> dict:
     items = _load(ASSIST_FILE)
@@ -132,6 +164,7 @@ def list_assist() -> list:
     return _load(ASSIST_FILE)
 
 
+@one_at_a_time(DATA / ASSIST_FILE)
 def update_assist(aid: str, **changes) -> dict | None:
     items = _load(ASSIST_FILE)
     for a in items:
@@ -145,6 +178,7 @@ def update_assist(aid: str, **changes) -> dict | None:
 # ---------- shelters / safety centres (GN-verified) ----------
 
 SHELTER_FILE = "shelters.json"
+CHECK_FRESH_H = 12             # a centre nobody has checked for longer than this is shown with a warning, never hidden
 DEMO_SHELTERS = [
     {"name": "Hatton Highlands College hall", "gn": "Hatton South", "ds": "Ambagamuwa Korale", "district": "Nuwara Eliya",
      "lat": 6.8935, "lng": 80.5962, "capacity": 150},
@@ -155,6 +189,7 @@ DEMO_SHELTERS = [
 ]
 
 
+@one_at_a_time(DATA / SHELTER_FILE)
 def list_shelters() -> list:
     items = _load(SHELTER_FILE)
     if not items:
@@ -164,23 +199,50 @@ def list_shelters() -> list:
     return items
 
 
+@one_at_a_time(DATA / SHELTER_FILE)
 def add_shelter(name: str, lat: float, lng: float, capacity: int, place: dict, officer: str) -> dict:
     items = list_shelters()
     s = {"id": "s-" + uuid.uuid4().hex[:6], "name": name, "lat": lat, "lng": lng, "capacity": int(capacity or 0),
          "gn": place.get("gn"), "ds": place.get("ds"), "district": place.get("district"),
-         "verified": True, "verified_by": officer, "verified_at": _now(), "open": True, "demo": False}
+         "verified": True, "verified_by": officer, "verified_at": _now(), "open": True, "demo": False,
+         "checked_by": officer, "checked_at": _now()}
     items.append(s)
     _save(SHELTER_FILE, items)
     return s
 
 
-def set_shelter_open(sid: str, is_open: bool, officer: str) -> None:
+@one_at_a_time(DATA / SHELTER_FILE)
+def check_shelter(sid: str, officer: str, is_open: bool | None = None) -> dict | None:
+    """An officer opened or closed a centre, or (is_open=None) looked and it is still as shown."""
     items = list_shelters()
-    for s in items:
-        if s["id"] == sid:
-            s["open"] = is_open
-            s["updated_by"], s["updated_at"] = officer, _now()
-    _save(SHELTER_FILE, items)
+    s = next((x for x in items if x["id"] == sid), None)
+    if s:
+        if is_open is not None and is_open != s.get("open"):
+            s.update(open=is_open, updated_by=officer, updated_at=_now())
+        s.update(checked_by=officer, checked_at=_now())
+        _save(SHELTER_FILE, items)
+    return s
+
+
+def checked_hours(s: dict, now: datetime | None = None) -> int | None:
+    """Whole hours since an officer last checked this centre; None if that is not known."""
+    at = s.get("checked_at") or s.get("updated_at") or s.get("verified_at")      # older records have no checked_at
+    try:
+        return max(0, int(((now or datetime.now()) - datetime.fromisoformat(at)).total_seconds() // 3600))
+    except (TypeError, ValueError):
+        return None
+
+
+def check_is_old(s: dict, now: datetime | None = None) -> bool:
+    h = checked_hours(s, now)
+    return h is None or h >= CHECK_FRESH_H
+
+
+def is_demo_shelter(name: str) -> bool:
+    """The made-up examples the app starts with. They may be shown, but never used in a warning."""
+    n = name.strip().lower()
+    mine = [s for s in list_shelters() if s["name"].strip().lower() == n]
+    return n in {s["name"].lower() for s in DEMO_SHELTERS} and all(s.get("demo") for s in mine)
 
 
 def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
@@ -220,13 +282,23 @@ def tremor_groups(items: list[dict], now: datetime | None = None) -> list[dict]:
 
 # ---------- many reports about one event ----------
 
+AREA_GROUP_KM = 1.0            # ... and less than 1 km from the first one: half of the hill divisions are larger than 1.9 km2
 AREA_GROUP_HOURS = 6           # open reports from one GN division less than 6 hours apart are one event
 _LEVEL_RANK = {"red": 0, "amber": 1, "yellow": 2, "green": 3}
 
 
+def _close(a: dict, b: dict) -> bool:
+    """Within AREA_GROUP_KM. A report without a place on the map (phoned in) still joins its GN division's group."""
+    if None in (a.get("lat"), a.get("lng"), b.get("lat"), b.get("lng")):
+        return True
+    from core.geo import distance_km
+    return distance_km(a["lat"], a["lng"], b["lat"], b["lng"]) <= AREA_GROUP_KM
+
+
 def area_groups(rows: list[tuple[dict, dict]], hours: float = AREA_GROUP_HOURS) -> list[dict]:
     """rows: (stored item, board card). Groups open crack reports, emergencies and help requests
-    (not tremors, which have their own grouping) per GN division and time.
+    (not tremors, which have their own grouping) per GN division, time and distance: two slopes at the
+    two ends of a large division are two events.
 
     Each report keeps its own card and its own status: the group only tells the GN how many
     people are seeing the same thing, so one fake cannot look like seven real ones, and seven
@@ -247,10 +319,11 @@ def area_groups(rows: list[tuple[dict, dict]], hours: float = AREA_GROUP_HOURS) 
         gn = item.get("gn") or ""
         if not gn:
             continue
-        g = next((g for g in groups if g["gn"] == gn and (at - g["_last"]).total_seconds() <= hours * 3600), None)
+        g = next((g for g in groups if g["gn"] == gn and (at - g["_last"]).total_seconds() <= hours * 3600
+                  and _close(g["_at"], item)), None)
         if not g:
             g = {"gn": gn, "ds": item.get("ds") or "", "district": item.get("district") or "",
-                 "_first": at, "_last": at, "members": [], "who": set(), "photos": 0, "kinds": {}}
+                 "_at": item, "_first": at, "_last": at, "members": [], "who": set(), "photos": 0, "kinds": {}}
             groups.append(g)
         g["_last"] = at
         g["members"].append(card)
@@ -282,6 +355,7 @@ NOTICE_FILE = "notices.json"
 NOTICE_KINDS = ("evacuate", "tremor", "landslide", "flood", "road", "weather", "general")
 
 
+@one_at_a_time(DATA / NOTICE_FILE)
 def add_notice(kind: str, level: str, title: str, message: str, area: dict, officer: str) -> dict:
     items = _load(NOTICE_FILE)
     n = {"id": "n-" + uuid.uuid4().hex[:6], "kind": kind if kind in NOTICE_KINDS else "general",
@@ -297,6 +371,7 @@ def list_notices(active_only: bool = True) -> list:
     return [n for n in _load(NOTICE_FILE) if n.get("active") or not active_only]
 
 
+@one_at_a_time(DATA / NOTICE_FILE)
 def end_notice(nid: str, officer: str) -> None:
     items = _load(NOTICE_FILE)
     for n in items:

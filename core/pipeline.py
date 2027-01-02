@@ -23,6 +23,7 @@ Try it:
 
 import argparse
 import json
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -36,15 +37,16 @@ from core.spots import get_spot
 STAND_INS = []  # names of stand-ins in use, shown in the report
 
 
-_progress = None  # set by analyze_report(progress=...) so the app can show each step
+_here = threading.local()  # .progress: set by analyze_report(progress=...) so the app can show each step of that photo
 
 
 def step(message: str) -> None:
     """Show progress in the terminal (and in the app's step box), so you can see it is working."""
     print(f"  ... {message}", flush=True)
-    if _progress:
+    progress = getattr(_here, "progress", None)
+    if progress:
         try:
-            _progress(message)
+            progress(message)
         except Exception:
             pass
 
@@ -70,8 +72,6 @@ except ImportError:
         # Very simple stand-in. Heashalla's real rules.py replaces this.
         # Red is always checked first, then amber, then green.
         strong = [s for s in signs if s["severity"] in ("medium", "high")]
-        if crack_change == "wider" and rain_24h >= 100:
-            return {"level": "red", "reasons": ["STAND-IN: crack wider and heavy rain"]}
         if not image_usable:
             return {"level": "amber", "reasons": ["STAND-IN: photo unusable, please retake"]}
         if strong or crack_change == "wider":
@@ -128,14 +128,13 @@ def analyze_report(image_bytes: bytes, spot_id: str, lat: float, lng: float,
             level is decided from this photo and the rain; finish_crack_compare() runs the comparison
             right after and can only RAISE the level (never lower it), for the officer.
     """
-    global _progress
-    _progress = progress
+    _here.progress = progress
     try:
         return _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place,
                         officer_language, mime_type, before, create_alerts, note, user, gn, report_id,
                         summary_later, compare_later)
     finally:
-        _progress = None
+        _here.progress = None
 
 
 FALLBACK_REASON = ("AI analysis could not be completed. This report has been temporarily assigned Level 2 "
@@ -256,6 +255,7 @@ def _analyze(image_bytes, spot_id, lat, lng, language, demo_mode, place, officer
         "rain": rain,
         "level": decision["level"],
         "reasons": decision["reasons"],
+        **({"growth_check": True} if decision.get("check_growth") else {}),
         "status": "new",
         "gn": gn.get("gn"), "ds": gn.get("ds"), "district": gn.get("district"),
         "names_local": {k: gn.get(k) for k in ("gn_si", "gn_ta", "ds_si", "ds_ta", "district_si", "district_ta")
@@ -333,8 +333,8 @@ def finish_crack_compare(report: dict, image_bytes: bytes, mime_type: str = "ima
                          create_alerts: bool = True) -> dict:
     """Compare the new photo with the spot's earlier one, after the resident already has the result.
 
-    Returns the fields to save. The level can only go UP (e.g. a crack that got wider in heavy
-    rain), never down: the resident was already told the first level. A level the GN set by hand
+    Returns the fields to save. The level can only go UP (e.g. from Level 1 to Level 2 when the crack
+    looks wider), never down: the resident was already told the first level. A level the GN set by hand
     is never touched (the caller checks that)."""
     out = {"compare_pending": False}
     earlier = last_photo_for_spot(report.get("spot_id"), exclude_id=report.get("id"))
@@ -352,6 +352,10 @@ def finish_crack_compare(report: dict, image_bytes: bytes, mime_type: str = "ima
     out.update(crack=crack, timings=timings)
     decision = _decide(report["signs"], crack, report["rain"], report.get("nbro") or {"level": 0})
     old = report.get("level") or "green"
+    if decision.get("check_growth"):       # the level may stay the same, but the officer must see this one soon
+        out["growth_check"] = True
+        if decision["level"] == old:
+            out["reasons"] = decision["reasons"]
     if _RANK.get(decision["level"], 0) > _RANK.get(old, 0):
         from core import assessment as A
         entry = {"at": datetime.now().isoformat(timespec="seconds"), "by": "system",

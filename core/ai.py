@@ -1,6 +1,6 @@
 """GeoCrack - Gemini calls (owner: Haritha).
 
-check_signs(image_bytes)            -> dict  (NBRO warning signs in one photo)
+check_signs(image_bytes)            -> dict  (NBRI warning signs in one photo)
 compare_crack(before, after, d1, d2) -> dict (has the crack changed between two photos?)
 
 Needs a .env file in the project folder with:
@@ -12,7 +12,10 @@ import io
 import json
 import os
 import sys
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
@@ -29,6 +32,9 @@ FALLBACK_MODELS = [
 # Reads GEMINI_API_KEY from the environment. If Gemini doesn't answer within
 # 90 seconds, the call stops and is retried instead of hanging forever.
 TIMEOUT_MS = 90_000
+# A resident waits for the photo check, so it has its own, shorter limits. It normally takes 3 to 5 seconds.
+PHOTO_SLOW_S = 8                     # no answer after this: ask the next model as well, the first answer wins
+PHOTO_LIMIT_S = 45                   # no answer at all: the officer checks the photo by hand (Level 2)
 
 
 # Optional backup key (GEMINI_API_KEY_BACKUP), ideally from another Google Cloud project, so a used-up
@@ -69,8 +75,9 @@ def _new_client() -> genai.Client:
 
 
 def _key_problem(e: Exception) -> bool:
-    """Used-up allowance (429 RESOURCE_EXHAUSTED) or a rejected key (401/403): another key may help."""
-    if not isinstance(e, errors.APIError):
+    """Used-up allowance (429 RESOURCE_EXHAUSTED) or a rejected key (401/403): another key may help.
+    Vertex AI has no keys: there a 429 only means "busy right now", so it is retried and the next model is tried."""
+    if USE_VERTEX or not isinstance(e, errors.APIError):
         return False
     code = getattr(e, "code", None)
     return code in (401, 403) or (code == 429 and "RESOURCE_EXHAUSTED" in str(e))
@@ -78,6 +85,70 @@ def _key_problem(e: Exception) -> bool:
 
 class KeysResting(RuntimeError):
     """Every Gemini key is resting after a quota/key error; callers use their no-AI fallback."""
+
+
+class BudgetStop(KeysResting):
+    """This use of AI has reached its part of today's money."""
+
+
+# Vertex AI is paid and the app is public, so the app stops asking when it has used about this much in one day (USD, our
+# own estimate from the prices of 1 Jan 2027; it starts again at 0 when the server restarts). 0 switches the limit off.
+# When it is reached every caller uses its no-AI path: reports still arrive and the officer checks them by hand.
+# Each use has its own stop line (a part of the day's money), so a busy day on the roads can never use up what
+# residents' photos need: Drive Mode stops first, then the chat, then translations and spoken warnings.
+# The last 20% is only for photos and voice notes from residents and for reading official warnings ("check").
+DAY_LIMIT_USD = float(os.getenv("AI_DAY_LIMIT_USD", "5"))
+PRICE = {"quick": 0.0006, "check": 0.006, "agent": 0.015, "voice": 0.004, "chat": 0.01}
+STOP_AT = {"quick": 0.5, "chat": 0.6, "other": 0.8, "voice": 0.8, "agent": 0.8, "check": 1.0}
+PRICE["other"] = PRICE["photo"] = PRICE["check"]
+STOP_AT["photo"] = STOP_AT["check"]
+WARN_AT = 0.8
+SPENT_FILE = Path("data/ai_spend.json")                      # so the count survives a server restart or sleep
+SAVE_EVERY_USD = 0.05
+spent = {"day": "", "usd": 0.0, "saved": 0.0}
+_spend_lock = threading.Lock()
+
+
+def _spent_before(today: str) -> float:
+    try:
+        old = json.loads(SPENT_FILE.read_text(encoding="utf-8"))
+        return float(old["usd"]) if old.get("day") == today else 0.0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0.0
+
+
+def spend(kind: str) -> None:
+    """Count one AI call; raises KeysResting when today's limit is used up. Only paid (Vertex AI) calls are counted."""
+    if not USE_VERTEX or DAY_LIMIT_USD <= 0:
+        return
+    with _spend_lock:
+        today = time.strftime("%Y-%m-%d")
+        if spent["day"] != today:
+            before = _spent_before(today)
+            spent.update(day=today, usd=before, saved=before)
+        if spent["usd"] + PRICE[kind] > DAY_LIMIT_USD * STOP_AT[kind] + 1e-9:
+            raise BudgetStop(f"today's AI money for '{kind}' is used up (${DAY_LIMIT_USD * STOP_AT[kind]:g} of ${DAY_LIMIT_USD:g})")
+        before, spent["usd"] = spent["usd"], spent["usd"] + PRICE[kind]
+        if before < DAY_LIMIT_USD * WARN_AT <= spent["usd"]:
+            print(f"AI BUDGET: {WARN_AT:.0%} of today's ${DAY_LIMIT_USD:g} is used. Only residents' photos still use AI.", file=sys.stderr, flush=True)
+        if spent["usd"] - spent["saved"] >= SAVE_EVERY_USD:
+            try:
+                SPENT_FILE.parent.mkdir(exist_ok=True)
+                SPENT_FILE.write_text(json.dumps({"day": today, "usd": round(spent["usd"], 4)}), encoding="utf-8")
+                spent["saved"] = spent["usd"]
+            except OSError as e:
+                print("could not save today's AI spending:", e, file=sys.stderr)
+
+
+def budget() -> dict:
+    """Today's AI money for the officer's screen: {} when it is not limited (free keys, or the limit is off)."""
+    if not USE_VERTEX or DAY_LIMIT_USD <= 0:
+        return {}
+    today = time.strftime("%Y-%m-%d")
+    usd = spent["usd"] if spent["day"] == today else _spent_before(today)
+    on = {k: usd + PRICE[k] <= DAY_LIMIT_USD * STOP_AT[k] + 1e-9 for k in ("quick", "chat", "check")}
+    return {"usd": round(usd, 2), "limit": DAY_LIMIT_USD, "pct": min(100, round(100 * usd / DAY_LIMIT_USD)),
+            "drive": on["quick"], "chat": on["chat"], "photos": on["check"]}
 
 
 client = _new_client()
@@ -186,9 +257,12 @@ CRACK_SCHEMA = {
 _active_model = MODEL
 
 
-def _call_gemini(contents, config=None, tries=2):
-    """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while."""
+def _call_gemini(contents, config=None, tries=2, kind="other"):
+    """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while.
+    kind: "photo" when a resident is waiting for a photo check, "check" for a voice note or an official warning,
+    "chat", otherwise "other" (see STOP_AT)."""
     global client, _key_idx
+    spend(kind)
     keys = max(1, len(API_KEYS))
     last = None
     for _ in range(keys):
@@ -200,7 +274,7 @@ def _call_gemini(contents, config=None, tries=2):
             _key_idx = ready[0]
             client = _new_client()
         try:
-            response = _call_gemini_models(contents, config, tries)
+            response = _photo_now(contents, config) if kind == "photo" else _call_gemini_models(contents, config, tries)
             _key_fails[_key_idx] = 0
             return response
         except Exception as e:
@@ -213,6 +287,61 @@ def _call_gemini(contents, config=None, tries=2):
             print(f"Gemini key {_key_idx + 1} of {keys} rests for {rest // 60} min "
                   f"({getattr(e, 'code', '')})", flush=True)
     raise last
+
+
+def _empty(response) -> bool:
+    """A "successful" answer with nothing in it: no text and no tool call."""
+    return not getattr(response, "function_calls", None) and not (getattr(response, "text", None) or "").strip()
+
+
+def first_answer(ask, models, slow_s, limit_s=None, stop=lambda e: False):
+    """ask(model) for the first model. When it is slow or fails, the next one is asked too and the first answer wins.
+    stop(error): asking other models cannot help. Raises when none answers."""
+    last, models, running = None, list(models), set()
+    end = time.monotonic() + limit_s if limit_s else None
+    pool = ThreadPoolExecutor(max_workers=max(1, len(models)))
+    try:
+        while models or running:
+            if models:
+                running.add(pool.submit(ask, models.pop(0)))
+            left = [x for x in (slow_s if models else None, end - time.monotonic() if end else None) if x is not None]
+            if left and min(left) <= 0:
+                break
+            done, running = wait(running, timeout=min(left) if left else None, return_when=FIRST_COMPLETED)
+            for job in done:
+                try:
+                    return job.result()
+                except Exception as e:
+                    last = e
+                    if stop(e):
+                        models.clear()
+        raise last or TimeoutError("no model answered in time")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _photo_now(contents, config):
+    """The photo check a resident is waiting for. One slow or busy model must not keep them waiting."""
+    shared = client              # held here: another thread may replace it, and the library closes a client nobody holds
+
+    def ask(model):
+        if model != MODEL:
+            spend("photo")       # the first model is already counted
+        try:
+            r = shared.models.generate_content(model=model, contents=contents, config=config)
+            if _empty(r):
+                raise ConnectionError("empty answer")
+        except Exception as e:
+            print(f"photo check: {model} {type(e).__name__} {getattr(e, 'code', '') or ''}", flush=True)
+            if _retryable(e):
+                time.sleep(1.5)  # a short breath before the next one is asked
+            raise
+        if model != MODEL:
+            print(f"photo check: {model} answered first", flush=True)
+        return r
+    order = [MODEL, *FALLBACK_MODELS]
+    return first_answer(ask, order + order, PHOTO_SLOW_S, PHOTO_LIMIT_S,
+                        stop=lambda e: _key_problem(e) or getattr(e, "code", None) == 400)
 
 
 def _call_gemini_models(contents, config=None, tries=2):
@@ -236,7 +365,11 @@ def _call_gemini_models(contents, config=None, tries=2):
                 kwargs = {"model": model_name, "contents": contents}
                 if config is not None:
                     kwargs["config"] = config
-                response = client.models.generate_content(**kwargs)
+                held = client        # see _photo_now
+                response = held.models.generate_content(**kwargs)
+                if attempt < model_tries - 1 and _empty(response):    # happens now and then: ask once more
+                    print(f"Gemini ({model_name}) sent an empty answer, asking once more...", flush=True)
+                    continue
                 _active_model = model_name
                 return response
             except Exception as e:
@@ -286,7 +419,7 @@ def _low_thinking():
     return None
 
 
-def _ask(parts, system_prompt, schema, tries=2, fast=False):
+def _ask(parts, system_prompt, schema, tries=2, fast=False, kind="check"):
     """Send images + text to Gemini and return the JSON answer as a Python dict."""
     def config(thinking):
         extra = {"thinking_config": thinking} if thinking is not None else {}
@@ -294,11 +427,11 @@ def _ask(parts, system_prompt, schema, tries=2, fast=False):
                                            response_schema=schema, **extra)
     thinking = _low_thinking() if fast else None
     try:
-        response = _call_gemini(parts, config=config(thinking), tries=tries)
+        response = _call_gemini(parts, config=config(thinking), tries=tries, kind=kind)
     except Exception as e:
         if thinking is None or "think" not in str(e).lower():
             raise
-        response = _call_gemini(parts, config=config(None), tries=tries)    # this model has no thinking setting
+        response = _call_gemini(parts, config=config(None), tries=tries, kind=kind)    # this model has no thinking setting
     return json.loads(response.text)
 
 
@@ -325,13 +458,13 @@ def _shrink(image_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
 
 
 def check_signs(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict:
-    """Look for NBRO landslide warning signs in one photo."""
+    """Look for NBRI landslide warning signs in one photo."""
     image_bytes, mime_type = _shrink(image_bytes, mime_type)
     parts = [
         types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
         "Check this photo.",
     ]
-    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA, fast=True)
+    return _ask(parts, SIGN_PROMPT, SIGN_SCHEMA, fast=True, kind="photo")
 
 
 def compare_crack(before: bytes, after: bytes, before_date: str, after_date: str,
@@ -403,6 +536,13 @@ HAZARD_PROMPT = (
     "image_usable to false. Never say a road is safe."
 )
 
+# What does not count as a road hazard. The quick look and Roar AI get the same rule, so their answers can be compared.
+NOT_HAZARDS = (
+    "Normal traffic, parked vehicles, people, animals, shadows, small potholes, old surface cracks and road works signs are not "
+    "hazards: answer none. A road that is only wet from rain is not a hazard either, also when it shines, has puddles or has a "
+    "little water running along its edge: answer none. Flood water means water that covers the road so that its surface cannot be seen."
+)
+
 HAZARD_SCHEMA = {
     "type": "object",
     "properties": {
@@ -423,7 +563,7 @@ def check_road_hazard(image_bytes: bytes, mime_type: str = "image/jpeg") -> dict
     """What is on the road, and how blocked is it?"""
     image_bytes, mime_type = _shrink(image_bytes, mime_type)
     parts = [types.Part.from_bytes(data=image_bytes, mime_type=mime_type), "Check this road."]
-    return _ask(parts, HAZARD_PROMPT, HAZARD_SCHEMA)
+    return _ask(parts, HAZARD_PROMPT, HAZARD_SCHEMA, kind="photo")
 
 
 # ---------- Voice notes (added Tue 8 Dec) ----------
@@ -441,6 +581,7 @@ def transcribe_note(audio_bytes: bytes, mime_type: str = "audio/wav") -> dict:
                 "language": {"type": "string", "enum": ["si", "ta", "en"]}},
                 "required": ["text", "language"]},
         ),
+        kind="check",
     )
     return json.loads(response.text)
 
