@@ -186,6 +186,30 @@ def gn_home(gn: str, district: str = "", ds: str = "") -> dict:
     return {}
 
 
+def _area(rows: list, whole_ds: bool = False) -> dict:
+    """Names and middle point of one GN division, or of a whole DS division (rows from _load_gn)."""
+    if not rows:
+        return {}
+    x0, y0 = min(r[0] for r in rows), min(r[1] for r in rows)
+    x1, y1 = max(r[2] for r in rows), max(r[3] for r in rows)
+    p = rows[0][5]
+    out = {**p, "lat": round((y0 + y1) / 2, 5), "lng": round((x0 + x1) / 2, 5)}
+    if whole_ds:
+        out = {k: v for k, v in out.items() if not k.startswith("gn")}
+    return out
+
+
+def find_area(district: str, ds: str, gn: str = "") -> dict:
+    """A GN division by its names, or the whole DS division when gn is empty. {} if there is no such place."""
+    rows = [r for r in _load_gn() if r[5].get("district") == district and r[5].get("ds") == ds
+            and (not gn or r[5].get("gn") == gn)]
+    return _area(rows[:1] if gn else rows, whole_ds=not gn)
+
+
+def gn_by_code(code: str) -> dict:
+    return _area([r for r in _load_gn() if r[5].get("gn_code") == code][:1])
+
+
 def gn_list(district: str, ds: str) -> list[dict]:
     """GN divisions of one DS division: [{en, si, ta}] (Tamil GN names are often missing in the source)."""
     seen = {}

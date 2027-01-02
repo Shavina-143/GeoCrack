@@ -30,6 +30,9 @@ export function authHeader() {
   return { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'X-Device': deviceId() }
 }
 
+// The area named in the link that opened the app (an SMS for one GN or DS division), if any.
+export const linkArea = { at: '', at_ds: '' }
+
 // Not signed in (an emergency or a report without an account)?
 export const isGuest = () => !authHeader().Authorization
 

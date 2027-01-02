@@ -327,3 +327,11 @@ svg.hourly { width: 100%; height: auto; display: block; } .hourly .axis { stroke
 .login-off { display: grid; gap: .9rem; justify-items: start; }
 .checked { display: flex; gap: .4rem; align-items: flex-start; } .checked svg { flex: none; margin-top: .2em; } .item .checked.old { color: var(--amber-ink); font-weight: 600; } .item-acts { display: flex; flex-wrap: wrap; gap: .5rem; } @media (max-width: 720px) { .item:has(> .item-acts) { flex-wrap: wrap; } .item:has(> .item-acts) > .grow { flex-basis: 65%; } .item-acts { width: 100%; padding-left: 3.5rem; } }
 .two-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: .6rem; } .two-photos figure { margin: 0; min-width: 0; } .two-photos figcaption { margin-top: .4rem; }
+
+/* ---------- SMS preview (officer) ---------- */
+.sms-page { display: grid; gap: 1rem; } .sms-page .two-col-gn { align-items: start; } .sms-form, .sms-out { display: grid; gap: 1rem; } .sms-form .field { margin: 0; } .with-ic { display: flex; gap: .45rem; align-items: flex-start; } .with-ic svg { flex: none; margin-top: .2em; }
+.kinds { border: 0; margin: 0; padding: 0; display: grid; gap: .5rem; } .kinds legend { font-weight: 600; margin-bottom: .5rem; }
+.kinds label { display: flex; gap: .8rem; align-items: center; min-height: 56px; padding: .7rem .9rem; border-radius: var(--r-m); border: 1.5px solid var(--line); background: var(--paper); cursor: pointer; } .kinds label.on { border-color: var(--reef); background: var(--reef-soft); } .kinds label:focus-within { outline: 3px solid var(--reef); outline-offset: 2px; }
+.kinds input { position: absolute; opacity: 0; } .kinds small { display: block; color: var(--muted); font-size: .95rem; line-height: 1.4; } .kinds svg { flex: none; }
+.sms-msg h3 { font-size: 1rem; margin-bottom: .35rem; } .sms-msg p { margin: 0; } .sms-msg .bubble { padding: .9rem 1.1rem; border-radius: 1.2rem 1.2rem 1.2rem .3rem; background: var(--paper); font-size: 1.08rem; line-height: 1.5; margin-bottom: .4rem; overflow-wrap: anywhere; } .sms-msg.k-leave .bubble { background: var(--red-soft); color: var(--red-ink); font-weight: 600; }
+.draft { color: var(--amber-ink); font-weight: 600; }

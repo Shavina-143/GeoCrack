@@ -1,6 +1,6 @@
 import { Ic } from './icons'
 import { useEffect, useRef, useState } from 'react'
-import { captcha, get, postForm, store } from './api'
+import { captcha, get, linkArea, postForm, store } from './api'
 import MapView from './MapView'
 import { CallBack, Dot, EmergencyCard, HazardItem, HelpStrip, NbriAlert, PageHead, RainBar, shrinkPhoto } from './common'
 import Drive from './Drive'
@@ -579,8 +579,8 @@ export function ResidentScreen({ screen, user, w, demo, meta, go, onSignUp }) {
       </Shell>)
     case 'help': return (
       <Shell title={t('tile_help')} sub={w.where?.gn_line} onBack={back}>
-        <HelpStrip where={w.where} />
-        <Shelters where={w.where} />
+        {linkArea.at || linkArea.at_ds ? <><Shelters where={w.where} /><HelpStrip where={w.where} /></>       /* opened from an SMS about safety centres */
+          : <><HelpStrip where={w.where} /><Shelters where={w.where} /></>}
         <button className="btn primary" style={{ marginTop: '.6rem' }} onClick={() => go('assist')}><Ic n="assist" /> {t('tile_assist')}</button>
         <div style={{ marginTop: '.8rem' }}><EmergencyCard hospitals={w.where ? `https://www.google.com/maps/search/hospital/@${w.where.lat},${w.where.lng},13z` : null} /></div>
       </Shell>)

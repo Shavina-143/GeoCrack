@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { get, google, store, tab as thisTab } from './api'
+import { get, google, linkArea, store, tab as thisTab } from './api'
 import Chat from './Chat'
 import { AnimatePresence, motion } from 'motion/react'
 import { LangSwitch, LoginPage } from './Start'
@@ -57,12 +57,16 @@ function AccountMenu({ user, officer, demo, setDemo, onChangeRole, onSignOut }) 
   )
 }
 
-// The short link for an SMS: /report opens the report form at once, with no sign-in. Back goes to the home page.
-if (location.pathname === '/report') {
+// Links from an SMS, a poster or a shared message: /report opens the report form, /centres the open safety centres,
+// both at once and with no sign-in. Back goes to the home page.
+const OPEN = { '/report': 'report', '/centres': 'help' }[location.pathname]
+if (OPEN) {
+  const q = new URLSearchParams(location.search)
+  linkArea.at = q.get('at') || ''; linkArea.at_ds = q.get('at_ds') || ''
   const resident = store.get('bimsanna_role', null) === 'resident' && store.get('bimsanna_user', null)?.token
   try { sessionStorage.setItem('geocrack_tab_role', resident ? 'resident' : 'guest') } catch { /* private window */ }
   history.replaceState({ screen: 'home', depth: 0 }, '', '/')
-  history.pushState({ screen: 'report', depth: 1 }, '')
+  history.pushState({ screen: OPEN, depth: 1 }, '')
 }
 
 function Screens({ lang, setLang }) {
