@@ -74,6 +74,46 @@ def test_a_real_resident_is_still_signed_in_on_one_phone_only(app):
     assert a != b and U.user_by_token(a) is None and U.user_by_token(b)
 
 
+# ---------- the secret key for NIC numbers ----------
+
+def test_a_nic_fingerprint_needs_the_secret_key(app):
+    import hashlib
+    import core.users as U
+    U.register("Key Person", "198812345678", "0770000011", "Hatton South")
+    u = next(x for x in U._load() if x["name"] == "Key Person")
+    assert u["nic_hash"].startswith("k1:") and "198812345678" not in json.dumps(u)
+    guess = hashlib.sha256((U.OLD_SALT + "198812345678").encode()).hexdigest()      # what anyone with the code can work out
+    assert guess not in u["nic_hash"]
+
+
+def test_old_fingerprints_are_locked_with_the_key_and_the_person_is_still_recognised(app):
+    import core.users as U
+    a = U.register("Old Person", "197712345678", "0770000012", "Hatton South")
+    users = U._load()
+    next(x for x in users if x["id"] == a["id"])["nic_hash"] = U._old_hash("197712345678")     # as saved before
+    U._save(users)
+    assert U.protect_old_hashes() == 1 and U.protect_old_hashes() == 0
+    assert next(x for x in U._load() if x["id"] == a["id"])["nic_hash"].startswith("k1:")
+    assert U.register("Old Person", "197712345678", "0770000012")["id"] == a["id"]
+
+
+def test_a_server_without_the_key_stops_sign_ups_but_nothing_else(app, monkeypatch):
+    client, _ = app
+    monkeypatch.setenv("K_SERVICE", "geocrack")
+    monkeypatch.setenv("NIC_HASH_KEY", "too-short")
+    body = {"name": "New Person", "nic": "196612345678", "phone": "0770000013"}
+    r = client.post("/api/signup/code", json=body)
+    assert r.status_code == 503 and r.json()["error"] == "signup_off"
+    assert client.post("/api/signup", json={**body, "code": "000000"}).status_code in (400, 403, 503)
+    assert client.get("/api/meta").json()["signup_on"] is False
+    token = resident(client)                                                       # the judges' demo account
+    assert client.get("/api/me", headers=auth(token)).status_code == 200
+    assert send_report(client, token, HATTON)                                      # and reports still arrive
+    monkeypatch.setenv("NIC_HASH_KEY", "k" * 64)
+    assert client.get("/api/meta").json()["signup_on"] is True
+    assert client.post("/api/signup/code", json=body).status_code == 200
+
+
 # ---------- officer sign-in ----------
 
 def test_login_is_off_when_no_accounts_are_set(app, monkeypatch):

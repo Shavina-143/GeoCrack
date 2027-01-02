@@ -104,10 +104,18 @@ python tools/put_secret.py api-secret --random --project geocrack-519318 --accou
 python tools/put_secret.py officer-pin --ask --project geocrack-519318 --account $ME --sa $SA
 ```
 
+One more, new since 2 January. It locks the fingerprints of NIC numbers. **Make it once and never change it**: with a new one,
+people who signed up before could not be recognised. Without it, new sign-ups are switched off; reports, emergencies and
+officers still work.
+
+```powershell
+python tools/put_secret.py nic-hash-key --random --project geocrack-519318 --account $ME --sa $SA
+```
+
 **1.5 Put it online** (5 to 10 minutes; anyone with the address can open it)
 
 ```powershell
-gcloud.cmd run deploy geocrack --source . --project=geocrack-519318 --region=asia-south1 --account=$ME --quiet --service-account=$SA --allow-unauthenticated --execution-environment=gen2 --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi --no-cpu-throttling --timeout=300 --add-volume="name=geodata,type=cloud-storage,bucket=geocrack-519318-data" --add-volume-mount="volume=geodata,mount-path=/workspace/data" --set-secrets="ROAR_API_KEY=roar-key:latest,API_SECRET=api-secret:latest,OFFICER_PIN=officer-pin:latest" --set-env-vars="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=geocrack-519318,GOOGLE_CLOUD_LOCATION=global,ROAR_BASE_URL=https://api.roar-ai.com/v1,AI_DAY_LIMIT_USD=5,BIMSANNA_LIMIT_ANON=30,TZ=Asia/Colombo"
+gcloud.cmd run deploy geocrack --source . --project=geocrack-519318 --region=asia-south1 --account=$ME --quiet --service-account=$SA --allow-unauthenticated --execution-environment=gen2 --min-instances=0 --max-instances=1 --cpu=1 --memory=1Gi --no-cpu-throttling --timeout=300 --add-volume="name=geodata,type=cloud-storage,bucket=geocrack-519318-data" --add-volume-mount="volume=geodata,mount-path=/workspace/data" --set-secrets="ROAR_API_KEY=roar-key:latest,API_SECRET=api-secret:latest,OFFICER_PIN=officer-pin:latest,NIC_HASH_KEY=nic-hash-key:latest" --set-env-vars="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=geocrack-519318,GOOGLE_CLOUD_LOCATION=global,ROAR_BASE_URL=https://api.roar-ai.com/v1,AI_DAY_LIMIT_USD=5,BIMSANNA_LIMIT_ANON=30,TZ=Asia/Colombo"
 ```
 
 It ends with **Service URL**. Open that address with `/api/health` behind it. You want to see
@@ -227,12 +235,18 @@ gcloud.cmd projects add-iam-policy-binding geocrack-519318 --member="serviceAcco
 python tools/put_secret.py roar-key --env ROAR_API_KEY --project involuted-forge-503307-s2 --account $LIVE --sa $SA
 ```
 
+The secret key for NIC fingerprints (once, never change it; without it new sign-ups are off):
+
+```powershell
+python tools/put_secret.py nic-hash-key --random --project involuted-forge-503307-s2 --account $LIVE --sa $SA
+```
+
 ### 2.6 Upload the new version next to the old one
 
 `--no-traffic` means visitors still get the old version. Everything not named here (storage, PINs, keys) stays as it is.
 
 ```powershell
-gcloud.cmd run deploy geocrack --source . --project=involuted-forge-503307-s2 --region=asia-south1 --account=$LIVE --quiet --no-traffic --tag=new --memory=1Gi --update-secrets="ROAR_API_KEY=roar-key:latest" --update-env-vars="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=geocrack-519318,GOOGLE_CLOUD_LOCATION=global,ROAR_BASE_URL=https://api.roar-ai.com/v1,AI_DAY_LIMIT_USD=5,BIMSANNA_LIMIT_ANON=30"
+gcloud.cmd run deploy geocrack --source . --project=involuted-forge-503307-s2 --region=asia-south1 --account=$LIVE --quiet --no-traffic --tag=new --memory=1Gi --update-secrets="ROAR_API_KEY=roar-key:latest,NIC_HASH_KEY=nic-hash-key:latest" --update-env-vars="GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=geocrack-519318,GOOGLE_CLOUD_LOCATION=global,ROAR_BASE_URL=https://api.roar-ai.com/v1,AI_DAY_LIMIT_USD=5,BIMSANNA_LIMIT_ANON=30"
 ```
 
 It prints an address that starts with `https://new---geocrack-`. Check `/api/health` there, then do the phone test there.

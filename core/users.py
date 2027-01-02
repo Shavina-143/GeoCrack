@@ -13,14 +13,16 @@
 
 Privacy (Personal Data Protection Act, No. 9 of 2022):
     - the full NIC is NEVER stored: only a masked version for display (••••••789V)
-      and a salted hash, so the same NIC can't register twice
+      and a fingerprint made with a secret key (core/keys.py), so the same NIC can't register twice
     - data is used only for landslide reporting; see the consent text on the sign-up screen
 Stored in data/users.json (never committed: data/ is in .gitignore).
 """
 
 import hashlib
+import hmac
 import json
 
+from core.keys import nic_key
 from core.safe_json import read_json, write_json
 import os
 import random
@@ -31,7 +33,10 @@ from datetime import datetime
 from pathlib import Path
 
 USERS_FILE = Path("data") / "users.json"
-SALT = os.getenv("BIMSANNA_SALT", "bimsanna-prototype-salt")
+OLD_SALT = os.getenv("BIMSANNA_SALT", "bimsanna-prototype-salt")   # only to recognise accounts made before 2 Jan 2027
+KEYED = "k1:"                                                       # a fingerprint made with the secret key starts with this
+DEMO_HASH = "demo"                                                 # the shared demo account has no real NIC
+DEMO_NIC = "200012345678"
 _codes: dict[str, str] = {}   # phone -> code (in memory; prototype only)
 
 
@@ -52,8 +57,32 @@ def mask_nic(nic: str) -> str:
     return "•" * (len(nic) - 4) + nic[-4:]
 
 
-def _hash(nic: str) -> str:
-    return hashlib.sha256((SALT + nic.strip().upper()).encode()).hexdigest()
+def _old_hash(nic: str) -> str:
+    return hashlib.sha256((OLD_SALT + nic.strip().upper()).encode()).hexdigest()
+
+
+def _keyed(old_hash: str, key: bytes) -> str:
+    return KEYED + hmac.new(key, old_hash.encode(), hashlib.sha256).hexdigest()
+
+
+def protect_old_hashes() -> int:
+    """Fingerprints saved before the secret key existed are locked with the key, all at once (safe to repeat).
+    It works on the stored fingerprint, so nobody has to type their NIC again. Returns how many changed."""
+    key = nic_key()
+    users, n, demo = _load(), 0, _old_hash(DEMO_NIC)
+    for u in users:
+        h = u.get("nic_hash") or ""
+        new = DEMO_HASH if h == demo else _keyed(h, key) if key and re.fullmatch(r"[0-9a-f]{64}", h) else h
+        if new != h:
+            u["nic_hash"] = new
+            n += 1
+    if n:
+        _save(users)
+    return n
+
+
+def signup_on() -> bool:
+    return nic_key() is not None
 
 
 def _load() -> list[dict]:
@@ -131,8 +160,12 @@ def register(name: str, nic: str, phone: str, home_gn: str = "", home_ds: str = 
         raise ValueError("nic")
     if not valid_phone(phone):
         raise ValueError("phone")
+    key = nic_key()
+    if not key and not keep_token:
+        raise ValueError("signup_off")
+    protect_old_hashes()
+    h = DEMO_HASH if keep_token else _keyed(_old_hash(nic), key)   # the shared demo account has no real NIC
     users = _load()
-    h = _hash(nic)
     for u in users:
         if u["nic_hash"] == h:           # same person signing in on a new phone
             if not same_phone(u.get("phone"), phone):

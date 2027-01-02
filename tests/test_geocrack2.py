@@ -232,11 +232,12 @@ def test_a_busy_answer_from_vertex_ai_does_not_switch_the_ai_off(monkeypatch):
     assert len(set(asked)) == 2                                     # the busy model was retried, then the next one answered
 
 
-def test_paid_ai_stops_at_the_daily_limit(monkeypatch):
+def test_paid_ai_stops_at_the_daily_limit(monkeypatch, tmp_path):
     import pytest
     from core import ai, drive
     monkeypatch.setattr(ai, "USE_VERTEX", True)
     monkeypatch.setattr(ai, "DAY_LIMIT_USD", 0.002)
+    monkeypatch.setattr(ai, "SPENT_FILE", tmp_path / "ai_spend.json")      # never the real count on this computer
     monkeypatch.setattr(ai, "spent", {"day": "", "usd": 0.0, "saved": 0.0})
     for _ in range(3):
         ai.spend("quick")
