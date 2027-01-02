@@ -316,7 +316,7 @@ function SosScreen({ w, onBack }) {
 }
 
 /* ---------- Hazard Hub: landslide & rain, flood, storm & cyclone on one screen ----------
-   The highest active level is shown first. Levels come only from official warnings, NBRI and NBRO's
+   The highest active level is shown first. Levels come only from official warnings, NBRI and NBRI's
    rain lines (75 / 100 / 150 mm); the hub never raises a level on its own. */
 const LV_RANK = { advisory: 0, yellow: 1, amber: 2, red: 3 }
 const LV_NAME = ['green', 'yellow', 'amber', 'red']
