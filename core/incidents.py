@@ -176,6 +176,7 @@ def update_assist(aid: str, **changes) -> dict | None:
 # ---------- shelters / safety centres (GN-verified) ----------
 
 SHELTER_FILE = "shelters.json"
+CHECK_FRESH_H = 12             # a centre nobody has checked for longer than this is shown with a warning, never hidden
 DEMO_SHELTERS = [
     {"name": "Hatton Highlands College hall", "gn": "Hatton South", "ds": "Ambagamuwa Korale", "district": "Nuwara Eliya",
      "lat": 6.8935, "lng": 80.5962, "capacity": 150},
@@ -199,19 +200,37 @@ def add_shelter(name: str, lat: float, lng: float, capacity: int, place: dict, o
     items = list_shelters()
     s = {"id": "s-" + uuid.uuid4().hex[:6], "name": name, "lat": lat, "lng": lng, "capacity": int(capacity or 0),
          "gn": place.get("gn"), "ds": place.get("ds"), "district": place.get("district"),
-         "verified": True, "verified_by": officer, "verified_at": _now(), "open": True, "demo": False}
+         "verified": True, "verified_by": officer, "verified_at": _now(), "open": True, "demo": False,
+         "checked_by": officer, "checked_at": _now()}
     items.append(s)
     _save(SHELTER_FILE, items)
     return s
 
 
-def set_shelter_open(sid: str, is_open: bool, officer: str) -> dict | None:
+def check_shelter(sid: str, officer: str, is_open: bool | None = None) -> dict | None:
+    """An officer opened or closed a centre, or (is_open=None) looked and it is still as shown."""
     items = list_shelters()
     s = next((x for x in items if x["id"] == sid), None)
     if s:
-        s.update(open=is_open, updated_by=officer, updated_at=_now())
+        if is_open is not None and is_open != s.get("open"):
+            s.update(open=is_open, updated_by=officer, updated_at=_now())
+        s.update(checked_by=officer, checked_at=_now())
         _save(SHELTER_FILE, items)
     return s
+
+
+def checked_hours(s: dict, now: datetime | None = None) -> int | None:
+    """Whole hours since an officer last checked this centre; None if that is not known."""
+    at = s.get("checked_at") or s.get("updated_at") or s.get("verified_at")      # older records have no checked_at
+    try:
+        return max(0, int(((now or datetime.now()) - datetime.fromisoformat(at)).total_seconds() // 3600))
+    except (TypeError, ValueError):
+        return None
+
+
+def check_is_old(s: dict, now: datetime | None = None) -> bool:
+    h = checked_hours(s, now)
+    return h is None or h >= CHECK_FRESH_H
 
 
 def is_demo_shelter(name: str) -> bool:

@@ -2628,6 +2628,7 @@ def shelters(lat: float | None = None, lng: float | None = None, lang: str = "en
     """For residents. The examples (marked "demo") are shown only where no officer has added a real centre."""
     rows = _open_centres(lat, lng, real=True) or _open_centres(lat, lng)
     return [{**{k: s.get(k) for k in ("id", "name", "lat", "lng", "capacity", "km", "demo")}, "place": place_of(s, lang),
+             "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s),
              "directions": f"https://www.google.com/maps/dir/?api=1&destination={s['lat']},{s['lng']}"} for s in rows]
 
 
@@ -2645,13 +2646,14 @@ async def add_shelter(req: Request, authorization: str | None = Header(None)):
 
 @app.post("/api/officer/shelters/{sid}/{state}")
 def shelter_state(sid: str, state: str, authorization: str | None = Header(None)):
+    """state: open, closed, or checked (the officer looked and nothing has changed). Each one renews "last checked"."""
     o = _officer(authorization)
     s = next((x for x in INC.list_shelters() if x["id"] == sid), None)
-    if not s or state not in ("open", "closed"):
+    if not s or state not in ("open", "closed", "checked"):
         raise HTTPException(404, "not found")
     if not _in_own_ds(o, s):
         raise HTTPException(403, "not_your_area")
-    INC.set_shelter_open(sid, state == "open", o["name"])
+    INC.check_shelter(sid, o["name"], None if state == "checked" else state == "open")
     return {"ok": True}
 
 
@@ -2659,7 +2661,9 @@ def shelter_state(sid: str, state: str, authorization: str | None = Header(None)
 def officer_shelters(authorization: str | None = Header(None)):
     """All centres, the ones this officer looks after first."""
     o = _officer(authorization)
-    return sorted(({**s, "mine": _in_own_ds(o, s)} for s in INC.list_shelters()), key=lambda s: not s["mine"])
+    rows = [{**s, "mine": _in_own_ds(o, s), "checked_h": INC.checked_hours(s), "check_old": INC.check_is_old(s)}
+            for s in INC.list_shelters()]
+    return sorted(rows, key=lambda s: (not s["mine"], bool(s.get("demo")), not s["open"], not s["check_old"]))
 
 
 # ---------- GN notices (local warnings) ----------

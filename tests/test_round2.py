@@ -50,6 +50,32 @@ def test_an_officer_changes_centres_only_in_their_own_ds_division(app):
     client.post(url(far["id"], "closed"), headers=auth(sup))
 
 
+def test_residents_see_when_a_centre_was_last_checked(app):
+    from datetime import datetime, timedelta
+    from core import incidents as INC
+    client, _ = app
+    sup = login(client, "4821").json()["token"]
+    near = {"lat": HATTON[0], "lng": HATTON[1]}
+    s = client.post("/api/officer/shelters", headers=auth(sup), json={"name": "Clock hall", **near}).json()
+    seen = lambda: next(x for x in client.get("/api/shelters", params=near).json() if x["id"] == s["id"])
+    assert seen()["checked_h"] == 0 and not seen()["check_old"]
+
+    def last_checked(hours):
+        items = INC.list_shelters()
+        row = next(x for x in items if x["id"] == s["id"])
+        row["checked_at"] = (datetime.now() - timedelta(hours=hours, minutes=5)).isoformat(timespec="seconds")
+        INC._save(INC.SHELTER_FILE, items)
+    last_checked(3)
+    assert seen()["checked_h"] == 3 and not seen()["check_old"]
+    last_checked(13)
+    assert seen()["check_old"]                                                   # still shown, with a warning
+    assert client.post(f"/api/officer/shelters/{s['id']}/checked", headers=auth(sup)).status_code == 200
+    row = next(x for x in INC.list_shelters() if x["id"] == s["id"])
+    assert row["open"] and row["checked_by"] == ACCOUNTS["gn-demo-1"]["name"] and not seen()["check_old"]
+    assert INC.check_is_old({"verified": True}) and INC.checked_hours({}) is None   # an old record without any time
+    client.post(f"/api/officer/shelters/{s['id']}/closed", headers=auth(sup))
+
+
 def test_the_typed_address_is_kept_but_the_gn_still_comes_from_the_pin(app):
     client, api = app
     tok = resident(client)
