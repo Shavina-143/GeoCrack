@@ -4,12 +4,12 @@
   "signs": [
     {
       "type": "muddy_water",
-      "severity": "low",
+      "severity": "medium",
       "confidence": 0.95,
-      "evidence": "The water contained within the stone well is noticeably turbid and brown with suspended sediment."
+      "evidence": "A stone water well near a sloped tea plantation is filled to the brim with heavily turbid, brown muddy water."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 59.3,
+  "_seconds": 13.9,
   "_model": "gemini-3.8-flash"
 }

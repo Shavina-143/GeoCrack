@@ -6,10 +6,10 @@
       "type": "ground_crack",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "A wide, deep ground crack with freshly exposed soil cuts longitudinally through the grassy ground."
+      "evidence": "A wide, deep continuous ground fissure cuts through the grassy slope with freshly exposed soil edges and visible depth."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 60.7,
+  "_seconds": 13.8,
   "_model": "gemini-3.8-flash"
 }
