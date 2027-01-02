@@ -133,6 +133,17 @@ def test_reports_about_one_event_are_grouped_and_counted_by_person():
     assert "group_id" not in cards["r-4"] and "group_id" not in cards["r-5"]
 
 
+def test_reports_far_apart_in_one_division_are_two_events():
+    from core.incidents import area_groups
+    def row(i, lat, who, **more):
+        item = {"id": f"d-{i}", "gn": "Big estate", "taken_at": f"2027-01-02T08:0{i}:00", "reported_by": who, "lat": lat, "lng": 80.6, **more}
+        return item, {"id": item["id"], "kind": "report", "level": "amber", "stage": "new"}
+    rows = [row(1, 6.9000, "a"), row(2, 6.9050, "b"),                # 560 m apart: one event
+            row(3, 6.9300, "c"), row(4, 6.9320, "d"),                # 3.3 km away: another slope
+            row(5, None, "e")]                                       # phoned in, no place on the map: joins the first group
+    assert sorted(g["ids"] for g in area_groups(rows)) == [["d-1", "d-2", "d-5"], ["d-3", "d-4"]]
+
+
 def test_the_board_shows_the_group_and_puts_it_first(app):
     client, _ = app
     for d in ("g-phone-1", "g-phone-2"):

@@ -1132,6 +1132,7 @@ def _run_road(job, hid, image, mime, audio, audio_mime, lang):
     lead = hz.find_open(h["lat"], h["lng"], h.get("hazard_type"), exclude=hid) if h.get("lat") is not None else None
     if lead and lead["created_at"] <= h["created_at"]:      # one rockfall = one card for the officer
         hz.merge_into(hid, lead["id"])
+        threading.Thread(target=_check_joined_photo, args=(hid, lead["id"], image), daemon=True).start()
         h = {**h, "status": lead["status"]}
     else:
         threading.Thread(target=_more_checks, args=(hid, image, mime), daemon=True).start()
@@ -1139,6 +1140,16 @@ def _run_road(job, hid, image, mime, audio, audio_mime, lang):
     for s in job["steps"]:
         s["done"] = True
     return {**_hazard_card(h, lang), "gn": h.get("gn", "")}
+
+
+def _check_joined_photo(hid: str, lead_id: str, image: bytes) -> None:
+    """A report that joined another one within 50 m: is its photo already on the web? It must not count as a witness then."""
+    if not T.VISION_ON:
+        return
+    res = T.web_check(image)
+    _patch_hazard(hid, {"web_check": res})
+    if (res or {}).get("found"):
+        hz.joined_photo_from_web(lead_id, hid)
 
 
 def _more_checks(hid: str, image: bytes, mime: str, strong: bool = False) -> None:
@@ -1979,7 +1990,7 @@ def _checks(h: dict, lang: str) -> dict:
         return {"sees": tw("chk_none", lang) if x["hazard_type"] == "none" else _type_label(x["hazard_type"], lang),
                 "none": x["hazard_type"] == "none", "confidence": x.get("confidence"), "evidence": tx(x.get("evidence"))}
     second, ev, web = h.get("second"), h.get("evidence") or {}, h.get("web_check") or {}
-    return {"source": h.get("source") or "resident", "phones": max(len(h.get("devices") or []), 1), "sightings": h.get("sightings") or 1,
+    return {"source": h.get("source") or "resident", "phones": max(len(h.get("devices") or []) - len(h.get("joined_web") or []), 1), "joined_web": len(h.get("joined_web") or []), "sightings": h.get("sightings") or 1,
             "gemini": view(h.get("ai")), "gemini_state": h.get("assessment_status"), "roar": view(second), "roar_on": ROAR.is_on(),
             "roar_failed": bool((second or {}).get("failed")), "agrees": (second or {}).get("agrees") or "", "doubt": bool(h.get("doubt")),
             "test_run": bool(h.get("test_run")), "rain": ev.get("rain"), "nbri": ev.get("nbri"), "nearby": ev.get("nearby"),
@@ -1992,7 +2003,7 @@ def officer_pulse(authorization: str | None = Header(None)):
     list only when it changed, so a new report shows up at once without heavy traffic."""
     o = _officer(authorization)
     mine = lambda x: _in_gn(x, o["gn"])
-    parts = [[h["id"], h["status"], h.get("updated_at"), h.get("sightings"), bool(h.get("second")), bool(h.get("evidence")), h.get("doubt"), bool(h.get("web_check"))]
+    parts = [[h["id"], h["status"], h.get("updated_at"), h.get("sightings"), bool(h.get("second")), bool(h.get("evidence")), h.get("doubt"), bool(h.get("web_check")), len(h.get("joined_web") or [])]
              for h in hz.list_hazards() if mine(h)]
     parts += [[a["id"], a.get("status")] for a in list_alerts() if mine(a)]
     parts += [[r.get("id"), r.get("status"), r.get("level"), r.get("assessment_status"), len(r.get("history") or [])] for r in load_reports() if mine(r)]
