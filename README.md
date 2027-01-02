@@ -175,7 +175,7 @@ pytest
 
 ## Tests
 
-`pytest` runs **82 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
+`pytest` runs **113 tests** in a few seconds, and GitHub Actions runs them on every push (badge at the top), together with a build of the web app. Gemini and the internet are replaced by fakes, so the tests are free, never touch real data and need no API key.
 
 | File | What it checks |
 |---|---|
@@ -196,7 +196,7 @@ pytest
 python -m eval.run_eval
 ```
 
-Latest run (17 Dec 2026, 30 labelled photos: 6 our own, 9 from the web, 15 AI-generated, reported separately): Gemini found a sign in all 23 photos that had one (95% CI 86–100%, Wilson), named the right type in 21 of 23, and agreed with a person on photo quality 30/30, but raised a medium/high sign on 1 of the 3 photos with no sign. Our one before/after crack pair was judged wrongly, so the crack-change check is not relied on yet. That is why the AI only describes what it sees, and the level is set by fixed rules and confirmed by the GN officer. The next step is a larger set of field photos labelled by NBRI officers.
+Latest run (2 Jan 2027, `gemini-3.8-flash`, 33 labelled photos: 5 our own, 10 from the web, 18 AI-generated, reported separately): Gemini found a sign in all 26 photos that had one (95% CI 87–100%, Wilson), named the right type in 22 of 26, and agreed with a person on photo quality 33/33, but raised a medium/high sign on 1 of the 3 photos with no sign. None of our own 5 photos shows a strong sign, so that result rests on web and AI-generated photos. We have only two before/after crack pairs: Gemini saw growth in both and named the kind of change correctly in one, so the crack-change check is not relied on yet. That is why the AI only describes what it sees, and the level is set by fixed rules and confirmed by the GN officer. The next step is a larger set of field photos labelled by NBRI officers.
 
 **Cyclone Ditwah forecast test** (`eval/ditwah/`): using the real record of 140 DS divisions (92 reached Level 3) and the forecasts that were available a day ahead, a 100 mm-in-24-hours rule flagged 91 of the 92 red divisions before their red warning (95% CI 94–99.8%), a median of 32 hours ahead, and also flagged 32 of the 48 divisions that never went red. One storm only; not yet reviewed by NBRI.
 

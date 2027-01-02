@@ -78,6 +78,7 @@ def write_note(h: dict, f: dict) -> str:
     from google.genai import types
     import asyncio
     from core import ai
+    ai.spend("agent")
 
     def get_rain() -> dict:
         """Rain at the hazard in the last and next 24 hours, in mm."""

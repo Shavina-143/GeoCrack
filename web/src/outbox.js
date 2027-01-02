@@ -31,6 +31,14 @@ export function toForm(item) {
 }
 export async function keep(item) { await run('readwrite', s => s.put(item)); tell({}) }
 
+/* Runs once for the whole app (main.jsx), on every screen: waiting reports go out as soon as the signal is back. */
+export function startOutbox() {
+  const later = () => waiting().then(w => w.some(i => !i.refused) && flush())
+  later(); setInterval(later, 15000)
+  window.addEventListener('online', later)
+  document.addEventListener('visibilitychange', () => !document.hidden && later())
+}
+
 let busy = false
 export async function flush() {
   if (busy) return
@@ -55,11 +63,8 @@ export function useOutbox() {
   useEffect(() => {
     const load = e => { waiting().then(setItems); if (e?.detail?.sent) setSent(n => n + e.detail.sent) }
     load()
-    const later = () => waiting().then(w => w.length && flush())
-    later()
-    const id = setInterval(later, 30000)
-    window.addEventListener('gc-outbox', load); window.addEventListener('online', later)
-    return () => { clearInterval(id); window.removeEventListener('gc-outbox', load); window.removeEventListener('online', later) }
+    window.addEventListener('gc-outbox', load)
+    return () => window.removeEventListener('gc-outbox', load)
   }, [])
   return { items, sent }
 }

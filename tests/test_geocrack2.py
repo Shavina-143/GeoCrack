@@ -44,7 +44,8 @@ def road(app, monkeypatch):
     monkeypatch.delenv("ROAR_API_KEY", raising=False)
     hz._save([])
     yield client, api, sees
-    _until(lambda: all(h.get("evidence") for h in hz.list_hazards() if h.get("source") == "drive"))   # let the checks end
+    _until(lambda: all(h.get("evidence") for h in hz.list_hazards() if h.get("source") == "drive"),
+           timeout=25)   # let the checks end; they ask the live rain service, which may take up to 15 s
     hz._save([])
 
 
@@ -155,6 +156,33 @@ def test_the_officer_is_told_when_the_stronger_check_disagrees(road, monkeypatch
     assert client.get(f"/api/officer/hazard/{hid}", headers=auth(sup)).json()["checks"]["doubt"] is True
 
 
+def test_a_road_photo_copied_from_the_web_is_shown_to_the_officer(road, monkeypatch):
+    client, api, _ = road
+    from core import hazards as hz
+    asked = []
+    monkeypatch.setattr(api.T, "VISION_ON", True)
+    monkeypatch.setattr(api.T, "web_check", lambda image: asked.append(1) or {"full": 2, "partial": 1, "pages": [], "found": True})
+    sent = client.post("/api/road", files={"photo": ("r.jpg", JPEG, "image/jpeg")}, headers={"X-Device": "web-photo-phone"},
+                       data={"lat": "6.95", "lng": "80.79", "lang": "en"}).json()
+    assert "hazard_id" in sent, sent
+    hid = sent["hazard_id"]
+    _until(lambda: (hz.get(hid) or {}).get("web_check") and (hz.get(hid) or {}).get("evidence"), timeout=25)
+    sup = login(client, "4821").json()["token"]
+    checks = client.get(f"/api/officer/hazard/{hid}", headers=auth(sup)).json()["checks"]
+    assert checks["web_found"] == 3 and checks["web_checked"] is True
+    drive = _look(client, ROAD)["id"]                             # Drive Mode took this photo itself: not looked up
+    _until(lambda: (hz.get(drive) or {}).get("evidence"), timeout=25)
+    assert len(asked) == 1
+
+
+def test_an_officers_alert_never_looks_like_an_nbri_warning():
+    from core.messages import area_alert_message
+    for lang in ("en", "si", "ta"):
+        last = area_alert_message(lang, "Badulla").rstrip(".").split(". ")[-1]
+        assert "NBRI" in last, lang
+    assert area_alert_message("en", "Badulla").endswith("not an official NBRI warning.")
+
+
 # ---------- the officer's screen ----------
 
 def test_the_queue_changes_as_soon_as_a_hazard_arrives(road):
@@ -202,6 +230,109 @@ def test_a_busy_answer_from_vertex_ai_does_not_switch_the_ai_off(monkeypatch):
     assert not ai._key_problem(errors.ClientError(429, {"error": {"status": "RESOURCE_EXHAUSTED"}}))
     assert ai._call_gemini_models(["x"]).text == "{}"
     assert len(set(asked)) == 2                                     # the busy model was retried, then the next one answered
+
+
+def test_paid_ai_stops_at_the_daily_limit(monkeypatch):
+    import pytest
+    from core import ai, drive
+    monkeypatch.setattr(ai, "USE_VERTEX", True)
+    monkeypatch.setattr(ai, "DAY_LIMIT_USD", 0.002)
+    monkeypatch.setattr(ai, "spent", {"day": "", "usd": 0.0, "saved": 0.0})
+    for _ in range(3):
+        ai.spend("quick")
+    with pytest.raises(ai.KeysResting):
+        ai.spend("quick")
+    monkeypatch.setattr(ai, "client", None)                  # the limit must stop the photo before Google is asked
+    with pytest.raises(ai.KeysResting):
+        drive.quick_look(b"x")
+    ai.spent["day"] = "2020-01-01"                           # a new day starts at 0 again
+    ai.spend("quick")
+    monkeypatch.setattr(ai, "USE_VERTEX", False)
+    for _ in range(9):
+        ai.spend("check")                                    # the free key is not counted
+    assert ai.spent["usd"] < 0.001
+
+
+def test_the_daily_limit_survives_a_restart(monkeypatch, tmp_path):
+    import pytest
+    from core import ai
+    monkeypatch.setattr(ai, "USE_VERTEX", True)
+    monkeypatch.setattr(ai, "DAY_LIMIT_USD", 0.1)
+    monkeypatch.setattr(ai, "SPENT_FILE", tmp_path / "ai_spend.json")
+    fresh = lambda: monkeypatch.setattr(ai, "spent", {"day": "", "usd": 0.0, "saved": 0.0})
+    fresh()
+    for _ in range(9):
+        ai.spend("check")                                    # $0.054, so it is saved once
+    fresh()                                                  # the server slept and woke up
+    ai.spend("check")
+    assert ai.spent["usd"] == pytest.approx(0.06)
+    for _ in range(6):
+        ai.spend("check")
+    with pytest.raises(ai.KeysResting):
+        ai.spend("check")
+    ai.SPENT_FILE.write_text("broken", encoding="utf-8")     # a damaged file must not stop the app
+    fresh()
+    ai.spend("check")
+
+
+def test_a_slow_first_model_does_not_hold_up_the_driver(monkeypatch):
+    import time
+    from types import SimpleNamespace as N
+    from core import ai, drive
+    monkeypatch.setattr(ai, "USE_VERTEX", False)
+    monkeypatch.setattr(drive, "QUICK_MODELS", ["slow", "fast"])
+    monkeypatch.setattr(drive, "SLOW_S", 0.1)
+    asked = []
+
+    def answer(model, **k):
+        asked.append(model)
+        time.sleep(2 if model == "slow" else 0)
+        return N(text='{"image_usable": true, "hazard_type": "none", "confidence": 0.9}')
+    monkeypatch.setattr(ai, "client", N(models=N(generate_content=answer)))
+    t = time.time()
+    assert drive.quick_look(b"x")["model"] == "fast" and time.time() - t < 1
+    monkeypatch.setattr(drive, "QUICK_MODELS", ["fast", "slow"])
+    asked.clear()
+    assert drive.quick_look(b"x")["model"] == "fast" and asked == ["fast"]      # a quick answer costs one call only
+
+
+def test_the_chat_never_repeats_a_report_nobody_has_checked(monkeypatch):
+    from core import alerts, assistant, rainfall, storage
+    rep = {"id": "r-1", "lat": 7.0, "lng": 80.7, "level": "red", "status": "new", "gn_alert_id": "a-1", "taken_at": "2027-01-02T10:00"}
+    monkeypatch.setattr(storage, "load_reports", lambda: [rep])
+    monkeypatch.setattr(rainfall, "get_rainfall", lambda *a: {})
+    said = {}
+    for state in ("awaiting_gn", "confirmed", "dismissed"):
+        monkeypatch.setattr(alerts, "list_alerts", lambda *a, s=state: [{"id": "a-1", "status": s}])
+        area = next(f for f in assistant._resident_tools({"lat": 7.0, "lng": 80.7, "gn": {}}) if f.__name__ == "area_status")()
+        said[state] = (bool(area["latest_checked_report_within_1km"]), area["reports_waiting_for_the_officer_within_1km"])
+    assert said == {"awaiting_gn": (False, 1), "confirmed": (True, 0), "dismissed": (False, 0)}
+
+
+def test_a_slow_chat_answer_does_not_stop_the_server(app, monkeypatch):
+    """The answer runs in its own thread, each question is limited per phone, and the limit still gives the 117 answer."""
+    import threading
+    client, api = app
+    from core import assistant, trust
+    main, used = threading.get_ident(), []
+
+    def answer(*a, **k):
+        import asyncio
+        asyncio.run(asyncio.sleep(0))                 # ADK needs this; it fails when the server's own loop is running here
+        used.append(threading.get_ident())
+        return "ok"
+    monkeypatch.setattr(assistant, "ask", answer)
+    monkeypatch.setattr(api, "CHAT_LIMIT", 2)
+    trust._hits.clear()
+    got = [client.post("/api/chat", json={"role": "resident", "lang": "en", "question": "hi"}, headers={"X-Device": "chat-phone"}).json()["answer"] for _ in range(3)]
+    assert got[:2] == ["ok", "ok"] and "117" in got[2] and len(used) == 2
+
+
+def test_words_are_sent_compressed():
+    from fastapi.testclient import TestClient
+    import api
+    r = TestClient(api.app).get("/api/labels?lang=ta", headers={"Accept-Encoding": "gzip"})
+    assert r.headers.get("content-encoding") == "gzip" and r.json()["lg_title"]
 
 
 def test_an_empty_answer_is_asked_once_more(monkeypatch):

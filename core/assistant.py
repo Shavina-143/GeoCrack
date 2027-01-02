@@ -82,6 +82,10 @@ RULES = (
     "- Answer ONLY from the tool results. Call the tools you need; never guess numbers, places or times.\n"
     "- NEVER say a place or person is safe, even if asked. The lowest result is 'no warning signs seen - keep "
     "watching'. If someone is in danger, tell them to move to a safe place and call 117.\n"
+    "- A report that no officer has checked is NOT a warning. Never give its level or tell people to leave because of it; "
+    "you may only say that a report near them is waiting for the officer.\n"
+    "- If the person describes a landslide warning sign at their own place, tell them first to keep away from that slope "
+    "and go to a safe place, then to report it with a photo and call 117 if they are in danger.\n"
     "- You cannot confirm, dismiss, send or change anything. Point people to the app's buttons instead.\n"
     "- If the question is not about landslides, warning signs, reports, rain, roads or safety contacts, "
     "say politely that you can only help with landslide reporting.\n"
@@ -128,15 +132,23 @@ def _resident_tools(ctx: dict) -> list:
 
     def area_status() -> dict:
         """Warning level for the place the resident chose: the official NBRI level for its DS division,
-        the latest GeoCrack report level near it, and rain in the last 24 hours."""
+        the latest report near it that a GN officer has checked, how many reports still wait for the officer,
+        and rain in the last 24 hours."""
+        from core.alerts import list_alerts
         from core.geo import distance_km
         from core.rainfall import get_rainfall
         near = [r for r in load_reports() if r.get("lat") is not None and lat is not None
                 and distance_km(lat, lng, r["lat"], r["lng"]) <= 1.0]
         near.sort(key=lambda r: r.get("taken_at", ""))
+        decided = {a["id"]: a.get("status") for a in list_alerts()}
+        over = ("dismissed", "closed", "fixed")
+        near = [r for r in near if r.get("status") not in over and not r.get("dismissed")
+                and r.get("verification_status") != "rejected" and decided.get(r.get("gn_alert_id")) != "dismissed"]
+        checked = [r for r in near if r.get("status") in ("visited", "monitoring") or decided.get(r.get("gn_alert_id")) == "confirmed"]
         rain = get_rainfall(lat, lng) if lat is not None else {}
         return {"place": gn, "nbri": _bulletin_rows(gn.get("district", ""), gn.get("ds", "")),
-                "latest_report_within_1km": _short(near[-1]) if near else None,
+                "latest_checked_report_within_1km": _short(checked[-1]) if checked else None,
+                "reports_waiting_for_the_officer_within_1km": len(near) - len(checked),
                 "rain_last_24h_mm": rain.get("rain_24h"), "rain_source": rain.get("source")}
 
     def advice_for_level(level: str) -> dict:
@@ -331,6 +343,33 @@ def _system(role: str, lang: str, ctx: dict) -> str:
 
 
 USE_ADK = os.getenv("BIMSANNA_USE_ADK", "1") == "1"
+THINKING = os.getenv("GEMINI_CHAT_THINKING", "LOW")           # the answers come from the tools, so little thinking is enough
+_login = None
+
+
+def _model():
+    """ADK makes a new Google client for every question. Sharing one sign-in saves it from signing in again each time."""
+    global _login
+    name = ai._active_model or ai.MODEL
+    if not ai.USE_VERTEX:
+        return name
+    from google.adk.models.google_llm import Gemini
+    if _login is None:
+        import google.auth
+        _login = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])[0]
+    return Gemini(model=name, client_kwargs={"credentials": _login})
+
+
+def warm_up() -> None:
+    """Loads ADK and signs in before the first question (loading takes about half a minute on a small server)."""
+    try:
+        import google.adk.runners  # noqa: F401
+        from google.auth.transport.requests import Request
+        _model()
+        if _login is not None and not _login.valid:
+            _login.refresh(Request())
+    except Exception as e:
+        print(f"assistant warm-up: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]) -> str:
@@ -339,8 +378,11 @@ def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]
     from google.adk.runners import InMemoryRunner
 
     tools = _officer_tools(ctx) if role == "officer" else _resident_tools(ctx)
-    agent = Agent(name=f"geocrack_{role}", model=ai._active_model or ai.MODEL,
-                  description="GeoCrack landslide assistant", instruction=_system(role, lang, ctx), tools=tools)
+    ai.spend("chat")
+    agent = Agent(name=f"geocrack_{role}", model=_model(), description="GeoCrack landslide assistant",
+                  instruction=_system(role, lang, ctx), tools=tools,
+                  generate_content_config=types.GenerateContentConfig(
+                      thinking_config=types.ThinkingConfig(thinking_level=THINKING)) if THINKING else None)
     runner = InMemoryRunner(agent=agent, app_name="geocrack")
     user_id, session_id = "user", uuid.uuid4().hex
     import asyncio
@@ -428,7 +470,7 @@ def fixed_answer(role: str, key: str | None, lang: str, ctx: dict) -> str | None
             nb = st.get("nbri") or {}
             lvl = nb.get("level_for_this_area")
             lvl = lvl if lvl and lvl != "No NBRI warning" else _fx("no_nbri", lang)
-            rep = st.get("latest_report_within_1km")
+            rep = st.get("latest_checked_report_within_1km")
             raw = next((r.get("level") for r in [rep] if rep), None)
             parts = [_fx("nbri_level", lang, ds=gn.get("ds") or gn.get("gn") or "-", lvl=lvl),
                      _fx("near_report", lang, lvl=next((lvl_name(k) for k, v in LEVEL_NAMES.items() if v == raw), raw))
@@ -492,12 +534,17 @@ def ask(role: str, question: str, lang: str = "en", context: dict | None = None,
         return text or "Sorry, I could not answer that. In an emergency call 117."
     except Exception as e:
         print(f"assistant: {type(e).__name__}: {e}", file=sys.stderr)
-        fixed = fixed_answer(role, question_key, lang, ctx)
-        if fixed:
-            return f"{_fx('busy', lang)}\n\n{fixed}" if role != "officer" else fixed
-        return {"si": "කණගාටුයි, දැන් පිළිතුරු දිය නොහැක. හදිසි අවස්ථාවකදී 117 අමතන්න.",
-                "ta": "மன்னிக்கவும், இப்போது பதிலளிக்க முடியவில்லை. அவசர நிலையில் 117 ஐ அழைக்கவும்.",
-                }.get(lang, "Sorry, I can't answer right now. In an emergency call 117.")
+        return without_ai(role, lang, ctx, question_key)
+
+
+def without_ai(role: str, lang: str, ctx: dict, question_key: str | None = None) -> str:
+    """The answer when Gemini is down, today's money is used up, or one phone asks too much."""
+    fixed = fixed_answer(role, question_key, lang, ctx)
+    if fixed:
+        return f"{_fx('busy', lang)}\n\n{fixed}" if role != "officer" else fixed
+    return {"si": "කණගාටුයි, දැන් පිළිතුරු දිය නොහැක. හදිසි අවස්ථාවකදී 117 අමතන්න.",
+            "ta": "மன்னிக்கவும், இப்போது பதிலளிக்க முடியவில்லை. அவசர நிலையில் 117 ஐ அழைக்கவும்.",
+            }.get(lang, "Sorry, I can't answer right now. In an emergency call 117.")
 
 
 if __name__ == "__main__":

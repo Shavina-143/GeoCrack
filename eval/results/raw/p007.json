@@ -3,19 +3,25 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "slope_bulge_or_slump",
-      "severity": "high",
-      "confidence": 0.95,
-      "evidence": "A large section of the hillside shows fresh reddish-brown exposed soil with a slumping slope profile."
+      "type": "fallen_rocks_or_soil",
+      "severity": "medium",
+      "confidence": 0.85,
+      "evidence": "Freshly exposed red soil and an eroded, slumped slope cut are visible along the steep embankment."
     },
     {
       "type": "leaning_tree_post_or_fence",
+      "severity": "low",
+      "confidence": 0.7,
+      "evidence": "Several tall palm trees are leaning outward along the slope, though their root plates appear mostly intact."
+    },
+    {
+      "type": "muddy_water",
       "severity": "medium",
-      "confidence": 0.9,
-      "evidence": "Several tall palm and broadleaf trees on the slope are visibly leaning sideways from ground movement."
+      "confidence": 0.8,
+      "evidence": "A trickle of turbid, muddy runoff water is carving a channel directly down the exposed soil slope."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 13.4,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 4.2,
+  "_model": "gemini-3.8-flash"
 }

@@ -3,25 +3,19 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "ground_crack",
-      "severity": "high",
-      "confidence": 0.99,
-      "evidence": "A massive deep chasm and ground failure has torn open the slope with large soil offsets."
-    },
-    {
       "type": "slope_bulge_or_slump",
       "severity": "high",
-      "confidence": 0.95,
-      "evidence": "Severe mass movement and slumping of earth are clearly visible across the hillside."
+      "confidence": 0.98,
+      "evidence": "A massive slope collapse and deep scarp have exposed underground utility pipes and displaced large volumes of earth towards buildings below."
     },
     {
       "type": "fallen_rocks_or_soil",
       "severity": "high",
       "confidence": 0.95,
-      "evidence": "Large amounts of displaced soil and debris have collapsed into the trench."
+      "evidence": "Large volumes of failed, fresh soil debris have washed and collapsed down the slope, burying the area around an excavator."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 12.1,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 2.9,
+  "_model": "gemini-3.8-flash"
 }

@@ -12,7 +12,9 @@ import io
 import json
 import os
 import sys
+import threading
 import time
+from pathlib import Path
 
 from dotenv import load_dotenv
 from google import genai
@@ -79,6 +81,46 @@ def _key_problem(e: Exception) -> bool:
 
 class KeysResting(RuntimeError):
     """Every Gemini key is resting after a quota/key error; callers use their no-AI fallback."""
+
+
+# Vertex AI is paid and the app is public, so the app stops asking when it has used about this much in one day (USD, our
+# own estimate from the prices of 1 Jan 2027; it starts again at 0 when the server restarts). 0 switches the limit off.
+# When it is reached every caller uses its no-AI path: reports still arrive and the officer checks them by hand.
+DAY_LIMIT_USD = float(os.getenv("AI_DAY_LIMIT_USD", "5"))
+PRICE = {"quick": 0.0006, "check": 0.006, "agent": 0.015, "voice": 0.004, "chat": 0.01}
+SPENT_FILE = Path("data/ai_spend.json")                      # so the count survives a server restart or sleep
+SAVE_EVERY_USD = 0.05
+spent = {"day": "", "usd": 0.0, "saved": 0.0}
+_spend_lock = threading.Lock()
+
+
+def _spent_before(today: str) -> float:
+    try:
+        old = json.loads(SPENT_FILE.read_text(encoding="utf-8"))
+        return float(old["usd"]) if old.get("day") == today else 0.0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0.0
+
+
+def spend(kind: str) -> None:
+    """Count one AI call; raises KeysResting when today's limit is used up. Only paid (Vertex AI) calls are counted."""
+    if not USE_VERTEX or DAY_LIMIT_USD <= 0:
+        return
+    with _spend_lock:
+        today = time.strftime("%Y-%m-%d")
+        if spent["day"] != today:
+            before = _spent_before(today)
+            spent.update(day=today, usd=before, saved=before)
+        if spent["usd"] + PRICE[kind] > DAY_LIMIT_USD:
+            raise KeysResting(f"today's AI spending limit (${DAY_LIMIT_USD:g}) is used up")
+        spent["usd"] += PRICE[kind]
+        if spent["usd"] - spent["saved"] >= SAVE_EVERY_USD:
+            try:
+                SPENT_FILE.parent.mkdir(exist_ok=True)
+                SPENT_FILE.write_text(json.dumps({"day": today, "usd": round(spent["usd"], 4)}), encoding="utf-8")
+                spent["saved"] = spent["usd"]
+            except OSError as e:
+                print("could not save today's AI spending:", e, file=sys.stderr)
 
 
 client = _new_client()
@@ -190,6 +232,7 @@ _active_model = MODEL
 def _call_gemini(contents, config=None, tries=2):
     """Try each API key in turn; a key whose allowance is used up (or that is rejected) rests for a while."""
     global client, _key_idx
+    spend("check")
     keys = max(1, len(API_KEYS))
     last = None
     for _ in range(keys):
@@ -414,8 +457,9 @@ HAZARD_PROMPT = (
 
 # What does not count as a road hazard. The quick look and Roar AI get the same rule, so their answers can be compared.
 NOT_HAZARDS = (
-    "Normal traffic, parked vehicles, people, animals, shadows, wet tar, small potholes, old surface cracks and road "
-    "works signs are not hazards: answer none."
+    "Normal traffic, parked vehicles, people, animals, shadows, small potholes, old surface cracks and road works signs are not "
+    "hazards: answer none. A road that is only wet from rain is not a hazard either, also when it shines, has puddles or has a "
+    "little water running along its edge: answer none. Flood water means water that covers the road so that its surface cannot be seen."
 )
 
 HAZARD_SCHEMA = {

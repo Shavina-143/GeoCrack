@@ -3,13 +3,13 @@
   "quality_issue": "none",
   "signs": [
     {
-      "type": "wall_or_floor_crack",
+      "type": "ground_crack",
       "severity": "low",
-      "confidence": 0.9,
-      "evidence": "A single crack is visible running along the concrete path or flooring alongside the building with no noticeable vertical offset."
+      "confidence": 0.85,
+      "evidence": "A longitudinal crack runs along the surface of the concrete outdoor walkway next to the slope without visible vertical offset."
     }
   ],
-  "scale_reference_visible": false,
-  "_seconds": 9.1,
-  "_model": "gemini-3.5-flash-lite"
+  "scale_reference_visible": true,
+  "_seconds": 4.9,
+  "_model": "gemini-3.8-flash"
 }

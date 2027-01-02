@@ -40,13 +40,13 @@ TEMPLATES = {
     },
     "yellow": {
         "en": "Watch: a small landslide warning sign or heavy rain at {place}. Keep watching the "
-              "spot, send a new photo if it changes, and follow NBRO warnings.",
+              "spot, send a new photo if it changes, and follow NBRI warnings.",
         "si": "විමසිලිමත් වන්න: {place} හි කුඩා නායයෑම් අනතුරු ලකුණක් හෝ අධික වර්ෂාවක් ඇත. "
-              "එම ස්ථානය දිගටම නිරීක්ෂණය කරන්න, වෙනස් වුවහොත් නව ඡායාරූපයක් එවන්න, NBRO "
+              "එම ස්ථානය දිගටම නිරීක්ෂණය කරන්න, වෙනස් වුවහොත් නව ඡායාරූපයක් එවන්න, NBRI "
               "අනතුරු ඇඟවීම් පිළිපදින්න.",
         "ta": "அவதானமாக இருங்கள்: {place} இல் சிறிய மண்சரிவு எச்சரிக்கை அறிகுறி அல்லது கனமழை "
               "உள்ளது. அந்த இடத்தைத் தொடர்ந்து கவனியுங்கள், மாற்றம் ஏற்பட்டால் புதிய புகைப்படம் "
-              "அனுப்புங்கள், NBRO எச்சரிக்கைகளைப் பின்பற்றுங்கள்.",
+              "அனுப்புங்கள், NBRI எச்சரிக்கைகளைப் பின்பற்றுங்கள்.",
     },
     "green": {
         "en": "No warning sign was found in this photo at {place}. Keep watching, and "
@@ -59,13 +59,16 @@ TEMPLATES = {
     "area": {
         "en": "Landslide warning for your area near {place}, confirmed by your Grama "
               "Niladhari. Be ready to move to the safe centre and follow your Grama "
-              "Niladhari's instructions.",
+              "Niladhari's instructions."
+              " This is your Grama Niladhari's notice, not an official NBRI warning.",
         "si": "{place} අසල ඔබේ ප්‍රදේශයට නායයෑම් අනතුරු ඇඟවීමක්, ඔබේ ග්‍රාම නිලධාරී විසින් "
               "තහවුරු කර ඇත. ආරක්ෂිත මධ්‍යස්ථානයට යාමට සූදානම්ව සිටින්න, ග්‍රාම "
-              "නිලධාරීගේ උපදෙස් පිළිපදින්න.",
+              "නිලධාරීගේ උපදෙස් පිළිපදින්න."
+              " මෙය ඔබේ ග්‍රාම නිලධාරීගේ දැන්වීමකි, නිල NBRI අනතුරු ඇඟවීමක් නොවේ.",
         "ta": "{place} அருகே உள்ள உங்கள் பகுதிக்கு மண்சரிவு எச்சரிக்கை, உங்கள் கிராம "
               "உத்தியோகத்தரால் உறுதிப்படுத்தப்பட்டது. பாதுகாப்பு நிலையத்திற்குச் செல்லத் "
-              "தயாராக இருங்கள், கிராம உத்தியோகத்தரின் அறிவுறுத்தல்களைப் பின்பற்றுங்கள்.",
+              "தயாராக இருங்கள், கிராம உத்தியோகத்தரின் அறிவுறுத்தல்களைப் பின்பற்றுங்கள்."
+              " இது உங்கள் கிராம உத்தியோகத்தரின் அறிவிப்பு, அதிகாரப்பூர்வ NBRI எச்சரிக்கை அல்ல.",
     },
 }
 

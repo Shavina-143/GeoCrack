@@ -5,11 +5,11 @@
     {
       "type": "ground_crack",
       "severity": "high",
-      "confidence": 0.99,
-      "evidence": "A very wide and deep ground crack is clearly visible cutting across the soil slope with noticeable vertical offset."
+      "confidence": 0.95,
+      "evidence": "A wide, deep ground fissure cuts through the earthen slope with noticeable displacement and freshly exposed soil edges."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 7.3,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 4.5,
+  "_model": "gemini-3.8-flash"
 }

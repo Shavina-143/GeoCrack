@@ -5,11 +5,11 @@
     {
       "type": "leaning_tree_post_or_fence",
       "severity": "low",
-      "confidence": 0.9,
-      "evidence": "A single prominent tree is leaning on the slope with intact surrounding ground."
+      "confidence": 0.85,
+      "evidence": "A mature tree is noticeably leaning downslope, but the surrounding soil and grass around its base remain intact with no exposed roots or ground cracks."
     }
   ],
   "scale_reference_visible": false,
-  "_seconds": 17.9,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 15.1,
+  "_model": "gemini-3.8-flash"
 }

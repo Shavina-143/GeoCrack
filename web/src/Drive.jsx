@@ -107,12 +107,15 @@ export default function Drive({ meta, onBack }) {
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
       c.toBlob(ok, 'image/jpeg', .75)
     })
+    let asked = 0                                                         // an older answer must not replace a newer one
+    const here = () => ({ lat: pos.current.lat, lng: pos.current.lng, lang, ...(heading.current !== null && { heading: heading.current }) })
+    const lookAhead = () => { const n = ++asked; return get('/api/drive/ahead', here()).then(r => n === asked && seen(r.ahead)).catch(() => {}) }
     const tick = async () => {
-      if (sending.current || !pos.current || document.hidden) return      // never two photos at once on a slow line
+      if (!pos.current || document.hidden) return
+      if (sending.current) return lookAhead()     // never two photos at once on a slow line, but warnings do not wait for the AI
       sending.current = true
       try {
-        const photo = await shot(), at = { lat: pos.current.lat, lng: pos.current.lng, lang }
-        if (heading.current !== null) at.heading = heading.current
+        const photo = await shot(), at = here(), n = ++asked
         if (!photo) seen((await get('/api/drive/ahead', at)).ahead)
         else {
           const f = new FormData(); f.append('photo', photo, 'road.jpg'); Object.entries(at).forEach(([k, v]) => f.append(k, v)); f.append('test', source === 'file')
@@ -120,11 +123,11 @@ export default function Drive({ meta, onBack }) {
           setMsg(r.state === 'ai_busy' ? 'dr_busy' : '')
           if (r.state !== 'ai_busy') setCount(n => n + 1)
           if (['reported', 'joined'].includes(r.state)) setLast({ ...r, at: Date.now() })
-          seen(r.ahead)
+          if (n === asked) seen(r.ahead)
         }
       } catch (e) {
         setMsg(!e.status ? 'dr_offline' : e.status === 429 ? 'dr_limit_hit' : 'dr_busy')
-        if (e.status) get('/api/drive/ahead', { lat: pos.current.lat, lng: pos.current.lng, heading: heading.current ?? undefined, lang }).then(r => seen(r.ahead)).catch(() => {})
+        if (e.status) lookAhead()
       }
       sending.current = false
     }

@@ -44,17 +44,10 @@ It must end with `READY`. To use it in the app on your computer, add these three
 hour (900 photos) is about $0.54. Each hazard that gets the stronger check adds about $0.006. A $10 a month budget alert named
 "GeoCrack AI, 10 USD a month" is on for `geocrack-519318`, with emails at 50%, 90% and 100%. It does **not** stop the spending.
 
-**On the live site (only when we decide to go live).** The first command is run by the owner of `geocrack-519318`, the second
-by the owner of the live project:
+Two limits do stop it: the app stops asking Gemini after about $5 a day (`AI_DAY_LIMIT_USD`, 0 = no limit), and a Google
+**spend cap** on the project, which you set by hand (first page of [GO_LIVE.md](GO_LIVE.md)).
 
-```powershell
-gcloud.cmd projects add-iam-policy-binding geocrack-519318 --member="serviceAccount:SA" --role="roles/aiplatform.user"
-gcloud.cmd run services update geocrack --project=involuted-forge-503307-s2 --region asia-south1 --update-env-vars GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=geocrack-519318,GOOGLE_CLOUD_LOCATION=global
-```
-
-- **Test:** send one photo, then `https://…/api/health` shows `"gemini": "Vertex AI"`.
-- If the log says a model is **not found**, set `GEMINI_MODEL` to one that Model Garden in the Cloud console lists, or undo.
-- **Undo:** `gcloud.cmd run services update geocrack --project=involuted-forge-503307-s2 --region asia-south1 --update-env-vars GOOGLE_GENAI_USE_VERTEXAI=false`
+**On the live site:** follow [GO_LIVE.md](GO_LIVE.md).
 
 ## 2. Cloud Vision: is this photo already on the web?
 

@@ -5,11 +5,17 @@
     {
       "type": "wall_or_floor_crack",
       "severity": "medium",
-      "confidence": 0.9,
-      "evidence": "There is a significant crack and break in the concrete foundation and steps leading to the building."
+      "confidence": 0.85,
+      "evidence": "Severe fracturing and downward displacement are visible along the concrete foundation apron and plinth at the corner between the two brick structures."
+    },
+    {
+      "type": "muddy_water",
+      "severity": "low",
+      "confidence": 0.75,
+      "evidence": "Rain runoff mixed with reddish-brown mud and saturated soil is pooling and flowing across the ground near the structure."
     }
   ],
   "scale_reference_visible": true,
-  "_seconds": 12.5,
-  "_model": "gemini-3.5-flash-lite"
+  "_seconds": 3.8,
+  "_model": "gemini-3.8-flash"
 }
