@@ -106,6 +106,7 @@ def _install_fakes():
     import core.news as N
     N.get_landslide_news = lambda *a, **k: []
     import core.assistant as AS
+    AS.real_ask = getattr(AS, "real_ask", AS.ask)
     AS.ask = lambda *a, **k: "(test answer)"
 
 

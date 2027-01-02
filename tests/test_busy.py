@@ -102,3 +102,27 @@ def test_no_internet_is_never_shown_as_no_danger():
     home = (src / "Home.jsx").read_text(encoding="utf-8")
     assert "hub_lv_${overall}" in home and "!wr.ok" in home and "'hub_lv_0'" in home
     assert "(!lvl && !!wr.pending)" in home, "while the official warnings are still being fetched, Home says loading"
+
+
+def test_chat_never_keeps_a_person_waiting(app, monkeypatch):
+    """Found on 2 January 2027: 'I see a new crack, what should I do?' took 20 seconds online and had no limit."""
+    from core import ai, assistant as A
+    asked = []
+
+    def adk(role, q, lang, ctx, history, model=None):
+        asked.append(model)
+        time.sleep(3 if model == ai.MODEL else .05)
+        return f"from {model}"
+    monkeypatch.setattr(A, "USE_ADK", True)
+    monkeypatch.setattr(A, "_ask_adk", adk)
+    monkeypatch.setattr(A, "CHAT_SLOW_S", .2)
+    t = time.monotonic()
+    assert A.real_ask("resident", "a crack", "en", {}) == f"from {ai.FALLBACK_MODELS[0]}"
+    assert time.monotonic() - t < 2 and asked[0] == ai.MODEL
+
+    monkeypatch.setattr(A, "_ask_adk", lambda *a: time.sleep(3))
+    monkeypatch.setattr(A, "CHAT_LIMIT_S", .6)
+    t = time.monotonic()
+    for lang in ("en", "si", "ta"):
+        assert "117" in A.real_ask("resident", "a crack", lang, {})
+    assert time.monotonic() - t < 2.9, "nobody answers: the app's own words, in time"

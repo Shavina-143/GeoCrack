@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import uuid
 from datetime import datetime
 
@@ -345,12 +346,13 @@ def _system(role: str, lang: str, ctx: dict) -> str:
 USE_ADK = os.getenv("BIMSANNA_USE_ADK", "1") == "1"
 THINKING = os.getenv("GEMINI_CHAT_THINKING", "LOW")           # the answers come from the tools, so little thinking is enough
 _login = None
+CHAT_SLOW_S, CHAT_LIMIT_S = 7, 22       # no answer after 7 s: a second, faster model is asked too; after 22 s the app answers from its own data
 
 
-def _model():
+def _model(name: str | None = None):
     """ADK makes a new Google client for every question. Sharing one sign-in saves it from signing in again each time."""
     global _login
-    name = ai._active_model or ai.MODEL
+    name = name or ai._active_model or ai.MODEL
     if not ai.USE_VERTEX:
         return name
     from google.adk.models.google_llm import Gemini
@@ -372,14 +374,15 @@ def warm_up() -> None:
         print(f"assistant warm-up: {type(e).__name__}: {e}", file=sys.stderr)
 
 
-def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]) -> str:
+def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict], model: str | None = None) -> str:
     """The same assistant as a Google ADK agent: Agent(model, instruction, tools) + InMemoryRunner."""
     from google.adk.agents import Agent
     from google.adk.runners import InMemoryRunner
 
+    t0 = time.monotonic()
     tools = _officer_tools(ctx) if role == "officer" else _resident_tools(ctx)
     ai.spend("chat")
-    agent = Agent(name=f"geocrack_{role}", model=_model(), description="GeoCrack landslide assistant",
+    agent = Agent(name=f"geocrack_{role}", model=_model(model), description="GeoCrack landslide assistant",
                   instruction=_system(role, lang, ctx), tools=tools,
                   generate_content_config=types.GenerateContentConfig(
                       thinking_config=types.ThinkingConfig(thinking_level=THINKING)) if THINKING else None)
@@ -389,13 +392,15 @@ def _ask_adk(role: str, question: str, lang: str, ctx: dict, history: list[dict]
     asyncio.run(runner.session_service.create_session(app_name="geocrack", user_id=user_id, session_id=session_id))
     earlier = "\n".join(f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['text']}" for h in history[-6:])
     text = (f"Earlier in this chat:\n{earlier}\n\nNew question: {question}" if earlier else question)
-    answer = ""
+    answer, looked_up = "", 0
     for event in runner.run(user_id=user_id, session_id=session_id,
                             new_message=types.Content(role="user", parts=[types.Part(text=text)])):
+        looked_up += len(event.get_function_calls() or [])
         if event.is_final_response() and event.content and event.content.parts:
             answer = "".join(p.text or "" for p in event.content.parts).strip()
     if not answer:
         raise RuntimeError("ADK agent gave no answer")
+    print(f"assistant: {model or 'model'} answered in {time.monotonic() - t0:.1f}s, {looked_up} facts looked up", flush=True)
     return answer
 
 
@@ -516,9 +521,14 @@ def ask(role: str, question: str, lang: str = "en", context: dict | None = None,
     ctx = context or {}
     if USE_ADK:
         try:
-            return _ask_adk(role, question, lang, ctx, history or [])
+            return ai.first_answer(lambda m: _ask_adk(role, question, lang, ctx, history or [], m),
+                                   [ai.MODEL, *ai.FALLBACK_MODELS], CHAT_SLOW_S, CHAT_LIMIT_S,
+                                   stop=lambda e: isinstance(e, (ImportError, ai.BudgetStop)))
         except ImportError:
             pass                                    # google-adk not installed: plain Gemini below
+        except (TimeoutError, ai.BudgetStop) as e:  # a person is waiting: no second round
+            print(f"assistant: {type(e).__name__} - answering without AI", file=sys.stderr)
+            return without_ai(role, lang, ctx, question_key)
         except Exception as e:
             print(f"assistant (ADK): {type(e).__name__}: {e} - trying plain Gemini", file=sys.stderr)
     tools = _officer_tools(ctx) if role == "officer" else _resident_tools(ctx)
