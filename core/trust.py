@@ -8,7 +8,7 @@ They are shown on the officer's card next to the report, so the officer can call
     web_check(image)          Google Cloud Vision web detection: is this photo already on the web?
     recaptcha_score(token)    Google reCAPTCHA: likely a person (1.0) or a script (0.0)
     allow(key, n, seconds)    simple limit per device, e.g. 6 reports an hour without an account
-    device_key(device, ip)    a salted hash; the raw device id and IP are never stored
+    device_key(device, ip)    a fingerprint made with a secret key; the raw device id and IP are never stored
     record(reports, ...)      earlier reports from the same device or account, and how many were dismissed
 
 Google services are optional: each one is used only when its setting is present, so the app
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import io
 import os
 import threading
@@ -29,7 +30,8 @@ from collections import defaultdict, deque
 
 import requests
 
-SALT = os.getenv("BIMSANNA_SALT", "bimsanna-prototype-salt")
+from core import keys
+
 VISION_ON = os.getenv("VISION_WEB_CHECK", "").strip().lower() in ("1", "true", "yes")
 VISION_KEY = os.getenv("VISION_API_KEY", "").strip()
 RECAPTCHA_SITE_KEY = os.getenv("RECAPTCHA_SITE_KEY", "").strip()
@@ -158,7 +160,7 @@ def reset_limits() -> None:
 
 def device_key(device: str | None, ip: str | None) -> str | None:
     raw = (device or "").strip()[:64] or (f"ip:{ip}" if ip else "")
-    return hashlib.sha256(f"{SALT}|{raw}".encode()).hexdigest()[:16] if raw else None
+    return hmac.new(keys.device_key(), raw.encode(), hashlib.sha256).hexdigest()[:16] if raw else None
 
 
 def record(reports: list[dict], device: str | None, user_id: str | None, exclude_id: str | None = None) -> dict:

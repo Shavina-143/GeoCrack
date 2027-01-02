@@ -230,6 +230,7 @@ def meta():
         "main_questions": {"resident": ["R1", "R3", "R5"], "officer": ["G1", "G2", "G4"]},
         "officer_pin_required": True,
         "officer_login_on": bool(_officer_accounts()),
+        "signup_on": U.signup_on(),
         "road_blockages": list(hz_BLOCKAGES), "road_types": list(hz_TYPES),
         "emergency": [{"number": n["number"]} for n in EMERGENCY_NUMBERS],
         # Google services that are switched on (public values only)
@@ -395,6 +396,8 @@ def api_gn_list(district: str, ds: str, lang: str = "en"):
 
 @app.post("/api/signup/code")
 async def signup_code(req: Request):
+    if not U.signup_on():                 # the server has no secret key for NIC numbers: reports still work
+        raise HTTPException(503, "signup_off")
     b = await req.json()
     if not (b.get("name", "").strip() and U.valid_nic(b.get("nic", "")) and U.valid_phone(b.get("phone", ""))):
         raise HTTPException(400, "check name, NIC and phone")
@@ -425,7 +428,7 @@ async def signup(req: Request):
         u = U.register(b.get("name", ""), b.get("nic", ""), b.get("phone", ""), area.get("gn") or "",
                        area.get("ds") or "", area.get("district") or "", b.get("lang", "si"))
     except ValueError as e:
-        raise HTTPException(400, f"bad_{e}")
+        raise HTTPException(503, "signup_off") if str(e) == "signup_off" else HTTPException(400, f"bad_{e}")
     return _session(u)
 
 
@@ -446,7 +449,7 @@ async def my_area(req: Request, authorization: str | None = Header(None)):
 @app.post("/api/demo_signin")
 async def demo_signin(req: Request):
     b = await req.json()
-    u = U.register("Demo resident", "200012345678", "0771234567", "Mahawattagama", "Hali-Ela",
+    u = U.register("Demo resident", U.DEMO_NIC, "0771234567", "Mahawattagama", "Hali-Ela",
                    "Badulla", b.get("lang", "si"), keep_token=True)   # a second judge must not sign out the first
     return _session(u)
 
@@ -2893,6 +2896,7 @@ def _mark_legacy() -> dict:
 
 try:
     _mark_legacy()
+    U.protect_old_hashes()
 except Exception:
     traceback.print_exc()
 threading.Thread(target=_housekeeping, daemon=True, name="housekeeping").start()

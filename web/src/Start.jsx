@@ -55,7 +55,7 @@ export function LoginPage({ lang, setLang, meta, saved, onContinue, onEmergency,
           </div>
           <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className="login-form">
             {tab === 'citizen' && saved?.token ? <><h2>{t('lg_citizen_h')}</h2><button className="btn primary big" onClick={onContinue}><Ic n="person" /> {t('lg_continue').replace('{p}', saved.name)}</button></>
-              : tab === 'citizen' ? <CitizenLogin sms={meta?.sms} onDone={onCitizen} /> : <OfficerLogin onDone={onOfficer} />}
+              : tab === 'citizen' ? <CitizenLogin sms={meta?.sms} off={meta?.signup_on === false} onDone={onCitizen} /> : <OfficerLogin onDone={onOfficer} />}
           </div>
         </section>
       </div>
@@ -67,7 +67,7 @@ const NIC_OK = s => /^(\d{9}[vVxX]|\d{12})$/.test(s.trim())
 const PHONE_OK = s => /^(\+94|0)7\d{8}$/.test(s.replace(/[\s-]/g, ''))
 
 /* Three fields, once. The code proves the phone number; after that the phone keeps only a session token. */
-function CitizenLogin({ sms, onDone }) {
+function CitizenLogin({ sms, off, onDone }) {
   const { t, lang } = useT()
   const [f, setF] = useState({ name: '', nic: '', phone: '', agree: false })
   const [code, setCode] = useState('')
@@ -106,6 +106,13 @@ function CitizenLogin({ sms, onDone }) {
       <input className="input" name={k} value={f[k]} onChange={set(k)} aria-invalid={!!errs[k]} aria-describedby={errs[k] ? `err-${k}` : undefined} {...extra} />
       {errs[k] && <span className="field-err" id={`err-${k}`}><Ic n="warn" /> {t(errs[k])}</span>}</label>)
 
+  if (off) return (                                  // the server has no secret key for NIC numbers: never ask for one
+    <div className="login-off">
+      <h2>{t('lg_citizen_h')}</h2>
+      <p className="notice" role="status"><Ic n="lock" /> {t('signup_off')}</p>
+      {err && <p className="notice bad" role="alert"><Ic n="warn" /> {err}</p>}
+      <button type="button" className="btn ghost" onClick={demo} disabled={busy}><Ic n="demo" /> {t('lg_demo')}</button>
+    </div>)
   if (sent) return (
     <form onSubmit={verify}>
       <h2>{t('lg_code_h')}</h2>
