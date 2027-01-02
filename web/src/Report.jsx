@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { captcha, get, postForm, waitForJob } from './api'
-import { CallBack, PhotoPicker, Progress, VoiceNote } from './common'
+import { CallBack, PhotoPicker, Progress, ShareWhatsApp, VoiceNote } from './common'
 import { Ic } from './icons'
 import { useT } from './i18n'
 import { keep, toForm, useOutbox } from './outbox'
@@ -89,6 +89,7 @@ export default function Report({ step, go, w, demo, onSent }) {
       <div className="flow-end">
         <button className="btn primary big" onClick={() => go('reports')}>{t('nav_mine')}</button>
         <button className="btn big" onClick={again}>{t('rp_another')}</button>
+        {out.result && !danger && <ShareWhatsApp code={w.where?.gn?.gn_code} label={t('po_tell')} className="btn big" />}
       </div>
       {out.offline && box.items.length > 0 && <NoSignal where={w.where} note={note} />}
     </div>)

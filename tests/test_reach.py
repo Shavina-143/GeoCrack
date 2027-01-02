@@ -113,3 +113,64 @@ def test_a_link_works_for_three_days_or_until_it_is_ended(app):
     assert client.get(gn["try_link"], follow_redirects=False).headers["location"] == f"/report?src=sms-{HATTON_CODE}&at={HATTON_CODE}"
     client.post(f"/api/officer/sms/{gn['id']}/end", headers=auth(sup))
     client.post(f"/api/officer/shelters/{c['id']}/closed", headers=auth(sup))
+
+
+# ---------- posters ----------
+
+def read_back(svg):
+    """The black squares of the SVG, as a grid."""
+    import re
+    n = int(re.search(r'viewBox="0 0 (\d+)', svg)[1])
+    on = {(int(x), int(y)) for x, y in re.findall(r"M(\d+) (\d+)h1v1h-1z", svg)}
+    return [[(x, y) in on for x in range(n)] for y in range(n)]
+
+
+def test_the_poster_has_a_correct_qr_code_and_all_three_languages(app):
+    import html
+    import re
+
+    import qrcode
+    from core import reach as R
+    client, _ = app
+    r = client.get(f"/poster/{HATTON_CODE}", headers={"host": "geocrack.example.lk", "x-forwarded-proto": "https"})
+    link = f"https://geocrack.example.lk/report?src=qr-{HATTON_CODE}"
+    svg = re.search(r"<svg.*?</svg>", r.text)[0]
+    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_Q, border=4)
+    q.add_data(link)
+    q.make(fit=True)
+    grid = read_back(svg)
+    assert grid == q.get_matrix() and not any(grid[0]) and not any(row[3] for row in grid)      # white edge of 4
+    for lang in ("si", "ta", "en"):
+        assert all(line in html.unescape(r.text) for line in R.POSTER[lang])
+    assert "Hatton South" in r.text and "Not a government service" in r.text
+    assert client.get("/poster/LK0000000").status_code == 404
+
+
+def test_one_poster_for_every_gn_division_of_a_ds(app):
+    from core.geo import areas_in
+    client, _ = app
+    n = len(areas_in("Nuwara Eliya", "Norwood"))
+    page = client.get("/poster/Nuwara Eliya|Norwood").text
+    assert n > 5 and page.count("<section class=sheet>") == n and len(set(__import__("re").findall(r"LK\d{7}", page))) == n
+
+
+# ---------- counts ----------
+
+def test_visits_are_counted_as_numbers_only_for_seven_days(app):
+    import json
+    from datetime import date
+
+    from core import reach as R
+    client, _ = app
+    sup, hat = officers(client)
+    R.FILE.unlink(missing_ok=True)
+    for src in (f"qr-{HATTON_CODE}", f"qr-{HATTON_CODE}", f"wa-{HATTON_CODE}", "sms-LK1103005", "qr-LK0000000", "qr-<b>", "", "xx-LK2330195"):
+        assert client.post("/api/visit", json={"src": src}, headers={"X-Device": "phone-123"}).status_code == 204
+    mine = client.get("/api/officer/reach", headers=auth(hat)).json()
+    assert mine["total"] == {"qr": 2, "wa": 1, "sms": 0} and [x["gn"] for x in mine["rows"]] == ["Hatton South"]
+    assert mine["home"]["gn_code"] == HATTON_CODE
+    assert client.get("/api/officer/reach", headers=auth(sup)).json()["total"]["sms"] == 1
+    assert client.get("/api/officer/reach").status_code == 401
+    saved = json.loads(R.FILE.read_text())
+    assert saved == {date.today().isoformat(): {f"qr-{HATTON_CODE}": 2, f"wa-{HATTON_CODE}": 1, "sms-LK1103005": 1}}
+    assert R.week(date.today() + timedelta(days=6)) and R.week(date.today() + timedelta(days=7)) == {}
