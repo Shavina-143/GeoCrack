@@ -7,7 +7,7 @@ import { SecureImg } from './Secure'
 
 const BLOCKED = ['completely_blocked', 'one_lane_blocked', 'passable_with_caution']
 const LEVEL = { completely_blocked: 'red', one_lane_blocked: 'amber', passable_with_caution: 'yellow' }
-const ICON = { road: 'road', alert: 'warn', manual: 'eye', visit: 'walk', return: 'home', overdue: 'clock', rain: 'rain' }
+const ICON = { road: 'road', alert: 'warn', growth: 'ruler', manual: 'eye', visit: 'walk', return: 'home', overdue: 'clock', rain: 'rain' }
 const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
 const keyOf = i => `${i.kind}-${i.id}`
 
@@ -165,7 +165,20 @@ function SimpleCase({ item, run, busy, onOpen }) {
     </article>)
 }
 
-const VIEW = { road: RoadCase, alert: AlertCase, return: ReturnCase }
+/* Two photos of one spot beside each other: the AI thinks the crack grew while it rained hard. */
+function GrowthCase({ item, onOpen }) {
+  const { t, lang } = useT()
+  const pic = (id, label, at) => <figure><SecureImg className="case-photo" src={photoUrl('report', id)} alt={t(label)} /><figcaption><b>{t(label)}</b> {at && when(at, lang)}</figcaption></figure>
+  return (
+    <article className="case"><CaseTop item={item} icon="ruler" />
+      <div className="two-photos">{item.before_id && pic(item.before_id, 'gr_before', item.before_at)}{pic(item.id, 'gr_now', item.at)}</div>
+      <p className="notice info"><Ic n="bot" /> {t('gr_why')}</p>
+      <div className="case-acts"><button className="btn primary big giant" onClick={() => onOpen({ kind: 'incident', id: item.id })}><Ic n="level" /> {t('gr_set')}</button>
+        {item.phone && <a className="btn big" href={`tel:${item.phone}`}><Ic n="phone" /> {t('of_call')}</a>}</div>
+    </article>)
+}
+
+const VIEW = { road: RoadCase, alert: AlertCase, growth: GrowthCase, return: ReturnCase }
 
 /* The officer's first screen: one case at a time, its facts, and one main button. The list beside it (below it on a
    phone) is the order of work. A new report joins the list by itself but never takes away the case being read. */

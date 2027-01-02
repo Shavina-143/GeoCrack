@@ -300,6 +300,26 @@ def test_a_repeat_photo_gets_its_result_before_the_crack_comparison(app, monkeyp
     assert "crack_compare_after" in rep["timings"]
 
 
+def test_a_crack_the_ai_thinks_grew_is_near_the_top_of_the_officers_queue(app, tmp_path):
+    from core.storage import save_report, update_report
+    client, _ = app
+    sup = login(client, "4821").json()["token"]
+    photo = tmp_path / "p.jpg"
+    photo.write_bytes(b"x")
+    for rid, at, more in (("r-grow1", "2026-12-28T08:00:00", {}), ("r-grow2", "2026-12-29T08:00:00", {"growth_check": True})):
+        save_report({"id": rid, "spot_id": "s-grow", "level": "amber", "reasons": ["x"], "status": "new", "taken_at": at, "photo_path": str(photo),
+                     "gn": "Hatton South", "ds": "Norwood", "district": "Nuwara Eliya", "place": "Hatton", "lat": HATTON[0], "lng": HATTON[1], **more})
+    todo = client.get("/api/officer/dashboard", headers=auth(sup)).json()["todo"]
+    i = next(n for n, x in enumerate(todo) if x["id"] == "r-grow2")
+    assert todo[i]["kind"] == "growth" and todo[i]["before_id"] == "r-grow1"
+    assert all(x["kind"] == "alert" for x in todo[:i])                                 # only Level 3 and emergencies come first
+    r = client.post("/api/officer/reports/r-grow2/review", headers=auth(sup), json={"level": "yellow", "note": "Same width, other angle"})
+    assert r.status_code == 200
+    todo = client.get("/api/officer/dashboard", headers=auth(sup)).json()["todo"]
+    assert not any(x["id"] == "r-grow2" and x["kind"] == "growth" for x in todo)
+    update_report("r-grow1", status="closed"), update_report("r-grow2", status="closed")
+
+
 def test_the_later_comparison_can_raise_the_level_but_never_lower_it(monkeypatch):
     import core.pipeline as P
     import core.ai as ai
@@ -309,7 +329,10 @@ def test_the_later_comparison_can_raise_the_level_but_never_lower_it(monkeypatch
             "rain": {"rain_24h": 120.0}, "nbro": {"level": 0}, "level_history": [], "timings": {}}
     monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "wider", "confidence": 0.8})
     up = P.finish_crack_compare({**base, "level": "yellow"}, b"new", create_alerts=False)
-    assert up["level"] == "red" and up["level_history"][-1]["from_level"] == "yellow" and not up["compare_pending"]
+    assert up["level"] == "amber" and up["level_history"][-1]["from_level"] == "yellow" and not up["compare_pending"]
+    assert up["growth_check"]                                                          # the officer compares the photos
+    same = P.finish_crack_compare({**base, "level": "amber"}, b"new", create_alerts=False)
+    assert "level" not in same and same["growth_check"] and "officer must compare" in " ".join(same["reasons"])
     monkeypatch.setattr(ai, "compare_crack", lambda *a, **k: {"same_spot": "yes", "change": "no_visible_change",
                                                                "confidence": 0.9})
     up = P.finish_crack_compare({**base, "level": "red"}, b"new", create_alerts=False)

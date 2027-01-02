@@ -326,3 +326,4 @@ svg.hourly { width: 100%; height: auto; display: block; } .hourly .axis { stroke
 .plain-log { list-style: none; margin: 0; padding: 0; display: grid; } .plain-log li { padding: .7rem 0; border-top: 1px solid var(--line); line-height: 1.45; }
 .login-off { display: grid; gap: .9rem; justify-items: start; }
 .checked { display: flex; gap: .4rem; align-items: flex-start; } .checked svg { flex: none; margin-top: .2em; } .item .checked.old { color: var(--amber-ink); font-weight: 600; } .item-acts { display: flex; flex-wrap: wrap; gap: .5rem; } @media (max-width: 720px) { .item:has(> .item-acts) { flex-wrap: wrap; } .item:has(> .item-acts) > .grow { flex-basis: 65%; } .item-acts { width: 100%; padding-left: 3.5rem; } }
+.two-photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: .6rem; } .two-photos figure { margin: 0; min-width: 0; } .two-photos figcaption { margin-top: .4rem; }
