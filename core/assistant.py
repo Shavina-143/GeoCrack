@@ -529,7 +529,7 @@ def ask(role: str, question: str, lang: str = "en", context: dict | None = None,
         system_instruction=_system(role, lang, ctx), tools=tools,
         automatic_function_calling=types.AutomaticFunctionCallingConfig(maximum_remote_calls=6))
     try:
-        reply = ai._call_gemini(contents, config=config)
+        reply = ai._call_gemini(contents, config=config, kind="chat")
         text = (reply.text or "").strip()
         return text or "Sorry, I could not answer that. In an emergency call 117."
     except Exception as e:

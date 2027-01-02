@@ -1296,7 +1296,8 @@ async def drive_look(request: Request, photo: UploadFile = File(...), lat: float
         look = await run_in_threadpool(DRIVE.quick_look, image, mime)
     except Exception as e:
         print("drive look:", type(e).__name__, str(e)[:160], flush=True)
-        return {"state": "ai_busy", "ahead": _ahead(lat, lng, heading, lang)}
+        from core.ai import BudgetStop       # "rest": today's part for Drive Mode is used; the phone stops sending photos for a while
+        return {"state": "ai_rest" if isinstance(e, BudgetStop) else "ai_busy", "ahead": _ahead(lat, lng, heading, lang)}
     out = {"state": "clear" if look.get("image_usable", True) else "unclear", "seconds": look.get("seconds")}
     if DRIVE.is_hazard(look):
         out.update(await run_in_threadpool(_drive_report, look, image, mime, lat, lng, device, user, lang, test))
@@ -1859,6 +1860,7 @@ def _span(hours, lang: str) -> str:
 
 @app.get("/api/officer/dashboard")
 def dashboard(lang: str = "en", authorization: str | None = Header(None)):
+    from core.ai import budget as ai_budget
     o = _officer(authorization)
     all_reports = load_reports()
     reports = [r for r in all_reports if _in_gn(r, o["gn"])]
@@ -1954,6 +1956,7 @@ def dashboard(lang: str = "en", authorization: str | None = Header(None)):
                     "yellow": sum(r.get("level") == "yellow" for r in active),
                     "roads": len(road_todo) + len(road_open), "roads_new": len(road_todo)},
         "todo": todo,
+        "ai_budget": ai_budget(),
         "bulletin": bulletin,
         "reports": [{"id": r["id"], "level": r.get("level"), "place": place_of(r, lang),
                      "district": district_name(r.get("district", ""), lang, r),

@@ -97,7 +97,7 @@ def _search() -> list[dict]:
         f"Only facts from the search results. If no official warning is in effect, return []."
     )
     response = ai._call_gemini(
-        prompt, config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]))
+        prompt, config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]), kind="check")
     sources = _web_sources(response)
     out = []
     for it in _items(response.text):
